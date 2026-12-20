@@ -40,6 +40,7 @@
     multi_whale_dialogue: { label: "MULTI-WHALE DIALOGUE", cls: "is-dialogue" },
     coastal_live: { label: "LIVE COASTAL", cls: "is-coastal" },
     echolocation_clicks: { label: "ECHOLOCATION", cls: "is-foraging" },
+    sofar_infrasound: { label: "SOFAR INFRASOUND · 2,000 KM", cls: "is-sofar" },
     ambient_quiet: { label: "QUIET ABYSS", cls: "is-quiet" }
   };
 
@@ -181,6 +182,25 @@
       };
     }
 
+    var infra = data && data.infrasound && typeof data.infrasound === "object" ? data.infrasound : null;
+    var infraPulses = infra && Array.isArray(infra.pulse_times_s) ? infra.pulse_times_s.length : 0;
+    var infraSnr = infra && typeof infra.snr_db === "number" && isFinite(infra.snr_db) ? infra.snr_db : 0;
+    if (infra && (infraPulses > 0 && infraSnr >= 6.0)) {
+      var pkHz = typeof infra.peak_freq_hz === "number" && isFinite(infra.peak_freq_hz) ? infra.peak_freq_hz.toFixed(1) + " Hz" : "10–120 Hz";
+      return {
+        headline: "SOFAR Infrasound Waveguide Call (" + pkHz + ")",
+        category: "sofar_infrasound",
+        confidence_label: infraSnr >= 9.0 ? "High" : "Moderate",
+        summary: "Strong low-frequency energy detected in the 10–120 Hz SOFAR waveguide (" + infraPulses + " pulse(s), SNR +" + infraSnr.toFixed(1) + " dB), consistent with long-range blue or fin whale calls propagating up to 2,000 km.",
+        evidence_bullets: [
+          "Peak infrasound frequency: " + pkHz + " (SOFAR SNR +" + infraSnr.toFixed(1) + " dB)",
+          infraPulses + " low-frequency pulse(s) detected in the 14–32 Hz baleen band",
+          "Use 'Hear 10× Infrasound' below the spectrogram to listen shifted into human hearing"
+        ],
+        caveat: caveat
+      };
+    }
+
     return {
       headline: "Quiet Ocean Window — No Whale Codas",
       category: "ambient_quiet",
@@ -264,6 +284,18 @@
       } else if (k === "spectrogram" && Array.isArray(v)) {
         var cols = Array.isArray(v[0]) ? v[0].length : 0;
         clone[k] = "<matrix " + v.length + "x" + cols + ">";
+      } else if (k === "infrasound" && v && typeof v === "object") {
+        var infraClone = {};
+        var iKeys = Object.keys(v);
+        for (var j = 0; j < iKeys.length; j++) {
+          var ik = iKeys[j];
+          if (ik === "audio_10x_wav_b64" && typeof v[ik] === "string") {
+            infraClone[ik] = "<base64 10x WAV: " + v[ik].length + " chars>";
+          } else {
+            infraClone[ik] = v[ik];
+          }
+        }
+        clone[k] = infraClone;
       } else {
         clone[k] = v;
       }
@@ -339,6 +371,14 @@
       sourceModeBadge: $("sourceModeBadge"),
       plot: $("plot"),
       plotTooltip: $("plotTooltip"),
+      sofarStrip: $("sofarStrip"),
+      sofarStatusBadge: $("sofarStatusBadge"),
+      sofarCanvas: $("sofarCanvas"),
+      sofarPeakHz: $("sofarPeakHz"),
+      sofarSnrDb: $("sofarSnrDb"),
+      sofarPulses: $("sofarPulses"),
+      sofarPlayBtn: $("sofarPlayBtn"),
+      sofarNote: $("sofarNote"),
       status: $("status"),
       playBtn: $("playBtn"),
       loopBtn: $("loopBtn"),
@@ -374,7 +414,14 @@
       feedPollTimer: null,
       feedFilter: "all",
       feedItems: [],
-      localFeedItems: []
+      localFeedItems: [],
+      sofar: null,
+      sofarPlayheadS: 0,
+      sofarPlaying: false,
+      sofarAudioEl: null,
+      sofarLoopCount: 0,
+      sofarMaxLoops: 3,
+      sofarAudioB64: null
     };
 
     // ---- Toast & Status Helpers ----
@@ -481,6 +528,8 @@
       if (CodaDNA) {
         CodaDNA.updatePlayhead(tS);
       }
+      state.sofarPlayheadS = typeof tS === "number" && isFinite(tS) ? tS : 0;
+      renderSofarCanvas(state.sofarPlayheadS);
     }
 
     engine.onTimeUpdate(function (tS, durS) {
@@ -551,6 +600,304 @@
     }
 
     engine.onStateChange(syncAudioDeckUI);
+
+    // ---- SOFAR Infrasound Waveguide (10–120 Hz · up to 2,000 km) ----
+    var DEFAULT_SOFAR_NOTE = "Sperm whale clicks (2–24 kHz) travel ~5–20 km, whereas 10–120 Hz infrasound traps in the SOFAR ocean thermal/pressure waveguide and propagates 1,000–2,000+ km.";
+
+    function updateSofarPlayBtn() {
+      if (!els.sofarPlayBtn) return;
+      var hasAudio = Boolean(state.sofarAudioB64 && state.sofarAudioB64.length > 0);
+      els.sofarPlayBtn.disabled = !hasAudio;
+      els.sofarPlayBtn.classList.toggle("is-playing", Boolean(state.sofarPlaying));
+      els.sofarPlayBtn.setAttribute("aria-pressed", state.sofarPlaying ? "true" : "false");
+      if (state.sofarPlaying) {
+        els.sofarPlayBtn.textContent = "⏹ Playing 10× SOFAR (" + state.sofarLoopCount + "/" + state.sofarMaxLoops + ")";
+      } else {
+        els.sofarPlayBtn.textContent = "🔊 Hear 10× Infrasound (100–1,200 Hz)";
+      }
+    }
+
+    function stopSofarAudio() {
+      if (state.sofarAudioEl) {
+        try {
+          state.sofarAudioEl.onended = null;
+          state.sofarAudioEl.onerror = null;
+          state.sofarAudioEl.pause();
+          state.sofarAudioEl.currentTime = 0;
+        } catch (_) {}
+        state.sofarAudioEl = null;
+      }
+      state.sofarPlaying = false;
+      state.sofarLoopCount = 0;
+      updateSofarPlayBtn();
+    }
+
+    function toggleSofarAudio() {
+      if (state.sofarPlaying) {
+        stopSofarAudio();
+        return;
+      }
+      if (!state.sofarAudioB64) {
+        showToast("No 10× SOFAR infrasound audio available for this slice.", "error");
+        return;
+      }
+      stopSofarAudio();
+      try {
+        var audio = new Audio("data:audio/wav;base64," + state.sofarAudioB64);
+        audio.volume = els.volumeSlider ? Math.max(0, Math.min(1, Number(els.volumeSlider.value) || 0.85)) : 0.85;
+        state.sofarAudioEl = audio;
+        state.sofarPlaying = true;
+        state.sofarLoopCount = 1;
+        updateSofarPlayBtn();
+
+        audio.onended = function () {
+          if (!state.sofarPlaying || state.sofarAudioEl !== audio) return;
+          if (state.sofarLoopCount < state.sofarMaxLoops) {
+            state.sofarLoopCount += 1;
+            updateSofarPlayBtn();
+            audio.currentTime = 0;
+            audio.play().catch(function () {
+              stopSofarAudio();
+            });
+          } else {
+            stopSofarAudio();
+          }
+        };
+
+        audio.onerror = function () {
+          stopSofarAudio();
+          showToast("Could not decode 10× SOFAR infrasound WAV.", "error");
+        };
+
+        var p = audio.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(function (err) {
+            stopSofarAudio();
+            showToast("10× SOFAR playback blocked: " + (err && err.message ? err.message : "click again"), "error");
+          });
+        }
+      } catch (err) {
+        stopSofarAudio();
+        showToast("10× SOFAR audio error: " + (err && err.message ? err.message : String(err)), "error");
+      }
+    }
+
+    function renderSofarCanvas(playheadS) {
+      var canvas = els.sofarCanvas;
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      var dpr = Math.max(1, Math.min(2, root.devicePixelRatio || 1));
+      var cssW = canvas.clientWidth || 900;
+      var cssH = canvas.clientHeight || 64;
+      var targetW = Math.round(cssW * dpr);
+      var targetH = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // Deep obsidian-amber backdrop
+      var bg = ctx.createLinearGradient(0, 0, 0, cssH);
+      bg.addColorStop(0, "#070b14");
+      bg.addColorStop(1, "#03060d");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      // Subtle horizontal waveguide gridlines
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.08)";
+      ctx.lineWidth = 1;
+      for (var g = 1; g <= 2; g++) {
+        var gy = Math.round((cssH * g) / 3) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(cssW, gy);
+        ctx.stroke();
+      }
+
+      var infra = state.sofar;
+      var env = infra && Array.isArray(infra.envelope) ? infra.envelope : [];
+      var dur = state.durationS > 0 ? state.durationS : 6.0;
+      var padTop = 8;
+      var padBot = 6;
+      var plotH = Math.max(8, cssH - padTop - padBot);
+
+      if (env.length >= 2) {
+        var maxVal = 0;
+        for (var i = 0; i < env.length; i++) {
+          var v = Number(env[i]) || 0;
+          if (v > maxVal) maxVal = v;
+        }
+        var scale = maxVal > 1.05 ? maxVal : 1.0;
+
+        // Area fill under amber/gold waveguide curve
+        ctx.beginPath();
+        ctx.moveTo(0, cssH - padBot);
+        for (var j = 0; j < env.length; j++) {
+          var x = (j / (env.length - 1)) * cssW;
+          var norm = Math.max(0, Math.min(1, (Number(env[j]) || 0) / (scale || 1)));
+          var y = cssH - padBot - norm * plotH;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(cssW, cssH - padBot);
+        ctx.closePath();
+
+        var fillGrad = ctx.createLinearGradient(0, padTop, 0, cssH - padBot);
+        fillGrad.addColorStop(0, "rgba(251, 191, 36, 0.42)");
+        fillGrad.addColorStop(0.65, "rgba(245, 158, 11, 0.16)");
+        fillGrad.addColorStop(1, "rgba(245, 158, 11, 0.02)");
+        ctx.fillStyle = fillGrad;
+        ctx.fill();
+
+        // Bioluminescent amber/gold wave stroke
+        ctx.save();
+        ctx.beginPath();
+        for (var k = 0; k < env.length; k++) {
+          var sx = (k / (env.length - 1)) * cssW;
+          var snorm = Math.max(0, Math.min(1, (Number(env[k]) || 0) / (scale || 1)));
+          var sy = cssH - padBot - snorm * plotH;
+          if (k === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 1.8;
+        ctx.shadowColor = "rgba(251, 191, 36, 0.80)";
+        ctx.shadowBlur = 8;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // Calm idle waveguide line
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.25)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, cssH - padBot - 2);
+        ctx.lineTo(cssW, cssH - padBot - 2);
+        ctx.stroke();
+      }
+
+      // Vertical gold markers at pulse_times_s
+      var pulses = infra && Array.isArray(infra.pulse_times_s) ? infra.pulse_times_s : [];
+      for (var p = 0; p < pulses.length; p++) {
+        var pt = Number(pulses[p]);
+        if (!isFinite(pt) || pt < 0 || pt > dur) continue;
+        var px = (pt / dur) * cssW;
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(253, 224, 71, 0.85)";
+        ctx.lineWidth = 1.4;
+        ctx.shadowColor = "rgba(251, 191, 36, 0.9)";
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.moveTo(px, 3);
+        ctx.lineTo(px, cssH - 2);
+        ctx.stroke();
+
+        // Gold diamond cap
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.moveTo(px, 2);
+        ctx.lineTo(px + 3.5, 6);
+        ctx.lineTo(px, 10);
+        ctx.lineTo(px - 3.5, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Synced Playhead Cursor
+      var curT = typeof playheadS === "number" && isFinite(playheadS) ? playheadS : state.sofarPlayheadS;
+      if (curT > 0 && curT <= dur) {
+        var hx = (curT / dur) * cssW;
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 251, 235, 0.92)";
+        ctx.lineWidth = 1.5;
+        ctx.shadowColor = "rgba(251, 191, 36, 0.85)";
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.moveTo(hx, 0);
+        ctx.lineTo(hx, cssH);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Subtle band watermark
+      ctx.fillStyle = "rgba(253, 230, 138, 0.42)";
+      ctx.font = '600 10px ui-monospace, "SF Mono", Menlo, monospace';
+      ctx.fillText("10–120 Hz SOFAR", 8, 14);
+
+      ctx.restore();
+    }
+
+    function renderSofar(data) {
+      stopSofarAudio();
+      var infra = data && data.infrasound && typeof data.infrasound === "object" ? data.infrasound : null;
+      state.sofar = infra;
+      state.sofarAudioB64 = infra && typeof infra.audio_10x_wav_b64 === "string" && infra.audio_10x_wav_b64.length > 0
+        ? infra.audio_10x_wav_b64
+        : null;
+
+      var pulses = infra && Array.isArray(infra.pulse_times_s) ? infra.pulse_times_s : [];
+      var nPulses = pulses.length || (infra && typeof infra.n_pulses === "number" ? infra.n_pulses : 0);
+      var snrDb = infra && typeof infra.snr_db === "number" && isFinite(infra.snr_db) ? infra.snr_db : null;
+      var peakHz = infra && typeof infra.peak_freq_hz === "number" && isFinite(infra.peak_freq_hz)
+        ? infra.peak_freq_hz
+        : (infra && typeof infra.peak_hz === "number" && isFinite(infra.peak_hz) ? infra.peak_hz : null);
+
+      // Status badge: ACTIVE CALL / ELEVATED HUM / QUIET CHANNEL
+      if (els.sofarStatusBadge) {
+        var rawStatus = infra && typeof infra.status === "string" ? infra.status.toLowerCase() : "";
+        var badgeLabel = "QUIET CHANNEL";
+        var badgeCls = "is-quiet";
+        if (
+          rawStatus.indexOf("active") >= 0 ||
+          rawStatus.indexOf("call") >= 0 ||
+          (infra && infra.has_call) ||
+          (nPulses >= 1 && snrDb !== null && snrDb >= 6.0)
+        ) {
+          badgeLabel = "ACTIVE CALL";
+          badgeCls = "is-active";
+        } else if (
+          rawStatus.indexOf("elev") >= 0 ||
+          rawStatus.indexOf("hum") >= 0 ||
+          (snrDb !== null && snrDb >= 3.0) ||
+          nPulses >= 1
+        ) {
+          badgeLabel = "ELEVATED HUM";
+          badgeCls = "is-elevated";
+        }
+        els.sofarStatusBadge.textContent = badgeLabel;
+        els.sofarStatusBadge.className = "eop-sofar-status " + badgeCls;
+      }
+
+      if (els.sofarPeakHz) {
+        els.sofarPeakHz.textContent = peakHz !== null ? (peakHz.toFixed(1) + " Hz") : "—";
+      }
+
+      if (els.sofarSnrDb) {
+        if (snrDb !== null) {
+          els.sofarSnrDb.textContent = (snrDb > 0 ? "+" : "") + snrDb.toFixed(1) + " dB";
+        } else {
+          els.sofarSnrDb.textContent = "—";
+        }
+      }
+
+      if (els.sofarPulses) {
+        els.sofarPulses.textContent = infra ? (nPulses + (nPulses === 1 ? " pulse" : " pulses")) : "—";
+      }
+
+      if (els.sofarNote) {
+        els.sofarNote.textContent = (infra && typeof infra.range_note === "string" && infra.range_note.trim())
+          ? infra.range_note.trim()
+          : DEFAULT_SOFAR_NOTE;
+      }
+
+      updateSofarPlayBtn();
+      renderSofarCanvas(state.sofarPlayheadS);
+    }
 
     // ---- "What It Might Mean (?)" Decoder Renderer ----
     function renderDecoder(data, codas, station, loc) {
@@ -1075,6 +1422,9 @@
         spectrogram.setData(data);
       }
 
+      // Update SOFAR Infrasound Waveguide Monitor (10–120 Hz)
+      renderSofar(data);
+
       // Update Coda DNA Timeline & Barcode Cards
       if (els.dnaSummary) {
         els.dnaSummary.textContent = codas.length + (codas.length === 1 ? " coda candidate" : " coda candidates");
@@ -1498,9 +1848,35 @@
 
     if (els.volumeSlider) {
       els.volumeSlider.addEventListener("input", function () {
-        engine.setVolume(Number(els.volumeSlider.value));
+        var vol = Number(els.volumeSlider.value);
+        engine.setVolume(vol);
+        if (state.sofarAudioEl) {
+          state.sofarAudioEl.volume = Math.max(0, Math.min(1, isFinite(vol) ? vol : 0.85));
+        }
       });
     }
+
+    // ---- Wire SOFAR Infrasound 10× Ear & Canvas Seek ----
+    if (els.sofarPlayBtn) {
+      els.sofarPlayBtn.addEventListener("click", function () {
+        toggleSofarAudio();
+      });
+    }
+
+    if (els.sofarCanvas) {
+      els.sofarCanvas.addEventListener("click", function (ev) {
+        var rect = els.sofarCanvas.getBoundingClientRect();
+        if (!rect.width) return;
+        var frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+        var tS = frac * (state.durationS > 0 ? state.durationS : 6.0);
+        engine.seek(tS);
+        syncPlayhead(tS);
+      });
+    }
+
+    root.addEventListener("resize", function () {
+      renderSofarCanvas(state.sofarPlayheadS);
+    });
 
     // ---- Wire Drag-and-Drop WAV/FLAC Upload ----
     if (els.dropzone && els.fileInput) {

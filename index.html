@@ -309,6 +309,45 @@
       <span><i class="ph-dot" style="background:var(--bio-amber);color:var(--bio-amber)"></i>Playhead / Threshold</span>
     </div>
 
+    <!-- SOFAR Infrasound Channel (10–120 Hz · up to 2,000 km) -->
+    <div class="eop-sofar-strip" id="sofarStrip" aria-label="SOFAR Infrasound Waveguide 10 to 120 Hz">
+      <div class="eop-sofar-head">
+        <div class="eop-sofar-title-group">
+          <span class="eop-sofar-title">SOFAR INFRASOUND WAVEGUIDE · 10–120 Hz</span>
+          <span class="eop-sofar-info-pill">Up to 2,000 km ocean-layer propagation</span>
+        </div>
+        <span class="eop-sofar-status is-quiet" id="sofarStatusBadge">QUIET CHANNEL</span>
+      </div>
+
+      <div class="eop-sofar-canvas-wrap">
+        <canvas id="sofarCanvas" width="1200" height="64" aria-label="Live SOFAR infrasound 10 to 120 Hz waveguide envelope"></canvas>
+      </div>
+
+      <div class="eop-sofar-telemetry">
+        <div class="eop-sofar-metrics">
+          <div class="eop-sofar-metric">
+            <span class="eop-sofar-k">Peak Freq</span>
+            <span class="eop-sofar-v" id="sofarPeakHz">—</span>
+          </div>
+          <div class="eop-sofar-metric">
+            <span class="eop-sofar-k">SOFAR SNR</span>
+            <span class="eop-sofar-v" id="sofarSnrDb">—</span>
+          </div>
+          <div class="eop-sofar-metric">
+            <span class="eop-sofar-k">Blue (14–24 Hz) / Fin (18–32 Hz)</span>
+            <span class="eop-sofar-v" id="sofarPulses">—</span>
+          </div>
+        </div>
+        <button type="button" id="sofarPlayBtn" class="ph-btn eop-sofar-play-btn" aria-pressed="false" disabled>
+          &#128266; Hear 10&times; Infrasound (100–1,200 Hz)
+        </button>
+      </div>
+
+      <p class="eop-sofar-note" id="sofarNote">
+        Sperm whale clicks (2–24 kHz) travel ~5–20 km, whereas 10–120 Hz infrasound traps in the SOFAR ocean thermal/pressure waveguide and propagates 1,000–2,000+ km.
+      </p>
+    </div>
+
     <div id="status" class="ph-status-bar" role="status" aria-live="polite">Initializing Ear of Poseidon ocean hydrophone stream…</div>
   </section>
 
