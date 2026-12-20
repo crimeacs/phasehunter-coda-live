@@ -4,63 +4,110 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>PhaseHunter-Coda Live — Deep-Ocean Sperm Whale Acoustic Observatory</title>
-  <meta name="description" content="Realtime deep-ocean sperm whale click and coda arrival observatory on public seafloor hydrophones (NSF/OOI 64 kHz, MBARI MARS 256 kHz, ETH S09 WhaleSonic 100 kHz 3D array)." />
+  <title>Ear of Poseidon — Live Deep-Ocean Whale Observatory</title>
+  <meta name="description" content="Ear of Poseidon — The Truman Show for Whales. Live acoustic window into the deep ocean across Orcasound Salish Sea, NSF/OOI seafloor cabled hydrophones, MBARI MARS 256 kHz, and Norway S09 3D tetrahedral array, powered by PhaseHunter-Coda v3." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 <main class="ph-app" id="phApp">
-  <!-- Header / Observatory Hero -->
-  <header class="ph-header">
+  <!-- Header / Ear of Poseidon Hero -->
+  <header class="ph-header eop-hero">
     <div class="ph-brand">
-      <h1 class="ph-title">
-        <span>PhaseHunter-Coda Live</span>
-        <span class="ph-badge" id="modelBadge">v3 · 2.67M</span>
-      </h1>
-      <p class="ph-subtitle">
-        Realtime deep-ocean sperm whale click &amp; coda arrival observatory on public seafloor hydrophones
-        (<strong>NSF/OOI 64 kHz</strong>, <strong>MBARI MARS 256 kHz</strong>, and <strong>S09 WhaleSonic 100 kHz</strong> 3D array).
-        Powered by
-        <a href="https://huggingface.co/crimeacs/PhaseHunter-Coda" target="_blank" rel="noopener noreferrer">crimeacs/PhaseHunter-Coda</a>
-        and
-        <a href="https://github.com/DenisSergeevitch/whales2human/pull/296" target="_blank" rel="noopener noreferrer">whales2human PR #296</a>.
-      </p>
+      <div class="eop-brand-row">
+        <div class="eop-emblem" aria-hidden="true">
+          <svg viewBox="0 0 44 44" width="44" height="44" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="eopTridentGrad" x1="6" y1="6" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#5eead4" />
+                <stop offset="55%" stop-color="#22d3ee" />
+                <stop offset="100%" stop-color="#a78bfa" />
+              </linearGradient>
+            </defs>
+            <circle cx="22" cy="22" r="20" stroke="url(#eopTridentGrad)" stroke-opacity="0.35" stroke-width="1.2" />
+            <path d="M9 22 C11.5 16.5, 11.5 27.5, 9 22" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.4" stroke-linecap="round" />
+            <path d="M5.5 22 C8 14, 8 30, 5.5 22" stroke="#22d3ee" stroke-opacity="0.4" stroke-width="1.2" stroke-linecap="round" />
+            <path d="M35 22 C32.5 16.5, 32.5 27.5, 35 22" stroke="#5eead4" stroke-opacity="0.65" stroke-width="1.4" stroke-linecap="round" />
+            <path d="M38.5 22 C36 14, 36 30, 38.5 22" stroke="#22d3ee" stroke-opacity="0.4" stroke-width="1.2" stroke-linecap="round" />
+            <path d="M22 9 V35" stroke="url(#eopTridentGrad)" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M22 9 L19.2 13.4 M22 9 L24.8 13.4" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M14.5 13.5 V20.5 C14.5 24.2 17.8 26.2 22 26.2 C26.2 26.2 29.5 24.2 29.5 20.5 V13.5" stroke="url(#eopTridentGrad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M14.5 13.5 L12.4 16.4 M14.5 13.5 L16.6 16.4" stroke="#22d3ee" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M29.5 13.5 L27.4 16.4 M29.5 13.5 L31.6 16.4" stroke="#22d3ee" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="22" cy="35" r="2" fill="#5eead4" />
+          </svg>
+        </div>
+        <div class="eop-title-stack">
+          <div class="eop-kicker-row">
+            <span class="eop-tagline">The Truman Show for Whales</span>
+            <span class="ph-badge" id="modelBadge">v3 · 2.67M</span>
+          </div>
+          <h1 class="ph-title eop-title">Ear of Poseidon</h1>
+          <p class="ph-subtitle">
+            Live Acoustic Window into the Deep Ocean · Powered by
+            <a href="https://huggingface.co/crimeacs/PhaseHunter-Coda" target="_blank" rel="noopener noreferrer">PhaseHunter-Coda v3</a>
+            &amp;
+            <a href="https://github.com/DenisSergeevitch/whales2human/pull/296" target="_blank" rel="noopener noreferrer">whales2human</a>
+          </p>
+        </div>
+      </div>
     </div>
-    <div class="ph-live-pill is-idle" id="livePill" role="status" aria-live="polite">Initializing</div>
+
+    <div class="eop-hero-actions">
+      <div class="ph-live-pill is-live" id="livePill" role="status" aria-live="polite">LIVE OCEAN NETWORK</div>
+      <div class="eop-cta-group">
+        <button type="button" id="listenLatestBtn" class="ph-btn ph-btn-primary eop-cta-listen">
+          <span aria-hidden="true">&#9654;</span> Listen to Latest
+        </button>
+        <button type="button" id="goLiveBtn" class="ph-btn eop-cta-live" aria-pressed="false">
+          <span class="eop-live-dot" aria-hidden="true"></span> GO LIVE
+        </button>
+      </div>
+    </div>
   </header>
 
-  <!-- Stream Controls, 1-Click Preset Switcher, Verified Moment Jumper & Drag-and-Drop Upload -->
-  <section class="ph-controls-panel" aria-label="Ocean stream controls">
-    <div class="ph-preset-pills" id="presetPills" role="group" aria-label="Quick hydrophone stream switcher">
-      <button type="button" class="ph-preset-pill is-3d-pill is-active" data-preset="s09_norway_3d">
+  <!-- Global Live Network Station Switcher, Archive Offset & Upload -->
+  <section class="ph-controls-panel" aria-label="Global live ocean network controls">
+    <div class="eop-network-head">
+      <span class="ph-field-label">Global Live Hydrophone Network</span>
+      <span class="eop-network-meta">Zero-Auth Public Seafloor &amp; Coastal Arrays</span>
+    </div>
+
+    <div class="ph-preset-pills" id="presetPills" role="group" aria-label="Global hydrophone station switcher">
+      <button type="button" class="ph-preset-pill is-3d-pill is-active" data-preset="s09_norway_3d" aria-pressed="true">
         <span class="ph-dot" aria-hidden="true"></span>Norway 16-Ch 3D Array
       </button>
-      <button type="button" class="ph-preset-pill" data-preset="mbari_2022_whales">
-        MBARI 256 kHz Confirmed 3-Whale
+      <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_lab_live" aria-pressed="false">
+        <span class="ph-dot" aria-hidden="true"></span>LIVE Orcasound Lab — Salish Sea
       </button>
-      <button type="button" class="ph-preset-pill" data-preset="mbari_2025_discovery">
+      <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_bush_point_live" aria-pressed="false">
+        <span class="ph-dot" aria-hidden="true"></span>LIVE Bush Point — Puget Sound
+      </button>
+      <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_port_townsend_live" aria-pressed="false">
+        <span class="ph-dot" aria-hidden="true"></span>LIVE Port Townsend — WA
+      </button>
+      <button type="button" class="ph-preset-pill is-live-pill" data-preset="ooi_axial_live" aria-pressed="false">
+        <span class="ph-dot" aria-hidden="true"></span>LIVE OOI Axial Seamount — 2,608 m
+      </button>
+      <button type="button" class="ph-preset-pill" data-preset="mbari_2022_whales" aria-pressed="false">
+        MBARI Monterey Canyon — 3-Whale Coda
+      </button>
+      <button type="button" class="ph-preset-pill" data-preset="mbari_2025_discovery" aria-pressed="false">
         MBARI 2025 Discovery
-      </button>
-      <button type="button" class="ph-preset-pill is-live-pill" data-preset="ooi_axial_live">
-        <span class="ph-dot" aria-hidden="true"></span>LIVE OOI Axial Seamount 64 kHz
-      </button>
-      <button type="button" class="ph-preset-pill is-live-pill" data-preset="ooi_slope_live">
-        <span class="ph-dot" aria-hidden="true"></span>LIVE OOI Oregon Slope Base 64 kHz
-      </button>
-      <button type="button" class="ph-preset-pill" data-preset="mbari_2022_quiet">
-        MBARI Quiet Ocean Control
       </button>
     </div>
 
     <div class="ph-controls-grid">
       <div class="ph-field">
-        <label for="preset">Ocean Hydrophone Stream (Zero-Auth Public Data)</label>
+        <label for="preset">Active Hydrophone Stream</label>
         <select id="preset" class="ph-select">
           <option value="s09_norway_3d" selected>Norway 16-Ch 3D Array — S09 WhaleSonic 100 kHz (2023-12-29)</option>
-          <option value="mbari_2022_whales">MBARI MARS 256 kHz — Confirmed 3-Whale Encounter (2022-11-30 21:14Z)</option>
-          <option value="mbari_2025_discovery">MBARI MARS 256 kHz — Unseen 2025 Discovery Candidate (2025-12-01)</option>
+          <option value="orcasound_lab_live">LIVE Orcasound Lab — Haro Strait, Salish Sea (~12 m)</option>
+          <option value="orcasound_bush_point_live">LIVE Bush Point — Admiralty Inlet, Puget Sound (~15 m)</option>
+          <option value="orcasound_port_townsend_live">LIVE Port Townsend — Marine Science Center, WA (~10 m)</option>
           <option value="ooi_axial_live">LIVE OOI Axial Seamount 64 kHz (RS03AXBS/LJ03A/HYDBBA302 · 2,608 m)</option>
           <option value="ooi_slope_live">LIVE OOI Oregon Slope Base 64 kHz (RS01SLBS/LJ01A/HYDBBA102 · 2,908 m)</option>
+          <option value="mbari_2022_whales">MBARI Monterey Canyon — Confirmed 3-Whale Coda (2022-11-30)</option>
+          <option value="mbari_2025_discovery">MBARI 2025 Discovery — Unseen 256 kHz Candidate (2025-12-01)</option>
           <option value="mbari_2022_quiet">MBARI MARS 256 kHz — Quiet Ocean Negative Control (2022-05-24)</option>
         </select>
       </div>
@@ -83,7 +130,199 @@
     </div>
   </section>
 
-  <!-- Station Bathymetric HUD -->
+  <!-- Hero Split Stage: 3D Ocean Acoustic Sphere + "What It Might Mean (?)" Decoder Card -->
+  <section class="ph-hero-stage eop-hero-stage" aria-label="3D Ocean Sphere and Behavioral Meaning Decoder">
+    <!-- 3D Ocean Sphere Centerpiece -->
+    <div class="ph-stage-panel ph-sphere-panel" id="spherePanel">
+      <div class="ph-stage-toolbar">
+        <div class="ph-transport-group">
+          <h2 class="ph-sphere-title">3D Ocean Acoustic Sphere</h2>
+          <span class="ph-sphere-mode-badge is-omni" id="sphereModeBadge">Omnidirectional Range Proxy</span>
+        </div>
+        <div class="ph-filter-group">
+          <button type="button" id="sphereAutoSpin" class="ph-btn ph-btn-sec is-active" aria-pressed="true">Auto-spin</button>
+          <button type="button" id="sphereTrailsBtn" class="ph-btn ph-btn-sec is-active" aria-pressed="true">Trails</button>
+          <button type="button" id="sphereResetBtn" class="ph-btn ph-btn-ghost">Reset View</button>
+          <button type="button" id="switch3DBtn" class="ph-btn ph-btn-primary">Switch to 3D Array</button>
+        </div>
+      </div>
+
+      <div class="ph-canvas-wrap ph-sphere-wrap">
+        <canvas id="sphereCanvas" width="1200" height="460" aria-label="Interactive 3D acoustic sphere visualization"></canvas>
+        <div id="sphereTooltip" class="ph-canvas-tooltip" hidden></div>
+      </div>
+    </div>
+
+    <!-- Prominent "What It Might Mean (?)" & Live Stats Card -->
+    <aside class="eop-decoder-card" id="decoderPanel" aria-label="What It Might Mean behavioral decoder and live stats">
+      <div class="eop-decoder-head">
+        <div class="eop-decoder-title-wrap">
+          <h2 class="eop-decoder-title">What It Might Mean</h2>
+          <span class="eop-help-badge" id="decoderHelpTip" tabindex="0" role="note"
+            title="Why '(?)'? PhaseHunter-Coda v3 detects click arrivals, coda rhythms, and 3D bearings from cetacean bioacoustics literature. Acoustic patterns are NOT a literal word-for-word whale translation.">?</span>
+        </div>
+        <div class="eop-decoder-pills">
+          <span class="eop-cat-badge is-foraging" id="decoderCategoryBadge">SCANNING OCEAN</span>
+          <span class="eop-conf-pill is-moderate" id="decoderConfidencePill">Moderate</span>
+        </div>
+      </div>
+
+      <div class="eop-decoder-body">
+        <h3 class="eop-decoder-headline" id="decoderHeadline">Listening to the deep ocean…</h3>
+        <p class="eop-decoder-summary" id="decoderSummary">
+          Streaming live hydrophone telemetry into PhaseHunter-Coda v3 to classify click trains, coda rhythms, and 3D bearing trajectories.
+        </p>
+
+        <!-- 4 Crisp Live Stat Tiles -->
+        <div class="eop-stat-tiles" aria-label="Detection summary metrics">
+          <div class="eop-stat-tile">
+            <span class="eop-stat-k">Clicks Detected</span>
+            <span class="eop-stat-v" id="decStatClicks">—</span>
+          </div>
+          <div class="eop-stat-tile">
+            <span class="eop-stat-k">Rhythm / Coda</span>
+            <span class="eop-stat-v" id="decStatRhythm">—</span>
+          </div>
+          <div class="eop-stat-tile">
+            <span class="eop-stat-k">3D Bearing / Range</span>
+            <span class="eop-stat-v" id="decStatBearing">—</span>
+          </div>
+          <div class="eop-stat-tile">
+            <span class="eop-stat-k">Depth &amp; Peak Conf</span>
+            <span class="eop-stat-v" id="decStatDepthConf">—</span>
+          </div>
+        </div>
+
+        <!-- Evidence Bullets -->
+        <ul class="eop-evidence-list" id="decoderBullets" aria-label="Acoustic evidence">
+          <li>Awaiting hydrophone inference payload from Modal GPU…</li>
+        </ul>
+      </div>
+
+      <!-- Honest Scientific Caveat -->
+      <div class="eop-caveat-box" id="decoderCaveat">
+        <span class="eop-caveat-icon" aria-hidden="true">?</span>
+        <span>Acoustic pattern match from cetacean bioacoustics literature — not a literal translation.</span>
+      </div>
+    </aside>
+  </section>
+
+  <!-- Audio "Whale Ear" Deck -->
+  <section class="ph-audio-deck" id="audioDeck" aria-label="Whale Ear WebAudio playback deck">
+    <div class="ph-stage-toolbar">
+      <div class="ph-transport-group">
+        <button type="button" id="playBtn" class="ph-play-btn" aria-pressed="false">Play</button>
+        <button type="button" id="loopBtn" class="ph-btn ph-btn-sec" aria-pressed="false">Loop</button>
+        <span id="timecode" class="ph-timecode">00.00 / 06.00 s</span>
+      </div>
+
+      <div class="ph-speed-group" role="group" aria-label="Playback speed">
+        <button type="button" id="speed05Btn" class="ph-radio-pill" aria-pressed="false">0.5x Slow-Mo</button>
+        <button type="button" id="speed1Btn" class="ph-radio-pill is-active" aria-pressed="true">1.0x Realtime</button>
+      </div>
+
+      <div class="ph-filter-group">
+        <button type="button" id="bandpassBtn" class="ph-btn ph-btn-sec" aria-pressed="false">Whale Band (2–11 kHz)</button>
+        <button type="button" id="radioBtn" class="ph-btn ph-btn-sec" aria-pressed="false">Ocean Radio</button>
+        <label class="ph-volume" for="volumeSlider">
+          <span>Vol</span>
+          <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.85" />
+        </label>
+      </div>
+    </div>
+
+    <div class="ph-stage-toolbar">
+      <div class="ph-kbd-hint" aria-label="Keyboard shortcuts">
+        <span>Shortcuts:</span>
+        <span><kbd>Space</kbd> Play</span>
+        <span><kbd>&rarr;</kbd> Next +6s</span>
+        <span><kbd>S</kbd> Slow-Mo</span>
+        <span><kbd>F</kbd> Whale Band</span>
+        <span><kbd>R</kbd> Ocean Radio</span>
+        <span><kbd>P</kbd> Sonar Ping</span>
+      </div>
+    </div>
+
+    <div class="ph-player-fallback">
+      <audio id="player" controls preload="metadata" aria-label="Fallback native audio player"></audio>
+    </div>
+  </section>
+
+  <!-- Real-Time "All Previous Detections" Live Feed Panel -->
+  <section class="eop-feed-panel" id="feedPanel" aria-label="All Previous Detections live feed">
+    <div class="eop-feed-head">
+      <div class="eop-feed-title-group">
+        <h2>All Previous Detections</h2>
+        <span class="ph-badge" id="feedCountBadge">0 events</span>
+        <span class="eop-feed-sync" id="feedSyncStatus">Syncing feed…</span>
+      </div>
+      <div class="eop-feed-controls">
+        <div class="eop-feed-filters" id="feedFilters" role="group" aria-label="Filter detection history">
+          <button type="button" class="eop-filter-chip is-active" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="eop-filter-chip" data-filter="3d" aria-pressed="false">3D Tracked</button>
+          <button type="button" class="eop-filter-chip" data-filter="codas" aria-pressed="false">Whale Codas</button>
+          <button type="button" class="eop-filter-chip" data-filter="live" aria-pressed="false">Live Stations</button>
+        </div>
+        <button type="button" id="feedRefreshBtn" class="ph-btn ph-btn-sec eop-feed-refresh">Refresh</button>
+      </div>
+    </div>
+
+    <div class="eop-feed-list" id="feedList" role="list" aria-live="polite">
+      <div class="eop-feed-empty">Loading detection history from Ear of Poseidon network…</div>
+    </div>
+  </section>
+
+  <!-- Acoustic Stage: Waterfall Spectrogram & Probability Overlay -->
+  <section class="ph-stage-panel" id="stagePanel" aria-label="Acoustic spectrogram and onset probabilities">
+    <div class="ph-stage-toolbar">
+      <div class="ph-filter-group" role="group" aria-label="Acoustic stage layers">
+        <label class="ph-toggle is-active">
+          <input type="checkbox" id="toggleSpectrogram" checked />
+          <span>Spectrogram</span>
+        </label>
+        <label class="ph-toggle is-active">
+          <input type="checkbox" id="toggleEnv" checked />
+          <span>3-Band Env</span>
+        </label>
+        <label class="ph-toggle is-active">
+          <input type="checkbox" id="toggleClicks" checked />
+          <span>Clicks</span>
+        </label>
+        <label class="ph-toggle is-active">
+          <input type="checkbox" id="toggleCodas" checked />
+          <span>Codas</span>
+        </label>
+      </div>
+      <span class="ph-source-mode" id="sourceModeBadge">Awaiting Stream</span>
+    </div>
+
+    <div class="ph-canvas-wrap">
+      <canvas id="plot" width="1200" height="460" aria-label="Acoustic waterfall spectrogram and onset probability plot"></canvas>
+      <div id="plotTooltip" class="ph-canvas-tooltip" hidden></div>
+    </div>
+
+    <div class="ph-legend" aria-label="Stage legend">
+      <span><i class="ph-dot" style="background:var(--bio-cyan);color:var(--bio-cyan)"></i>2–5 kHz / Click Prob</span>
+      <span><i class="ph-dot" style="background:var(--bio-violet);color:var(--bio-violet)"></i>5–12 kHz (Coda Core)</span>
+      <span><i class="ph-dot" style="background:var(--bio-rose);color:var(--bio-rose)"></i>12–24 kHz</span>
+      <span><i class="ph-dot" style="background:var(--bio-emerald);color:var(--bio-emerald)"></i>Detected Coda Start</span>
+      <span><i class="ph-dot" style="background:var(--bio-amber);color:var(--bio-amber)"></i>Playhead / Threshold</span>
+    </div>
+
+    <div id="status" class="ph-status-bar" role="status" aria-live="polite">Initializing Ear of Poseidon ocean hydrophone stream…</div>
+  </section>
+
+  <!-- Coda DNA Rhythm Barcode Section -->
+  <section class="ph-dna-panel" id="dnaPanel" aria-label="Coda DNA rhythm barcodes">
+    <div class="ph-dna-header">
+      <h2>Coda DNA Rhythm Barcodes</h2>
+      <span class="ph-pill" id="dnaSummary">0 coda candidates</span>
+    </div>
+    <div class="ph-timeline-wrap" id="dnaTimeline"></div>
+    <div class="ph-dna-grid" id="dnaGrid"></div>
+  </section>
+
+  <!-- Station Bathymetric HUD & Telemetry KPIs -->
   <section class="ph-hud-grid" aria-label="Station bathymetry and detection metrics">
     <div class="ph-bathy-card">
       <div class="ph-stage-toolbar">
@@ -132,135 +371,25 @@
     </div>
   </section>
 
-  <!-- 3D Ocean Sphere Hero Centerpiece -->
-  <section class="ph-stage-panel ph-sphere-panel" id="spherePanel" aria-label="3D Ocean acoustic sphere">
-    <div class="ph-stage-toolbar">
-      <div class="ph-transport-group">
-        <h2 class="ph-sphere-title">3D Ocean Acoustic Sphere</h2>
-        <span class="ph-pill-warn" id="sphereModeBadge">Omnidirectional Range Proxy</span>
-      </div>
-      <div class="ph-filter-group">
-        <button type="button" id="sphereAutoSpin" class="ph-btn ph-btn-sec is-active" aria-pressed="true">Auto-spin</button>
-        <button type="button" id="sphereTrailsBtn" class="ph-btn ph-btn-sec is-active" aria-pressed="true">Trails</button>
-        <button type="button" id="sphereResetBtn" class="ph-btn ph-btn-ghost">Reset View</button>
-        <button type="button" id="switch3DBtn" class="ph-btn ph-btn-primary">Switch to 3D Array</button>
-      </div>
-    </div>
-
-    <div class="ph-canvas-wrap ph-sphere-wrap">
-      <canvas id="sphereCanvas" width="1200" height="460" aria-label="Interactive 3D acoustic sphere visualization"></canvas>
-      <div id="sphereTooltip" class="ph-canvas-tooltip" hidden></div>
-    </div>
-  </section>
-
-  <!-- Acoustic Stage: Waterfall Spectrogram & Probability Overlay -->
-  <section class="ph-stage-panel" id="stagePanel" aria-label="Acoustic spectrogram and onset probabilities">
-    <div class="ph-stage-toolbar">
-      <div class="ph-filter-group" role="group" aria-label="Acoustic stage layers">
-        <label class="ph-toggle is-active">
-          <input type="checkbox" id="toggleSpectrogram" checked />
-          <span>Spectrogram</span>
-        </label>
-        <label class="ph-toggle is-active">
-          <input type="checkbox" id="toggleEnv" checked />
-          <span>3-Band Env</span>
-        </label>
-        <label class="ph-toggle is-active">
-          <input type="checkbox" id="toggleClicks" checked />
-          <span>Clicks</span>
-        </label>
-        <label class="ph-toggle is-active">
-          <input type="checkbox" id="toggleCodas" checked />
-          <span>Codas</span>
-        </label>
-      </div>
-      <span class="ph-source-mode" id="sourceModeBadge">Awaiting Stream</span>
-    </div>
-
-    <div class="ph-canvas-wrap">
-      <canvas id="plot" width="1200" height="460" aria-label="Acoustic waterfall spectrogram and onset probability plot"></canvas>
-      <div id="plotTooltip" class="ph-canvas-tooltip" hidden></div>
-    </div>
-
-    <div class="ph-legend" aria-label="Stage legend">
-      <span><i class="ph-dot" style="background:var(--bio-cyan);color:var(--bio-cyan)"></i>2–5 kHz / Click Prob</span>
-      <span><i class="ph-dot" style="background:var(--bio-violet);color:var(--bio-violet)"></i>5–12 kHz (Coda Core)</span>
-      <span><i class="ph-dot" style="background:var(--bio-rose);color:var(--bio-rose)"></i>12–24 kHz</span>
-      <span><i class="ph-dot" style="background:var(--bio-emerald);color:var(--bio-emerald)"></i>Detected Coda Start</span>
-      <span><i class="ph-dot" style="background:var(--bio-amber);color:var(--bio-amber)"></i>Playhead / Threshold</span>
-    </div>
-
-    <div id="status" class="ph-status-bar" role="status" aria-live="polite">Initializing ocean hydrophone stream…</div>
-  </section>
-
-  <!-- Audio "Whale Ear" Deck -->
-  <section class="ph-audio-deck" id="audioDeck" aria-label="Whale Ear WebAudio playback deck">
-    <div class="ph-stage-toolbar">
-      <div class="ph-transport-group">
-        <button type="button" id="playBtn" class="ph-play-btn" aria-pressed="false">Play</button>
-        <button type="button" id="loopBtn" class="ph-btn ph-btn-sec" aria-pressed="false">Loop</button>
-        <span id="timecode" class="ph-timecode">00.00 / 06.00 s</span>
-      </div>
-
-      <div class="ph-speed-group" role="group" aria-label="Playback speed">
-        <button type="button" id="speed05Btn" class="ph-radio-pill" aria-pressed="false">0.5x Slow-Mo</button>
-        <button type="button" id="speed1Btn" class="ph-radio-pill is-active" aria-pressed="true">1.0x Realtime</button>
-      </div>
-
-      <div class="ph-filter-group">
-        <button type="button" id="bandpassBtn" class="ph-btn ph-btn-sec" aria-pressed="false">Whale Band (2–11 kHz)</button>
-        <button type="button" id="radioBtn" class="ph-btn ph-btn-sec" aria-pressed="false">Ocean Radio</button>
-        <label class="ph-volume" for="volumeSlider">
-          <span>Vol</span>
-          <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.85" />
-        </label>
-      </div>
-    </div>
-
-    <div class="ph-stage-toolbar">
-      <div class="ph-kbd-hint" aria-label="Keyboard shortcuts">
-        <span>Shortcuts:</span>
-        <span><kbd>Space</kbd> Play</span>
-        <span><kbd>&rarr;</kbd> Next +6s</span>
-        <span><kbd>S</kbd> Slow-Mo</span>
-        <span><kbd>F</kbd> Whale Band</span>
-        <span><kbd>R</kbd> Ocean Radio</span>
-        <span><kbd>P</kbd> Sonar Ping</span>
-      </div>
-    </div>
-
-    <div class="ph-player-fallback">
-      <audio id="player" controls preload="metadata" aria-label="Fallback native audio player"></audio>
-    </div>
-  </section>
-
-  <!-- Coda DNA Rhythm Barcode Section -->
-  <section class="ph-dna-panel" id="dnaPanel" aria-label="Coda DNA rhythm barcodes">
-    <div class="ph-dna-header">
-      <h2>Coda DNA Rhythm Barcodes</h2>
-      <span class="ph-pill" id="dnaSummary">0 coda candidates</span>
-    </div>
-    <div class="ph-timeline-wrap" id="dnaTimeline"></div>
-    <div class="ph-dna-grid" id="dnaGrid"></div>
-  </section>
-
   <!-- Collapsible Raw JSON & Scientific Caveats Drawer -->
   <details class="ph-details" id="rawDrawer">
     <summary>Raw JSON Payload &amp; Scientific Caveats</summary>
     <div style="padding:14px 18px;border-bottom:1px solid var(--border-slate);color:var(--text-secondary);font-size:0.82rem;line-height:1.55;">
       <p style="margin:0 0 8px;">
-        <strong>Scientific caveat:</strong> Acoustic click/coda detections and timing correlations (including derived inter-click intervals, ICIs)
-        are descriptive signal measurements only. They do <strong>not</strong> imply words, translation, syntax, identity, or intent.
+        <strong>Scientific caveat:</strong> Acoustic click/coda detections, timing correlations (inter-click intervals), and behavioral pattern
+        descriptions ("What It Might Mean (?)") are descriptive signal measurements grounded in cetacean bioacoustics literature. They do
+        <strong>not</strong> imply literal words, translation, syntax, identity, or intent.
       </p>
       <p style="margin:0 0 8px;">
-        <strong>Live vs. archive vs. upload:</strong> <code>LIVE</code> streams pull recent NSF/OOI 64 kHz MiniSEED files (<code>RS03AXBS/LJ03A/HYDBBA302</code>, <code>RS01SLBS/LJ01A/HYDBBA102</code>);
-        <code>ARCHIVE</code> streams read specific public MBARI MARS 256 kHz WAV slices (<code>CC-BY-4.0</code>) or ETH S09 WhaleSonic 100 kHz HDF5 data (<code>CC-BY-4.0</code>);
+        <strong>Live vs. archive vs. upload:</strong> <code>LIVE</code> streams pull real-time <strong>Orcasound</strong> 48 kHz Salish Sea HLS segments
+        (<code>rpi_orcasound_lab</code>, <code>rpi_bush_point</code>, <code>rpi_port_townsend</code>) and recent <strong>NSF/OOI</strong> 64 kHz MiniSEED files
+        (<code>RS03AXBS/LJ03A/HYDBBA302</code>, <code>RS01SLBS/LJ01A/HYDBBA102</code>);
+        <code>ARCHIVE</code> streams read public <strong>MBARI MARS</strong> 256 kHz WAV slices (<code>CC-BY-4.0</code>) or <strong>ETH S09 WhaleSonic</strong> 100 kHz HDF5 data (<code>CC-BY-4.0</code>);
         <code>UPLOAD</code> sends user-supplied audio to <code>POST /detect_upload</code>.
       </p>
       <p style="margin:0;">
-        <strong>Localization honesty &amp; file provenance:</strong> Single-hydrophone streams (MBARI MARS, OOI) show an <em>Omnidirectional Range Proxy</em> — not 3D bearings.
-        Only the 4-channel tetrahedral <code>S09 WhaleSonic</code> array supports true 3D bearing estimates. Curated moments on <code>mbari_2022_whales</code> match
-        <code>MARS_20221130_211455.wav</code> (<code>MARS_CAND_01</code>); <code>MARS_CAND_09</code> (147s) belongs to <code>MARS_20251201_123000.wav</code>, not <code>MARS_20251201_000501.wav</code>.
+        <strong>Localization honesty:</strong> Single-hydrophone streams (Orcasound, MBARI MARS, OOI) display an <em>Omnidirectional Range Proxy</em> — not 3D bearings.
+        Only the 4-channel tetrahedral <code>S09 WhaleSonic</code> array provides true 3D TDOA bearing estimates.
       </p>
     </div>
     <pre id="jsonOut" class="ph-json-pre">{}</pre>
@@ -269,7 +398,7 @@
   <!-- Footer -->
   <footer class="ph-footer">
     <span>
-      Data credits: NSF/OOI Regional Cabled Array (open, cite ref des) · MBARI MARS 256 kHz (CC-BY-4.0) · ETH WhaleSonic S09 (CC-BY-4.0)
+      Ear of Poseidon · Data credits: Orcasound Open Hydrophone Network (CC BY-NC-SA 4.0) · NSF/OOI Regional Cabled Array · MBARI MARS 256 kHz (CC-BY-4.0) · ETH WhaleSonic S09 (CC-BY-4.0)
     </span>
     <span>
       <a href="https://huggingface.co/crimeacs/PhaseHunter-Coda" target="_blank" rel="noopener noreferrer">Model Card</a> ·
