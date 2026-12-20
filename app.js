@@ -11,7 +11,7 @@
   "use strict";
 
   var DETECT_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run";
-  var UPLOAD_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect-upload.us-east.modal.run";
+  var UPLOAD_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/detect_upload";
   var DEFAULT_PRESET = "mbari_2022_whales";
   var WINDOW_STEP_S = 6;
   var MAX_ARCHIVE_OFFSET_S = 594;
