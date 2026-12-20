@@ -14,6 +14,7 @@
   var DETECT_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run";
   var UPLOAD_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/detect_upload";
   var FEED_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/feed";
+  var DATASET_API = DETECT_API + "/dataset";
   var DEFAULT_PRESET = "s09_norway_3d";
   var WINDOW_STEP_S = 6;
   var MAX_ARCHIVE_OFFSET_S = 594;
@@ -364,6 +365,13 @@
       feedRefreshBtn: $("feedRefreshBtn"),
       feedFilters: $("feedFilters"),
       feedList: $("feedList"),
+      datasetPanel: $("datasetPanel"),
+      dsSamples: $("dsSamples"),
+      dsDuration: $("dsDuration"),
+      dsClicks: $("dsClicks"),
+      dsSofar: $("dsSofar"),
+      dsCodeBlock: $("dsCodeBlock"),
+      dsCopyBtn: $("dsCopyBtn"),
       toggleSpectrogram: $("toggleSpectrogram"),
       toggleEnv: $("toggleEnv"),
       toggleClicks: $("toggleClicks"),
@@ -1446,6 +1454,7 @@
       if (!opts.skipFeedRefresh) {
         fetchFeed({ silent: true });
       }
+      refreshDatasetStats();
 
       // Load Audio into WebAudio Engine & Fallback <audio>
       if (data.audio_wav_b64) {
@@ -1705,6 +1714,69 @@
     if (els.feedRefreshBtn) {
       els.feedRefreshBtn.addEventListener("click", function () {
         fetchFeed({ silent: false });
+      });
+    }
+
+    // ---- Open ML Dataset — Ever-Growing Live Stats & Copy Snippet ----
+    async function refreshDatasetStats() {
+      try {
+        var res = await fetch(DATASET_API);
+        if (!res.ok) return;
+        var d = await res.json();
+        if (!d || typeof d !== "object") return;
+
+        var nSamples = typeof d.n_samples === "number" && isFinite(d.n_samples) ? d.n_samples : null;
+        var totalDur = typeof d.total_duration_s === "number" && isFinite(d.total_duration_s) ? d.total_duration_s : null;
+        var totalClicks = typeof d.total_clicks === "number" && isFinite(d.total_clicks) ? d.total_clicks : null;
+        var total3d = typeof d.total_3d_clicks === "number" && isFinite(d.total_3d_clicks) ? d.total_3d_clicks : null;
+        var totalSofar = typeof d.total_sofar_calls === "number" && isFinite(d.total_sofar_calls) ? d.total_sofar_calls : null;
+
+        if (els.dsSamples && nSamples !== null) {
+          els.dsSamples.textContent = nSamples.toLocaleString() + (nSamples === 1 ? " clip" : " clips");
+        }
+        if (els.dsDuration && totalDur !== null) {
+          els.dsDuration.textContent = totalDur.toFixed(1) + " s";
+        }
+        if (els.dsClicks && totalClicks !== null) {
+          els.dsClicks.textContent = totalClicks.toLocaleString() + (total3d !== null ? (" · " + total3d.toLocaleString() + " 3D") : "");
+        }
+        if (els.dsSofar && totalSofar !== null) {
+          els.dsSofar.textContent = totalSofar.toLocaleString() + (totalSofar === 1 ? " call" : " calls");
+        }
+      } catch (_) {
+        // Graceful silent fallback if offline
+      }
+    }
+
+    if (els.dsCopyBtn) {
+      els.dsCopyBtn.addEventListener("click", function () {
+        var snippet = els.dsCodeBlock
+          ? (els.dsCodeBlock.textContent || "").trim()
+          : 'from datasets import load_dataset\nds = load_dataset("crimeacs/ear-of-poseidon", split="train")\n# Streams 48 kHz audio + 3D azimuth/elevation + 10-120 Hz SOFAR + click/coda labels';
+        var onCopied = function () {
+          showToast("Copied Python load_dataset() snippet!", "ok");
+        };
+        var fallbackCopy = function () {
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = snippet;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+            onCopied();
+          } catch (_) {
+            showToast("Copy failed — select code block manually", "error");
+          }
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(snippet).then(onCopied).catch(fallbackCopy);
+        } else {
+          fallbackCopy();
+        }
       });
     }
 
@@ -1982,6 +2054,7 @@
 
     syncAudioDeckUI(engine.getState());
     fetchFeed({ silent: false });
+    refreshDatasetStats();
     loadStream(bootPreset, bootOffset, { autoplay: false }).then(function () {
       if (params.radio === true) {
         radio.start(state.offsetS, { useLoaded: true }).catch(function () {});

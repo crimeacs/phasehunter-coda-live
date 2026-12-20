@@ -1529,3 +1529,172 @@ a:hover { color: var(--bio-aqua); text-decoration-color: currentColor; }
     width: 100%;
   }
 }
+
+/* ============================================================================
+ * Open ML Dataset — Ever-Growing Card (#datasetPanel)
+ * ============================================================================ */
+
+.eop-dataset-panel {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  background:
+    radial-gradient(ellipse 64% 58% at 12% 0%, rgba(52, 211, 153, 0.11), transparent 64%),
+    radial-gradient(ellipse 54% 52% at 92% 100%, rgba(34, 211, 238, 0.09), transparent 66%),
+    var(--glass-bg);
+  box-shadow: var(--shadow-panel), inset 0 1px 0 rgba(167, 243, 208, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.eop-dataset-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 18px auto 18px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(52, 211, 153, 0.46) 50%, transparent 100%);
+  pointer-events: none;
+}
+
+.eop-dataset-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.eop-dataset-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.eop-dataset-kicker {
+  font: 700 0.82rem/1.2 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a7f3d0;
+}
+
+.eop-dataset-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font: 600 0.72rem/1.2 var(--font-mono);
+  letter-spacing: 0.03em;
+  color: #d1fae5;
+  background: rgba(6, 52, 42, 0.72);
+  border: 1px solid rgba(52, 211, 153, 0.46);
+  box-shadow: 0 0 16px -6px rgba(52, 211, 153, 0.58);
+}
+
+.eop-dataset-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bio-emerald);
+  box-shadow: 0 0 10px var(--bio-emerald);
+  flex: none;
+  animation: ph-beacon-pulse 1.9s ease-out infinite;
+}
+
+.eop-dataset-license {
+  font: 500 0.72rem/1.2 var(--font-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.eop-dataset-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.eop-dataset-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(52, 211, 153, 0.16);
+  background: linear-gradient(180deg, rgba(6, 18, 34, 0.80) 0%, rgba(3, 9, 20, 0.90) 100%);
+  min-width: 0;
+}
+
+.eop-dataset-k {
+  font: 600 0.68rem/1.2 var(--font-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eop-dataset-v {
+  font: 700 0.98rem/1.25 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: #ecfdf5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eop-dataset-code-wrap {
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: rgba(2, 6, 15, 0.86);
+  box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.06);
+  overflow-x: auto;
+}
+
+.eop-dataset-code {
+  margin: 0;
+  padding: 12px 14px;
+  font: 500 0.8rem/1.55 var(--font-mono);
+  color: #bae6fd;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.eop-dataset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ph-app .eop-dataset-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 820px) {
+  .eop-dataset-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .eop-dataset-panel {
+    padding: 14px;
+  }
+  .eop-dataset-stats {
+    grid-template-columns: 1fr;
+  }
+  .eop-dataset-actions > * {
+    flex: 1 1 100%;
+  }
+}

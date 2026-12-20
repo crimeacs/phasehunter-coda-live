@@ -272,6 +272,56 @@
     </div>
   </section>
 
+  <!-- Open ML Dataset — Ever-Growing Card -->
+  <section class="eop-dataset-panel" id="datasetPanel" aria-label="Open ML Dataset Ever-Growing">
+    <div class="eop-dataset-head">
+      <div class="eop-dataset-title-group">
+        <span class="eop-dataset-kicker">OPEN ML DATASET &middot; EVER-GROWING</span>
+        <span class="eop-dataset-pill" role="status">
+          <span class="eop-dataset-pulse" aria-hidden="true"></span>Auto-Harvesting Hourly (Modal &rarr; Hugging Face)
+        </span>
+      </div>
+      <span class="eop-dataset-license">Apache-2.0 &middot; 48 kHz WAV + 3D + SOFAR</span>
+    </div>
+
+    <div class="eop-dataset-stats" aria-label="Live ML dataset statistics">
+      <div class="eop-dataset-stat">
+        <span class="eop-dataset-k">Stored Clips</span>
+        <span class="eop-dataset-v" id="dsSamples">&mdash;</span>
+      </div>
+      <div class="eop-dataset-stat">
+        <span class="eop-dataset-k">Total Audio</span>
+        <span class="eop-dataset-v" id="dsDuration">&mdash;</span>
+      </div>
+      <div class="eop-dataset-stat">
+        <span class="eop-dataset-k">Whale Clicks / 3D</span>
+        <span class="eop-dataset-v" id="dsClicks">&mdash;</span>
+      </div>
+      <div class="eop-dataset-stat">
+        <span class="eop-dataset-k">SOFAR Calls (10&ndash;120 Hz)</span>
+        <span class="eop-dataset-v" id="dsSofar">&mdash;</span>
+      </div>
+    </div>
+
+    <div class="eop-dataset-code-wrap">
+      <pre class="eop-dataset-code" id="dsCodeBlock"><code>from datasets import load_dataset
+ds = load_dataset("crimeacs/ear-of-poseidon", split="train")
+# Streams 48 kHz audio + 3D azimuth/elevation + 10-120 Hz SOFAR + click/coda labels</code></pre>
+    </div>
+
+    <div class="eop-dataset-actions">
+      <button type="button" id="dsCopyBtn" class="ph-btn ph-btn-primary eop-dataset-copy">
+        Copy Python Snippet
+      </button>
+      <a class="ph-btn ph-btn-sec eop-dataset-link" href="https://huggingface.co/datasets/crimeacs/ear-of-poseidon" target="_blank" rel="noopener">
+        Open on Hugging Face
+      </a>
+      <a class="ph-btn ph-btn-ghost eop-dataset-link" href="https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/dataset.jsonl" target="_blank" rel="noopener">
+        Download dataset.jsonl
+      </a>
+    </div>
+  </section>
+
   <!-- Acoustic Stage: Waterfall Spectrogram & Probability Overlay -->
   <section class="ph-stage-panel" id="stagePanel" aria-label="Acoustic spectrogram and onset probabilities">
     <div class="ph-stage-toolbar">
