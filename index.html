@@ -32,10 +32,10 @@
   <!-- Stream Controls, 1-Click Preset Switcher, Verified Moment Jumper & Drag-and-Drop Upload -->
   <section class="ph-controls-panel" aria-label="Ocean stream controls">
     <div class="ph-preset-pills" id="presetPills" role="group" aria-label="Quick hydrophone stream switcher">
-      <button type="button" class="ph-preset-pill is-3d-pill" data-preset="s09_norway_3d">
+      <button type="button" class="ph-preset-pill is-3d-pill is-active" data-preset="s09_norway_3d">
         <span class="ph-dot" aria-hidden="true"></span>Norway 16-Ch 3D Array
       </button>
-      <button type="button" class="ph-preset-pill is-active" data-preset="mbari_2022_whales">
+      <button type="button" class="ph-preset-pill" data-preset="mbari_2022_whales">
         MBARI 256 kHz Confirmed 3-Whale
       </button>
       <button type="button" class="ph-preset-pill" data-preset="mbari_2025_discovery">
@@ -56,8 +56,8 @@
       <div class="ph-field">
         <label for="preset">Ocean Hydrophone Stream (Zero-Auth Public Data)</label>
         <select id="preset" class="ph-select">
-          <option value="s09_norway_3d">Norway 16-Ch 3D Array — S09 WhaleSonic 100 kHz (2023-12-29)</option>
-          <option value="mbari_2022_whales" selected>MBARI MARS 256 kHz — Confirmed 3-Whale Encounter (2022-11-30 21:14Z)</option>
+          <option value="s09_norway_3d" selected>Norway 16-Ch 3D Array — S09 WhaleSonic 100 kHz (2023-12-29)</option>
+          <option value="mbari_2022_whales">MBARI MARS 256 kHz — Confirmed 3-Whale Encounter (2022-11-30 21:14Z)</option>
           <option value="mbari_2025_discovery">MBARI MARS 256 kHz — Unseen 2025 Discovery Candidate (2025-12-01)</option>
           <option value="ooi_axial_live">LIVE OOI Axial Seamount 64 kHz (RS03AXBS/LJ03A/HYDBBA302 · 2,608 m)</option>
           <option value="ooi_slope_live">LIVE OOI Oregon Slope Base 64 kHz (RS01SLBS/LJ01A/HYDBBA102 · 2,908 m)</option>
