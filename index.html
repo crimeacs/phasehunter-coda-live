@@ -34,7 +34,7 @@
   <a class="mark" href="./">Ear of Poseidon</a>
   <nav aria-label="Page">
     <a href="#live">Live</a>
-    <a href="#proof">How we know</a>
+    <a href="#proof">Is it a whale?</a>
   </nav>
 </header>
 
@@ -107,31 +107,57 @@
     </article>
   </section>
 
-  <section class="proof" id="proof" aria-labelledby="proof-title">
-    <h2 id="proof-title">How do we know it’s a whale?</h2>
-    <div class="ways">
-      <div>
-        <h3>A person identified it</h3>
-        <p>The five recordings at the top come from published research. Researchers recorded or labelled each one. <a href="#sources">See every source</a>.</p>
+  <section class="guess" id="proof" aria-labelledby="proof-title">
+    <div class="guess-head">
+      <h2 id="proof-title">Is it a whale? You decide.</h2>
+      <ol id="guess-score" aria-label="Your answers"></ol>
+    </div>
+    <div class="print" id="guess-print">
+      <div class="ink" aria-hidden="true"></div>
+      <div class="ink heard" aria-hidden="true"></div>
+      <div class="needle" aria-hidden="true"></div>
+      <span class="tell" id="guess-tell" hidden></span>
+    </div>
+    <div class="deck">
+      <button class="play" id="guess-play" type="button" aria-label="Play the sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.5v15l12.5-7.5z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></button>
+      <div class="about" id="guess-text" aria-live="polite" tabindex="-1">
+        <p class="what" id="guess-what"></p>
+        <p id="guess-why"></p>
+        <p class="who" id="guess-where"></p>
       </div>
-      <div>
-        <h3>Software flagged it</h3>
-        <p>Our software checks six underwater stations every hour. When it hears something like a whale we say “possible”, because it can be wrong. We tested it on NOAA recordings that people had already labelled:</p>
-        <dl class="test">
-          <div><dt>Recordings with humpbacks that it caught</dt><dd><i style="--v:38.2%"></i><span>453 of 1,187</span></dd></div>
-          <div><dt>False alarms on recordings without them</dt><dd><i style="--v:2.8%"></i><span>62 of 2,241</span></dd></div>
-        </dl>
-        <p>It misses more than half, so a quiet day here doesn’t mean an empty ocean.</p>
+      <div class="answers" id="guess-answers">
+        <button type="button" data-a="yes">Whale</button>
+        <button type="button" data-a="no">Not a whale</button>
+      </div>
+      <div class="answers" id="guess-after" hidden>
+        <button type="button" id="guess-next">Next sound</button>
+        <button type="button" id="guess-share" hidden>Challenge a friend</button>
       </div>
     </div>
-    <div class="why">
-      <h3>What we’re trying to learn</h3>
-      <p>When one sperm whale makes a sound, does it change what another whale does next? Nobody has translated a whale, and we don’t claim to. The research is open, failed ideas included.</p>
+  </section>
+
+  <section class="machine" aria-labelledby="machine-title">
+    <div>
+      <h2 id="machine-title">Our software gets it wrong too.</h2>
+      <p>It checks underwater stations every hour. When something sounds like a whale we call it “possible” until a person confirms it. We tested it on Pacific recordings that people had already labelled for humpbacks.</p>
+      <p>The five whales at the top of this page are different. Researchers recorded or identified each one. <a href="#sources">See every source</a>.</p>
+    </div>
+    <dl>
+      <div><dt><b>It finds 38 in 100</b> recordings with a humpback.</dt><dd><i class="dots" style="--full:20%;--row:90%;--next:40%"></i><span>453 of 1,187. A quiet day here doesn’t mean an empty ocean.</span></dd></div>
+      <div><dt><b>It’s fooled by 3 in 100</b> recordings without one.</dt><dd><i class="dots" style="--full:0%;--row:15%;--next:20%"></i><span>62 of 2,241.</span></dd></div>
+    </dl>
+  </section>
+
+  <section class="why" aria-labelledby="why-title">
+    <div class="codas" aria-hidden="true"></div>
+    <h2 id="why-title">When one whale speaks, does it change what another does next?</h2>
+    <div class="why-body">
+      <p>That is the question we’re working on, with sperm whales. Nobody has translated a whale, and we don’t claim to. The work is open, failed ideas included.</p>
       <ul>
-        <li><a href="https://github.com/DenisSergeevitch/whales2human">Join the research</a></li>
-        <li><a href="https://huggingface.co/datasets/crimeacs/ear-of-poseidon">Download the recordings</a></li>
-        <li><a href="https://github.com/crimeacs/phasehunter-coda-live">Read the code and tests</a></li>
-        <li><a href="observatory.html">Open the research view</a></li>
+        <li><a href="https://github.com/DenisSergeevitch/whales2human"><b>Join the research</b><span>Test an idea, or knock one down</span></a></li>
+        <li><a href="https://huggingface.co/datasets/crimeacs/ear-of-poseidon"><b>Download the recordings</b><span>Sounds our software has saved</span></a></li>
+        <li><a href="https://github.com/crimeacs/phasehunter-coda-live"><b>Read the code and tests</b><span>See how it works, and where it fails</span></a></li>
+        <li><a href="observatory.html"><b>Open the research view</b><span>All stations, scores and controls</span></a></li>
       </ul>
     </div>
   </section>

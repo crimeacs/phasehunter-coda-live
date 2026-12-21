@@ -113,21 +113,52 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #flag-note{color:var(--mist)}
 .live .share:hover{background:var(--foam);color:var(--water)}
 
-.proof{padding:clamp(56px,9vw,120px) var(--edge)}
-.ways{display:grid;grid-template-columns:1fr 1.5fr;gap:40px 80px;margin-top:clamp(28px,4vw,56px)}
-.ways p,.why p{max-width:60ch;margin-top:10px}
-.test{margin:24px 0;display:grid;gap:16px;max-width:600px}
-.test dt{font-weight:600}
-.test dd{display:flex;align-items:center;gap:14px;margin-top:6px}
-.test i{flex:1;height:14px;background:linear-gradient(var(--ink),var(--ink)) 0/var(--v) 100% no-repeat,color-mix(in srgb,var(--ink) 13%,transparent)}
-.test span{flex:none;width:7.2em;font-variant-numeric:tabular-nums}
-.why{margin-top:clamp(48px,6vw,88px);padding-top:32px;border-top:2px solid var(--ink)}
-.why ul{display:flex;flex-wrap:wrap;gap:8px 32px;margin-top:20px;font-weight:600}
-.why li a{display:inline-block;padding:6px 0}
+.guess{padding:clamp(56px,8vw,112px) 0 0}
+.guess-head{display:flex;justify-content:space-between;align-items:end;gap:20px 40px;flex-wrap:wrap;padding:0 var(--edge)}
+#guess-score{display:flex;gap:8px;margin:0 0 8px;padding:0;list-style:none}
+#guess-score li{width:34px;height:34px;border-radius:50%;border:2px solid color-mix(in srgb,var(--ink) 30%,transparent);display:grid;place-items:center;font-weight:650;font-size:15px;color:var(--soft)}
+#guess-score .now-on{border-color:var(--ink);color:var(--ink)}
+#guess-score .right{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+#guess-score .wrong{border-color:var(--ink);color:var(--ink);background:linear-gradient(to top right,transparent 47%,var(--ink) 47% 53%,transparent 53%)}
+#guess-print{height:clamp(200px,40vh,420px);max-height:none;min-height:0}
+.tell{position:absolute;left:var(--x);top:var(--y);translate:-50% 0;background:var(--ink);color:var(--paper);font-weight:600;font-size:15px;padding:6px 12px;border-radius:4px;white-space:nowrap}
+.tell[hidden],.answers[hidden],.answers [hidden]{display:none}
+.guess .deck{min-height:132px}
+#guess-text:focus{outline:none}
+.answers{display:flex;gap:10px;margin-left:auto}
+.answers button{border:2px solid var(--ink);border-radius:99px;padding:15px 28px;font-weight:650;font-size:19px;white-space:nowrap}
+.answers button:hover{background:var(--ink);color:var(--paper)}
+#guess-next{background:var(--ink);color:var(--paper)}
 
-footer{padding:0 var(--edge) 64px;font-size:15px;color:var(--soft)}
+.machine{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:48px clamp(48px,8vw,140px);padding:clamp(72px,10vw,150px) var(--edge) 0;align-items:start}
+.machine h2{font-size:clamp(30px,3.4vw,50px)}
+.machine p{margin-top:20px;max-width:52ch}
+.machine dl{display:grid;gap:44px}
+#guess-text p+p{margin-top:3px}
+.machine dt{font-size:21px;line-height:1.3}
+.machine dt b{font-weight:700}
+.machine dd span{color:var(--soft)}
+.dots{display:block;position:relative;width:100%;max-width:640px;aspect-ratio:20/5;margin:16px 0 12px}
+.dots:before,.dots:after{content:"";position:absolute;inset:0;background:radial-gradient(circle closest-side,var(--ink) 74%,transparent 78%) 0 0/5% 20%}
+.dots:before{opacity:.15}
+.dots:after{clip-path:polygon(0 0,100% 0,100% var(--full),var(--row) var(--full),var(--row) var(--next),0 var(--next))}
+
+.why{padding:clamp(72px,10vw,150px) 0 clamp(64px,8vw,112px)}
+.codas{height:clamp(120px,17vw,250px);background:var(--ink);-webkit-mask:url(assets/sounds/sperm.webp) 0 0/100% 100% no-repeat;mask:url(assets/sounds/sperm.webp) 0 0/100% 100% no-repeat}
+.why h2{font-size:clamp(36px,5.6vw,84px);max-width:24ch;padding:clamp(28px,4vw,56px) var(--edge) 0}
+.why-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:36px clamp(48px,8vw,140px);padding:clamp(28px,4vw,56px) var(--edge) 0}
+.why-body p{max-width:46ch}
+.why-body ul{display:grid;grid-template-columns:1fr 1fr;gap:28px 40px}
+.why-body a{display:block;text-decoration:none}
+.why-body b{display:block;font-size:21px;font-weight:650;letter-spacing:-.01em;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.22em}
+.why-body a:hover b{text-decoration-thickness:4px}
+.why-body span{display:block;margin-top:6px;color:var(--soft)}
+
+footer{margin:0 var(--edge);padding:32px 0 64px;border-top:2px solid color-mix(in srgb,var(--ink) 22%,transparent);font-size:15px;color:var(--soft)}
 footer h2{font-size:21px;letter-spacing:-.01em;color:var(--ink)}
-footer li,footer p{margin-top:12px;max-width:95ch}
+footer ul{columns:2;column-gap:clamp(48px,8vw,140px);margin-top:16px}
+footer li{break-inside:avoid;padding-bottom:10px}
+footer p{margin-top:12px;max-width:80ch}
 footer b{color:var(--ink);font-weight:650}
 .toast{position:fixed;left:50%;bottom:28px;translate:-50% 0;background:var(--ink);color:var(--paper);border:1.5px solid var(--paper);padding:12px 20px;border-radius:99px;font-weight:600;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;max-width:calc(100vw - 32px)}
 .toast.show{opacity:1;visibility:visible}
@@ -143,7 +174,15 @@ footer b{color:var(--ink);font-weight:650}
   .voices button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:12px;padding:13px 0}
   .voices b{font-size:23px}
   .voices span{text-align:right}
-  .ways{grid-template-columns:1fr}
+  .guess .deck{min-height:300px;align-content:flex-start}
+  .answers{width:100%;margin:0}.answers button{flex:1;padding:15px 10px;font-size:18px}
+  .guess .about{min-height:76px}
+  #guess-print{height:210px}
+  .guess-head{gap:14px}
+  .tell{font-size:14px}
+  .machine,.why-body,.why-body ul{grid-template-columns:1fr}
+  .machine dl{gap:36px}
+  footer ul{columns:1}
   .sea{height:auto;min-height:0;padding:48px 0 20px}
   .live-head{position:static;width:auto;padding:0 var(--edge)}
   .live-head h2{font-size:38px}

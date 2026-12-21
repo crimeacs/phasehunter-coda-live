@@ -116,6 +116,59 @@ for (const w of WHALES) {
 const query = new URLSearchParams(location.search);
 choose(WHALES.find(w => w.id === query.get("whale")) || WHALES.find(w => w.id === "humpback"));
 
+/* ---------- Is it a whale? ---------- */
+/* Labels come from NOAA and the studies named, not from our software. tell = the clue, and where it sits on the picture. */
+const ROUNDS = [
+  { id: "ship", whale: false, what: "Not a whale. It’s a ship passing by.", why: "The curves are its noise reaching the microphone twice, straight from the ship and bounced off the surface. They tighten as it gets close.", tell: ["Closest here", 53, 6], where: "Monterey Bay, California, 24 April 2020. Almost two minutes, shortened to 15 seconds." },
+  { id: "sonar", whale: false, what: "Not a whale. It’s navy sonar.", why: "It sounds alive, but it runs like clockwork. The same pattern came back every 57 seconds.", tell: ["This pattern repeats", 45, 78], where: "Monterey Bay, California, 6 October 2019." },
+  { id: "sperm", whale: true, what: "A whale. Sperm whales talk in clicks.", why: "It sounds like a machine, but the clicks come in short, uneven bursts. Whales trade these patterns with each other.", tell: ["Each dark line is a click", 50, 80], where: "Off Dominica, eastern Caribbean, 13 April 2018." },
+  { id: "fish", whale: false, what: "Not a whale. It’s a fish, humming.", why: "Male midshipman fish hum one steady note to attract females, sometimes for hours. Nothing rises or falls.", tell: ["The same note, holding steady", 50, 5], where: "Channel Islands, California, 26 April 2019. Played twice as fast." },
+  { id: "right", whale: true, what: "A whale. It’s a right whale calling.", why: "Look for the swoop. Each call slides upward in about a second.", tell: ["Swooping up", 27, 60], where: "Off Massachusetts, 29 March 2009. Played twice as fast." }
+];
+const guessSound = new Audio(); guessSound.preload = "none";
+const guessPrint = $("guess-print");
+let round = 0, answers = [], guessFrame;
+const stopGuess = () => guessSound.pause();
+function guessProgress() { guessPrint.style.setProperty("--at", (guessSound.duration ? guessSound.currentTime / guessSound.duration * 100 : 0) + "%"); if (!guessSound.paused) guessFrame = requestAnimationFrame(guessProgress); }
+async function playGuess() {
+  takeOver(stopGuess); guessPrint.classList.add("started");
+  try { await guessSound.play(); } catch (e) { if (e.name !== "AbortError") toast("This sound didn’t load. Check your connection and press play again."); }
+}
+guessSound.onplay = () => { setPlaying($("guess-play"), true, "the sound"); cancelAnimationFrame(guessFrame); guessProgress(); };
+guessSound.onpause = () => setPlaying($("guess-play"), false, "the sound");
+guessSound.onended = () => { guessSound.currentTime = 0; guessPrint.classList.remove("started"); guessProgress(); };
+$("guess-play").onclick = () => guessSound.paused ? playGuess() : guessSound.pause();
+function showScore() {
+  [...$("guess-score").children].forEach((li, i) => {
+    li.className = i < answers.length ? (answers[i] ? "right" : "wrong") : i === round ? "now-on" : "";
+    li.setAttribute("aria-label", `Sound ${i + 1}` + (i < answers.length ? (answers[i] ? ", you were right" : ", you were wrong") : ""));
+  });
+}
+function openRound(n, play) {
+  round = n; const r = ROUNDS[n]; guessSound.pause(); guessSound.src = `assets/sounds/guess/${r.id}.m4a`; guessPrint.classList.remove("started");
+  guessPrint.style.setProperty("--print", `url("${new URL(`assets/sounds/guess/${r.id}.webp`, document.baseURI).href}")`); guessPrint.style.setProperty("--at", "0%");
+  $("guess-what").textContent = n ? "What made this one?" : "Five real sounds from the sea.";
+  $("guess-why").textContent = n ? "" : "Some are whales. Some only sound like one. Press play, then choose."; $("guess-where").textContent = "";
+  $("guess-tell").hidden = true; $("guess-answers").hidden = false; $("guess-after").hidden = true; showScore();
+  if (play) playGuess();
+}
+function answer(said) {
+  const r = ROUNDS[round], right = said === r.whale, last = round === ROUNDS.length - 1; answers.push(right);
+  $("guess-what").textContent = (last ? `You got ${answers.filter(Boolean).length} of ${ROUNDS.length}. ` : right ? "Right! " : "Good guess, but no. ") + (last ? "This one is a right whale calling." : r.what); $("guess-why").textContent = r.why; $("guess-where").textContent = r.where;
+  const tell = $("guess-tell"); tell.textContent = r.tell[0]; tell.style.setProperty("--x", r.tell[1] + "%"); tell.style.setProperty("--y", r.tell[2] + "%"); tell.hidden = false;
+  $("guess-answers").hidden = true; $("guess-after").hidden = false; $("guess-share").hidden = !last; $("guess-next").textContent = last ? "Play again" : "Next sound"; showScore();
+  $("guess-next").focus({ preventScroll: true });
+}
+$("guess-answers").onclick = e => { const b = e.target.closest("button"); if (b) answer(b.dataset.a === "yes"); };
+$("guess-next").onclick = () => { const again = round === ROUNDS.length - 1; if (again) answers = []; openRound(again ? 0 : round + 1, true); $("guess-text").focus({ preventScroll: true }); };
+$("guess-share").onclick = () => share(`I got ${answers.filter(Boolean).length} of ${ROUNDS.length}. Can you tell a whale from a ship?`, location.href.split(/[?#]/)[0] + "#proof");
+for (let i = 0; i < ROUNDS.length; i++) $("guess-score").append(el("li", String(i + 1)));
+openRound(0);
+{
+  const li = el("li"), a = el("a", "NOAA Office of National Marine Sanctuaries and U.S. Navy, SanctSound"); a.href = "https://doi.org/10.25921/saca-sp25";
+  li.append(el("b", "Ship, sonar and fish. "), a, ", public NOAA archive."); $("credits").append(li);
+}
+
 /* ---------- Live ---------- */
 const canvas = $("water"), g = canvas.getContext("2d");
 const IDLE = "Pick a yellow microphone to listen.";

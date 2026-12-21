@@ -11,6 +11,17 @@ Each clip was trimmed, band-limited, level-adjusted and encoded as AAC. The `.we
 | sperm | Jacobs, Gero et al. 2024, [10.17632/msvscjgtfp.2](https://doi.org/10.17632/msvscjgtfp.2) | mergedwav_master_1610883135_deployment1_file010__20180413_190642, 0.3 s for 12 s, one hydrophone. Species from the study, not a per-click label | above 1.5 kHz | CC BY 4.0 |
 | norway | Rychen, Hahnloser et al. 2026, WhaleSonic, [10.3929/ethz-b-000722140](https://doi.org/10.3929/ethz-b-000722140) | 2023-12-29--17-12-53--01-55-12 Rec-A, first 6 s | Resampled to 48 kHz. Click times and directions in `../sea/norway.json` are our estimates; species, range and number of animals are not established | CC BY 4.0 |
 
+## Is it a whale?
+
+Files in `guess/`, made by `tools/guess_sounds.py`. Ship, sonar and fish: NOAA Office of National Marine Sanctuaries and U.S. Navy, SanctSound Raw Passive Acoustic Data, 2020, [10.25921/saca-sp25](https://doi.org/10.25921/saca-sp25), public NOAA archive, no separate licence stated. Labels come from NOAA's [sound gallery](https://sanctsound.ioos.us/sounds.html), which names the same station and time.
+
+| File | Original and time (UTC) | Change |
+|---|---|---|
+| ship | MB01_05, 2020-04-24, 110 s from 17:12:52 | 60–6,000 Hz, shortened 7.5× with pitch kept |
+| sonar | MB03_02, 2019-10-06, 14 s near 17:52:35 | 1,200–5,500 Hz |
+| fish | CI01_02, 2019-04-26, 24 s from 08:59:21. Plainfin midshipman | 75–700 Hz, 2× speed |
+| sperm, right | First 12 s and 11 s of the clips above | Filtered again |
+
 Sea floor: [NOAA NCEI DEM global mosaic](https://www.ncei.noaa.gov/products/coastal-elevation-models), resampled to 400×320 (47.55–48.75° N, 122–123.6° W) and 460×300 (43.6–47.2° N, 123.6–131° W). Ask that service for matching width and height per degree, or it silently widens the area.
 
 Live audio streams directly from [Orcasound](https://www.orcasound.net/). Typeface: Mona Sans, SIL Open Font License. Player: hls.js 1.7.5, Apache 2.0.

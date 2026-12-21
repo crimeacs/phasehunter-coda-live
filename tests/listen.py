@@ -76,6 +76,21 @@ def proof(pg, url):  # the live claim has to follow the stream, not the page
     ages = pg.evaluate("[...document.querySelectorAll('#stations button:enabled')].map(b => +(b.textContent.match(/from (\\d+) s ago/) || [])[1]).filter(Boolean)"); assert ages and max(ages) < 185, ages
     seen = pg.evaluate("new Promise(r => { const t = setTimeout(() => r(false), 40000); new MutationObserver(m => { if (m.some(x => x.target.classList.contains('fresh'))) { clearTimeout(t); r(true); } }).observe(document.getElementById('stations'), { subtree: true, attributeFilter: ['class'] }); })"); assert seen, "no new sound arrived in 40 s"
     for place, word in (("pacific", "Not live"), ("norway", "2023")): pg.click(f"[data-v={place}]"); assert "Not live" in pg.inner_text("#now") and word in pg.inner_text("#now")
+def guess(pg, url):
+    pg.context.grant_permissions(["clipboard-read", "clipboard-write"]); right = [0, 0, 1, 0, 1]
+    for w, h in ((390, 844), (1440, 900)):
+        pg.set_viewport_size({"width": w, "height": h}); pg.goto(url + "#proof"); pg.reload()
+        for i, whale in enumerate(right):
+            if not i: pg.click("#guess-play")
+            pg.wait_for_function("parseFloat(document.getElementById('guess-print').style.getPropertyValue('--at')) > 2")
+            assert pg.is_hidden("#guess-tell"), "the clue shows before the answer"
+            pg.click(f"#guess-answers [data-a={'yes' if whale != (i == 1) else 'no'}]")  # get the second one wrong on purpose
+            assert pg.locator("#guess-score .right").count() == i + 1 - (i >= 1) and pg.locator("#guess-score .wrong").count() == (i >= 1)
+            box = pg.evaluate("(() => { const t = document.getElementById('guess-tell').getBoundingClientRect(), p = document.getElementById('guess-print').getBoundingClientRect(); return t.left >= 0 && t.right <= innerWidth && t.top >= p.top && t.bottom <= p.bottom; })()"); assert box, f"clue {i} is outside the picture"
+            if i < 4: pg.click("#guess-next")
+        assert "4 of 5" in pg.inner_text("#guess-what"); pg.click("#guess-share"); pg.wait_for_selector(".toast.show"); assert pg.evaluate("navigator.clipboard.readText()").endswith("/#proof")
+        pg.click("#guess-next"); assert pg.locator("#guess-score .right").count() == 0
+        pg.click("#play"); pg.wait_for_selector("#play.on"); pg.wait_for_function("!document.getElementById('guess-play').classList.contains('on')")
 def nowebgl(pg, url):
     pg.add_init_script("const G = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : G.call(this, k, ...a); }")
     pg.goto(url + "#live"); pg.wait_for_selector(".flat #stations button:enabled"); assert pg.locator("#stations button:visible").count() > 2
@@ -85,7 +100,7 @@ def layout(pg, url):
         pg.set_viewport_size({"width": w, "height": h}); pg.goto(url); pg.wait_for_timeout(300)
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
         assert pg.evaluate("document.getElementById('play').getBoundingClientRect().bottom <= innerHeight"), f"play button below the fold at {w}x{h}"
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, proof, nowebgl, layout)}
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, proof, guess, nowebgl, layout)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
