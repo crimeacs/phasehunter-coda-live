@@ -6,7 +6,14 @@
 [![HF Model](https://img.shields.io/badge/HF_Model-crimeacs%2FPhaseHunter--Coda-a855f7)](https://huggingface.co/crimeacs/PhaseHunter-Coda)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
-**Ear of Poseidon** is an open, real-time ocean bioacoustics observatory and active-learning pipeline powered by **PhaseHunter-Coda**. It monitors public seafloor hydrophones 24/7, separates real sperm whale codas from vessel noise using real-time AIS propagation physics and DEMON cavitation checks, and streams every verified window into an open Hugging Face dataset.
+**Ear of Poseidon** is an open, real-time ocean bioacoustics observatory and active-learning pipeline powered by **PhaseHunter-Coda**. It samples public hydrophones, flags possible vessel interference and queues coda candidates for listening. Saved clips and historical headlines are unverified observations.
+
+## Reading the detectors
+
+The server runs v4 seed 137 with the coda-review-1 policy. A coda candidate requires a presence score and start score of at least 0.50, a decoded rhythm with three model clicks scoring at least 0.45, and an acoustic review score of at least 0.50. The first click must be within 45 ms of a start. Consecutive gaps must be 12–650 ms. Possible vessel interference keeps a clip out of the latest candidate list.
+
+Click, start, presence and review scores measure different things. None estimates the local probability of a whale. The detector targets sperm whale coda-like rhythms. Other calls, including orca vocalizations, need separate evaluation. A blank candidate list cannot establish absence. Historical replays preserve their original pick times and leave unavailable scores blank. Browser ONNX runs the base model and shows a local rhythm preview only.
+
 
 ---
 
@@ -16,7 +23,7 @@ Decoding sperm whale communication is currently bottlenecked by **data geometry 
 
 1. **Historical archives lack statistical power for turn-taking:** Existing multi-whale, identity-verified sperm whale archives contain too few independent encounters to separate companion identity from recording date (`35.3%` statistical power on `S01 + S82R`).
 2. **Single-archive detectors fail cross-ocean and miss quiet listeners:** Neural coda detectors trained on one archive degrade zero-shot on other ocean basins (`S07` WhAM) and systematically under-detect quieter non-wearer callers (`Focal 0` recall `0.700` vs. tag-wearer `Focal 1` `0.832`).
-3. **Live hydrophones are drowned in ship traffic:** Public cabled and coastal hydrophones (`OOI`, `Orcasound`) stream 24/7, but naive click detectors fire constantly on container-ship propeller cavitation. Ear of Poseidon pairs live audio with **real-time AIS acoustic arrival modeling** (`OOCL SEATTLE` `140.6 Hz` tonal verified within `1.0 dB` across `16.2 km`), **DEMON cavitation checks**, and **multi-evidence anti-false-positive ranking** to isolate genuine biological catches.
+3. **Live hydrophones are drowned in ship traffic:** Public cabled and coastal hydrophones (`OOI`, `Orcasound`) stream 24/7, but naive click detectors fire constantly on container-ship propeller cavitation. Ear of Poseidon pairs live audio with **real-time AIS acoustic arrival modeling** (`OOCL SEATTLE` `140.6 Hz` tonal verified within `1.0 dB` across `16.2 km`), **DEMON cavitation checks**, and **acoustic review** to help prioritize listening.
 
 ---
 
@@ -39,18 +46,18 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")
 ### 3. Safe Weights & Browser-Ready ONNX
 - **Model Hub:** https://huggingface.co/crimeacs/PhaseHunter-Coda
 - **`safetensors` checkpoints:** `model_seed137.safetensors`, `model_seed42.safetensors`, `model_seed2026.safetensors`
-- **Browser / Edge ONNX:** `phasehunter_coda_v3.onnx` (`10.36 MB`) — runs client-side directly inside the observatory via ONNX Runtime Web.
+- **Browser / Edge ONNX:** `phasehunter_coda_v4.onnx` (`10.36 MB`) — runs client-side directly inside the observatory via ONNX Runtime Web.
 
 ### 4. Public Live APIs
 Base URL: `https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run`
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
-| `/latest_whale` | `GET` | Latest highest-confidence ship-free live whale catch |
+| `/latest_whale` | `GET` | Saved coda candidates from the last 24 hours without vessel warnings |
 | `/dataset.jsonl` | `GET` | Streaming JSONL of harvested observatory windows |
-| `/feed` | `GET` | Ranked multi-evidence live detection feed |
+| `/feed` | `GET` | Saved events with separate scores and review status |
 | `/ships?preset=<preset>` | `GET` | Real-time AIS vessels + acoustic arrival model near a station |
-| `/corroborate` | `GET` | Cross-station & multi-evidence corroboration view |
+| `/corroborate` | `GET` | Cross-station tonal coincidences, which may include ships |
 | `/label` | `POST` | Submit community verification (`✓` whale / `✕` false positive / `🚢` ship) |
 
 Quick check:
@@ -64,8 +71,8 @@ curl -s "$BASE/ships?preset=orcasound_lab_live" | jq .
 
 ## 4 Ways to Collaborate & Push This Further
 
-1. **Verify live catches (`✓ / ✕ / 🚢`):** Open the **Whale Library** in the observatory (or call `POST /label`) to confirm real whales, reject false positives, or flag vessels. Every label builds clean active-learning ground truth for future training rounds.
-2. **Train `PhaseHunter-Coda v4`:** Combine `S04` + `S07` + `crimeacs/ear-of-poseidon` to close the zero-shot `S07` WhAM domain gap and lift `Focal 0` non-wearer recall (`0.700` → parity with `Focal 1` `0.832`).
+1. **Verify live catches (`✓ / ✕ / 🚢`):** Open the **Whale Library** in the observatory (or call `POST /label`) to confirm real whales, reject false positives, or flag vessels. These are community labels. Treat them as provisional pending independent review.
+2. **Improve cross-archive recall** Combine `S04` + `S07` + `crimeacs/ear-of-poseidon` to close the zero-shot `S07` WhAM domain gap and lift `Focal 0` non-wearer recall (`0.700` → parity with `Focal 1` `0.832`).
 3. **Connect new public multi-channel arrays:** Add live or archival multi-channel streams such as **LoVe** (Norway), **ONC Barkley Canyon** (NE Pacific), and **ALOHA** (Hawaii) so we capture more true 3D-bearing, diarized turn-taking encounters.
 4. **Join the open scientific benchmark:** Contribute hypotheses, reproductions, and independent controls at [`DenisSergeevitch/whales2human`](https://github.com/DenisSergeevitch/whales2human) (see PR [`#296`](https://github.com/DenisSergeevitch/whales2human/pull/296) and PR [`#165`](https://github.com/DenisSergeevitch/whales2human/pull/165)).
 
