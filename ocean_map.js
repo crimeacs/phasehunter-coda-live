@@ -12,8 +12,18 @@
   var DEFAULT_OCEAN_BG = "#04080e";
   var WHALE_CLUSTER_COLORS = ["#22d3ee", "#34d399", "#a78bfa", "#fbbf24", "#fb7185", "#60a5fa"];
 
-  /* ── 9 Verified Hydrophone & 3C OBS Stations ─────────────────────────────── */
+  /* ── Hydrophone & 3C OBS Stations ─────────────────────────────── */
   var STATIONS = {
+    s06_dominica_vertical_4ch: {
+      id: "s06_dominica_vertical_4ch", label: "Dominica 4-Ch Vertical Array",
+      region: "Eastern Caribbean", lat: 15.30, lon: -61.45, depthM: 40, depthLabel: "40 m",
+      kind: "archive", theater: "global", badge: "VERTICAL", shortTag: "4 CH · VERTICAL", defaultZoom: 8
+    },
+    s08_hiceas_hawaii_6ch: {
+      id: "s08_hiceas_hawaii_6ch", label: "Hawaii 6-Ch Towed Array",
+      region: "Central Pacific", lat: 20.5, lon: -157.8, depthM: 15, depthLabel: "15 m",
+      kind: "archive", theater: "global", badge: "TOWED", shortTag: "6 CH · TOWED", defaultZoom: 7
+    },
     s09_norway_3d: {
       id: "s09_norway_3d",
       label: "Norway 4-Ch 3D Array",
@@ -145,6 +155,12 @@
   };
 
   var STATION_KEYS = Object.keys(STATIONS);
+  // Reuse the station marker when another recording from the same site is selected.
+  function mapKey(key) {
+    if (key === "s09_norway_dec01_3d") return "s09_norway_3d";
+    if (key === "mbari_2022_quiet" || key === "mbari_2022_whales_peak") return "mbari_2022_whales";
+    return key;
+  }
 
   /* ── Operational Theaters ────────────────────────────────────────────────── */
   var THEATERS = {
@@ -1370,6 +1386,7 @@
 
     return {
       setActivePreset: function (presetKey, payload) {
+        presetKey = mapKey(presetKey);
         if (state.destroyed) return;
         state.activeKey = STATIONS[presetKey] ? presetKey : null;
         state.activePayload = payload || null;
@@ -1868,6 +1885,7 @@
 
     return {
       setActivePreset: function (presetKey, payload) {
+        presetKey = mapKey(presetKey);
         if (state.destroyed) return;
         var prevKey = state.activeKey;
         var nextKey = STATIONS[presetKey] ? presetKey : null;

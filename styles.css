@@ -2697,7 +2697,11 @@ input[type="range"]::-webkit-slider-thumb {
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
 
-@media (max-width: 1360px) {
+@media (max-width: 1500px) {
+  .topbar-meta-badge { display: none; }
+}
+
+@media (max-width: 1390px) {
   .live-pill,
   .topbar-meta-badge {
     display: none;

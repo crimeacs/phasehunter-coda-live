@@ -103,6 +103,9 @@
   function compute3DBearingSummary(data) {
     var clicks = Array.isArray(data && data.clicks) ? data.clicks : [];
     var loc = (data && data.array_geometry) || {};
+    if (data && data.preset === "s06_dominica_vertical_4ch") return "Vertical array · elevation only";
+    if (data && data.preset === "s08_hiceas_hawaii_6ch") return "Towed array · cone angle only";
+    if (data && data.preset === "ooi_axial_obs_live") return "3C polarization";
     var azList = [];
     var elList = [];
     for (var i = 0; i < clicks.length; i++) {
@@ -794,7 +797,7 @@
         showLabels: true,
         showGrid: true,
         showTooltip: true,
-        showSwitchButton: true,
+        showSwitchButton: false,
         switchButtonLabel: "Switch to Norway 3D Array (s09_norway_3d)",
         onSwitchTo3D: function (targetPreset) {
           selectPreset(targetPreset || "s09_norway_3d", 0);
@@ -1817,9 +1820,7 @@
       }
 
       if (els.songNote) {
-        els.songNote.textContent = (song && typeof song.range_note === "string" && song.range_note.trim())
-          ? song.range_note.trim()
-          : DEFAULT_SONG_NOTE;
+        els.songNote.textContent = DEFAULT_SONG_NOTE;
       }
 
       updateSongPlayBtn();
@@ -1827,7 +1828,7 @@
     }
 
     // ---- SOFAR Infrasound Waveguide (10–120 Hz · up to 2,000 km) ----
-    var DEFAULT_SOFAR_NOTE = "Sperm whale clicks (2–24 kHz) travel ~5–20 km, whereas 10–120 Hz infrasound traps in the SOFAR ocean thermal/pressure waveguide and propagates 1,000–2,000+ km.";
+    var DEFAULT_SOFAR_NOTE = "Low-frequency activity can come from many sources. Playback is sped up ten times.";
 
     function updateSofarPlayBtn() {
       if (!els.sofarPlayBtn) return;
@@ -2116,9 +2117,7 @@
       }
 
       if (els.sofarNote) {
-        els.sofarNote.textContent = (infra && typeof infra.range_note === "string" && infra.range_note.trim())
-          ? infra.range_note.trim()
-          : DEFAULT_SOFAR_NOTE;
+        els.sofarNote.textContent = DEFAULT_SOFAR_NOTE;
       }
 
       updateSofarPlayBtn();
@@ -2852,7 +2851,8 @@
           }
           var rhy = document.createElement("span");
           rhy.className = "eop-feed-rhythm";
-          rhy.textContent = (item.n_clicks || 0) + " picks · " + (Review.isCandidate(item) ? item.n_codas : 0) + " candidates";
+          var count = Review.isCandidate(item) ? item.n_codas : 0;
+          rhy.textContent = (item.n_clicks || 0) + (item.n_clicks === 1 ? " pick · " : " picks · ") + count + (count === 1 ? " candidate" : " candidates");
           rhy.title = "Species unverified · " + Review.vessel(item);
           meanCol.appendChild(headRow);
           meanCol.appendChild(rhy);
@@ -3189,7 +3189,9 @@
       } else if ((station && station.mode === "LIVE") || LIVE_PRESETS[presetId]) {
         setLivePill(radio.isActive() ? "LIVE CONTINUOUS · advancing +6s" : "LIVE OCEAN NETWORK", "is-live");
       } else if (loc.is3D) {
-        setLivePill("ARCHIVE · NORWAY ARRAY", "is-archive");
+        var arraySite = presetId === "s06_dominica_vertical_4ch" ? "DOMINICA" :
+          presetId === "s08_hiceas_hawaii_6ch" ? "HAWAII" : "NORWAY";
+        setLivePill("ARCHIVE · " + arraySite, "is-archive");
       } else {
         setLivePill("ARCHIVE · PUBLIC WAV", "is-archive");
       }
@@ -3265,6 +3267,9 @@
         } else {
           var fallbackDates = {
             s09_norway_3d: "Dec 29, 2023 · 17:12 UTC",
+            s09_norway_dec01_3d: "Dec 1, 2023",
+            s06_dominica_vertical_4ch: "Apr 13, 2018",
+            s08_hiceas_hawaii_6ch: "Sep 18, 2017",
             mbari_2022_whales: "Nov 30, 2022",
             mbari_2025_discovery: "Dec 1, 2025 · 12:30 UTC",
             mbari_2022_quiet: "May 24, 2022 · Quiet Control"
@@ -3324,7 +3329,7 @@
 
       // Update Coda DNA Timeline & Barcode Cards
       if (els.dnaSummary) {
-        els.dnaSummary.textContent = codas.length + (data.inference_engine === "onnx_browser" ? " local rhythms" : " candidate rhythms");
+        els.dnaSummary.textContent = codas.length + (data.inference_engine === "onnx_browser" ? " local " : " candidate ") + (codas.length === 1 ? "rhythm" : "rhythms");
       }
       if (CodaDNA) {
         CodaDNA.setLoopingCoda(-1);
@@ -3372,7 +3377,7 @@
       syncOnnxUI();
       setStatus(
         (isOnnx ? "⚡ On-Device ONNX · " : "") +
-          srcLabel + " · " + codas.length + " rhythms · " + nClicks + " picks · coda score " + Review.format(Review.scores(data).presence) +
+          srcLabel + " · " + codas.length + (codas.length === 1 ? " rhythm · " : " rhythms · ") + nClicks + (nClicks === 1 ? " pick" : " picks") + " · coda score " + Review.format(Review.scores(data).presence) +
           (typeof data.inference_ms === "number"
             ? (" · " + Math.round(data.inference_ms) + " ms" + (isOnnx ? " · 0 ms server" : ""))
             : ""),

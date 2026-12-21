@@ -399,6 +399,9 @@
     var geom = (raw && raw.array_geometry) || {};
     var model = {
       mode: detectMode(raw),
+      arrayKind: raw && raw.preset === 's06_dominica_vertical_4ch' ? 'vertical' :
+        raw && raw.preset === 's08_hiceas_hawaii_6ch' ? 'towed' :
+        raw && raw.preset === 'ooi_axial_obs_live' ? 'obs' : 'tetra',
       clicks: [], codas: [], clusters: [], trails: [], tracks: [],
       directional: 0, hasDist: false, distIsProxy: false,
       distScaleMax: RANGE_RINGS_M[2], durationS: 6,
@@ -634,8 +637,11 @@
         var isOmni = m.mode === MODE_OMNI;
         root.classList.toggle('is-omni', isOmni);
         if (is3d) {
-          title.textContent = '3D Tetrahedral TDOA · ' + m.nChannels + '-ch' + (m.station ? ' · ' + m.station : '');
-          sub.textContent = m.directional + ' clicks · ' +
+          var geometry = {vertical:'Vertical array', towed:'Towed array', obs:'OBS polarization', tetra:'Tetrahedral TDOA'};
+          title.textContent = geometry[m.arrayKind] + ' · ' + m.nChannels + '-ch' + (m.station ? ' · ' + m.station : '');
+          sub.textContent = m.arrayKind === 'vertical' ? 'Elevation only · azimuth unknown' :
+            m.arrayKind === 'towed' ? 'Cone angle only · position unknown' :
+            m.directional + ' clicks · ' +
             (m.hasDist ? (m.distIsProxy ? 'proxy range to ' : 'range to ') + fmtRange(m.distScaleMax) : 'no range') +
             (m.bearingsUnoriented ? ' · array-local, not compass' : '');
         } else if (isOmni) {
@@ -1444,6 +1450,24 @@
       parent.add(sp);
       return sp;
     }
+    // Schematic array axes. The two linear arrays have no full 3D bearing.
+    function linearSensors(count, towed) {
+      var group = new THREE.Group();
+      scene.add(group);
+      var material = own(new THREE.MeshBasicMaterial({color:'#a5fff2'}));
+      var span = TETRA_R * 3;
+      mesh(own(new THREE.CylinderGeometry(.003,.003,span,8)), material, 10, group);
+      for (var j = 0; j < count; j++) {
+        var node = mesh(smallSphere, material, 11, group);
+        node.scale.setScalar(.014);
+        node.position.y = span * (j/(count-1)-.5);
+        halo('#5eead4',.12,.8,group).position.copy(node.position);
+      }
+      if (towed) group.rotation.z = Math.PI/2;
+      group.visible = false;
+      return group;
+    }
+    var verticalSensors = linearSensors(4,false), towedSensors = linearSensors(6,true);
     var nodeHalos = [];
     (function () {
       var k = Math.SQRT2 / 3;
@@ -1706,7 +1730,9 @@
       var isOmni = model.mode === MODE_OMNI;
       setSeafloor(model.seafloor);
       setFloorLabel(model.seafloor.depthM);
-      arrayGroup.visible = !isOmni;
+      arrayGroup.visible = !isOmni && model.arrayKind === 'tetra';
+      verticalSensors.visible = is3d && model.arrayKind === 'vertical';
+      towedSensors.visible = is3d && model.arrayKind === 'towed';
       omniGroup.visible = isOmni;
       discU.uTicks.value = isOmni ? 0 : 1;
       discU.uWave.value = isOmni ? 0.55 : (is3d ? 0.14 : 0.34);

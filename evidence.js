@@ -94,7 +94,7 @@
     if (isCandidate(item)) return "Coda candidate";
     if (item.inference_engine === "onnx_browser" && (item.codas || []).length) return "Local rhythm preview";
     var status = (item.detection_review || {}).status;
-    if (status === "vessel_review") return "Vessel flag · candidate withheld";
+    if (status === "vessel_review") return item.detection_review.coda_candidate ? "Vessel flag · candidate withheld" : "Vessel flag · no candidate";
     if (status === "other_band") return "Other acoustic signal";
     if (item.n_clicks || (item.clicks || []).length) return "Unverified impulses";
     if (status === "no_detection") return "No candidate in clip";
@@ -104,6 +104,7 @@
     var s = scores(item), r = item.detection_review || {};
     var local = item.inference_engine === "onnx_browser";
     var candidate = isCandidate(item);
+    var starts = (item.coda_starts || []).length, rhythms = (item.codas || []).length;
     var notes = [
       "Click peak " + format(s.click) + " · Start peak " + format(s.start),
       "Coda presence " + format(s.presence) + " · Review score " + format(s.model),
@@ -114,8 +115,8 @@
       headline: headline(item),
       category: candidate ? "coda_candidate" : (local ? "local_preview" : "unverified"),
       confidence_label: "Species unverified",
-      summary: ((item.coda_starts || []).length + " proposed starts · " + (item.codas || []).length +
-        " " + (local ? "local rhythms" : "candidate rhythms") + ". ") +
+      summary: starts + (starts === 1 ? " proposed start · " : " proposed starts · ") +
+        rhythms + (local ? " local " : " candidate ") + (rhythms === 1 ? "rhythm. " : "rhythms. ") +
         (candidate ? "Listen to the clip to check the source." :
           local ? "On-device preview only. The second-stage model has not run." :
           r.status === "vessel_review" ? "A vessel flag blocked promotion of this clip. Check the source manually." :

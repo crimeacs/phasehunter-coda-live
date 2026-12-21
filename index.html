@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="styles.css?v=review1" />
+  <link rel="stylesheet" href="styles.css?v=review2" />
 </head>
 <body>
 <div class="cockpit" id="phApp">
@@ -32,8 +32,8 @@
       </div>
       <span class="sep" aria-hidden="true"></span>
       <span class="clock" id="utcClock" aria-label="Live UTC clock">--:--:-- UTC</span>
-      <span class="live-pill ph-live-pill is-live" id="livePill" role="status" aria-live="polite" title="24/7 automated monitoring across 9 public ocean hydrophones &amp; seafloor seismometers">
-        <span class="dot-live" aria-hidden="true"></span>MONITORING LIVE &middot; 9
+      <span class="live-pill ph-live-pill is-live" id="livePill" role="status" aria-live="polite" title="Live hydrophones, seismometers and archived array recordings">
+        <span class="dot-live" aria-hidden="true"></span>CONNECTING
       </span>
       <span class="topbar-meta-badge" id="modelBadge">—</span>
       <span class="topbar-onnx-badge" id="onnxBadge" role="status" aria-live="polite" hidden>⚡ ONNX WASM</span>
@@ -85,7 +85,7 @@
       <div class="glass-panel panel-roster is-collapsed" id="mapRoster" aria-label="Hydrophone station roster">
         <button type="button" class="glass-head roster-toggle-btn" id="mapRosterToggle" aria-expanded="false" aria-controls="mapRosterList" title="Expand or collapse hydrophone network station list">
           <span id="mapRosterTitle">HYDROPHONE NETWORK</span>
-          <span class="badge roster-count-pill"><span id="mapEntityCount">9</span> <span class="roster-caret" aria-hidden="true">&#9662;</span></span>
+          <span class="badge roster-count-pill"><span id="mapEntityCount">11</span> <span class="roster-caret" aria-hidden="true">&#9662;</span></span>
         </button>
         <div class="roster-list" id="mapRosterList" role="list"></div>
       </div>
@@ -118,7 +118,7 @@
           <button type="button" id="sphereAutoSpin" class="col-btn is-active" aria-pressed="true" title="Toggle 3D auto-orbit">Spin</button>
           <button type="button" id="sphereTrailsBtn" class="col-btn is-active" aria-pressed="true" title="Toggle 3D click trajectory trails">Trails</button>
           <button type="button" id="sphereResetBtn" class="col-btn" title="Reset 3D camera">Reset</button>
-          <button type="button" id="switch3DBtn" class="col-btn col-btn--accent" title="Switch to Norway 16-Ch 3D Array">3D</button>
+          <button type="button" id="switch3DBtn" class="col-btn col-btn--accent" title="Switch to Norway 4-Ch 3D Array">3D</button>
         </div>
       </div>
 
@@ -145,7 +145,7 @@
             <small>SOFAR</small>
             <strong>QUIET</strong>
           </button>
-          <button type="button" class="ct-chip" id="colChipSong" data-drawer-tab="decoder" title="Open Humpback &amp; Orca 120–1,500 Hz Band">
+          <button type="button" class="ct-chip" id="colChipSong" data-drawer-tab="decoder" title="Open the 120–1,500 Hz tonal band">
             <small>SONG</small>
             <strong>QUIET</strong>
           </button>
@@ -215,7 +215,7 @@
                   <span class="eop-stat-v" id="decStatRhythm">—</span>
                 </div>
                 <div class="eop-stat-tile">
-                  <span class="eop-stat-k">3D Bearing</span>
+                  <span class="eop-stat-k">Array geometry</span>
                   <span class="eop-stat-v" id="decStatBearing">—</span>
                 </div>
                 <div class="eop-stat-tile">
@@ -257,11 +257,11 @@
           </div>
 
           <!-- Humpback & Orca Song Band (120–1,500 Hz) -->
-          <div class="eop-song-strip" id="songStrip" aria-label="Humpback and Orca Song Band 120 to 1,500 Hz">
+          <div class="eop-song-strip" id="songStrip" aria-label="Tonal band 120 to 1,500 Hz">
             <div class="eop-song-head">
               <div class="eop-song-title-group">
                 <span class="eop-song-title">SONG BAND · 120–1,500 Hz</span>
-                <span class="eop-song-info-pill">20–150 km</span>
+                <span class="eop-song-info-pill">Tonal band</span>
               </div>
               <span class="eop-song-status is-quiet" id="songStatusBadge">QUIET BAND</span>
             </div>
@@ -300,7 +300,7 @@
             <div class="eop-sofar-head">
               <div class="eop-sofar-title-group">
                 <span class="eop-sofar-title">SOFAR WAVEGUIDE · 10–120 Hz</span>
-                <span class="eop-sofar-info-pill">Up to 2,000 km</span>
+                <span class="eop-sofar-info-pill">Low frequencies</span>
               </div>
               <span class="eop-sofar-status is-quiet" id="sofarStatusBadge">QUIET CHANNEL</span>
             </div>
@@ -330,7 +330,7 @@
             </div>
 
             <p class="eop-sofar-note" id="sofarNote">
-              10–120 Hz infrasound traps in the SOFAR ocean thermal/pressure waveguide and propagates 1,000–2,000+ km.
+              Low-frequency activity has multiple possible sources.
             </p>
           </div>
 
@@ -663,16 +663,16 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
   <div id="toast" class="ph-toast" role="status" aria-live="polite" hidden></div>
 </div>
 
-<script src="evidence.js?v=review1"></script>
-<script src="hud.js?v=review1"></script>
+<script src="evidence.js?v=review2"></script>
+<script src="hud.js?v=review2"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-<script src="sphere3d.js?v=review1"></script>
-<script src="spectrogram.js?v=review1"></script>
-<script src="coda_dna.js?v=review1"></script>
-<script src="whale_audio.js?v=review1"></script>
+<script src="sphere3d.js?v=review2"></script>
+<script src="spectrogram.js?v=review2"></script>
+<script src="coda_dna.js?v=review2"></script>
+<script src="whale_audio.js?v=review2"></script>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
-<script src="onnx_browser.js?v=review1"></script>
-<script src="ocean_map.js?v=review1"></script>
-<script src="app.js?v=review1"></script>
+<script src="onnx_browser.js?v=review2"></script>
+<script src="ocean_map.js?v=review2"></script>
+<script src="app.js?v=review2"></script>
 </body>
 </html>

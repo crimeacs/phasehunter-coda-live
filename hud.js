@@ -583,6 +583,11 @@
         shortText: "Jurkevics 3C polarization bearings (200 Hz)"
       };
     }
+    if (d.preset === "s06_dominica_vertical_4ch" || d.preset === "s08_hiceas_hawaii_6ch") {
+      var vertical = d.preset === "s06_dominica_vertical_4ch";
+      var label = vertical ? "Vertical array · elevation only" : "Towed array · cone angle only";
+      return {mode:"linear_array", is3D:true, label:label, badgeText:label, shortText:label};
+    }
     var has3dArray = (
       rawMode.indexOf("3d") !== -1 ||
       rawMode.indexOf("tetra") !== -1 ||
@@ -606,8 +611,8 @@
     return {
       mode: "proxy",
       is3D: false,
-      label: "Omnidirectional Range Proxy",
-      badgeText: "RANGE PROXY · 1-CH",
+      label: "Single hydrophone",
+      badgeText: "1-CH · NO BEARING",
       shortText: "No 3D bearing (single hydrophone)"
     };
   }
