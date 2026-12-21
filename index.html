@@ -130,13 +130,16 @@
     </div>
   </section>
 
-  <!-- Hero Split Stage: 3D Ocean Acoustic Sphere + "What It Might Mean (?)" Decoder Card -->
-  <section class="ph-hero-stage eop-hero-stage" aria-label="3D Ocean Sphere and Behavioral Meaning Decoder">
-    <!-- 3D Ocean Sphere Centerpiece -->
+  <!-- Hero Split Stage: 3D Underwater Acoustic Column + "What It Might Mean (?)" Decoder Card -->
+  <section class="ph-hero-stage eop-hero-stage" aria-label="3D underwater acoustic column and behavioral meaning decoder">
+    <!-- 3D Underwater Column Centerpiece -->
     <div class="ph-stage-panel ph-sphere-panel" id="spherePanel">
       <div class="ph-stage-toolbar">
         <div class="ph-transport-group">
-          <h2 class="ph-sphere-title">3D Ocean Acoustic Sphere</h2>
+          <div class="eop-column-titles">
+            <h2 class="ph-sphere-title">3D Underwater Acoustic Column</h2>
+            <span class="eop-column-badge" id="columnScopeBadge">OPEN WATER COLUMN &middot; 3D ARRAY</span>
+          </div>
           <span class="ph-sphere-mode-badge is-omni" id="sphereModeBadge">Omnidirectional Range Proxy</span>
         </div>
         <div class="ph-filter-group">
@@ -148,12 +151,12 @@
       </div>
 
       <div class="ph-canvas-wrap ph-sphere-wrap">
-        <canvas id="sphereCanvas" width="1200" height="460" aria-label="Interactive 3D acoustic sphere visualization"></canvas>
+        <canvas id="sphereCanvas" width="1200" height="460" aria-label="Interactive 3D underwater column: ocean surface, whales around the hydrophone array, seafloor"></canvas>
         <div id="sphereTooltip" class="ph-canvas-tooltip" hidden></div>
       </div>
     </div>
 
-    <!-- Whale Diarization & 3D Trajectory Roster: select a card to isolate that whale in the sphere -->
+    <!-- Whale Diarization & 3D Trajectory Roster: select a card to isolate that whale in the 3D column -->
     <section class="eop-roster" id="whaleRosterPanel" aria-labelledby="whaleRosterTitle">
       <div class="eop-roster-head">
         <h2 class="eop-roster-title" id="whaleRosterTitle">Whale Diarization &amp; 3D Trajectory Roster</h2>
@@ -162,6 +165,26 @@
       </div>
       <div class="eop-roster-list" id="whaleRosterList" role="group" aria-label="Detected whales"></div>
       <p class="eop-roster-note" id="whaleRosterNote">Whales appear here once a hydrophone window has been analysed.</p>
+
+      <!-- Per-whale turn-taking lanes (after Coda Atlas): exact click times, synced playhead, 2 s follow-up window -->
+      <div class="eop-lanes" id="turnLanesWrap" role="group" aria-labelledby="turnLanesTitle" hidden>
+        <div class="eop-lanes-head">
+          <h3 class="eop-lanes-title" id="turnLanesTitle">Turn-Taking Timeline</h3>
+          <p class="eop-lanes-callout" id="turnFollowUp" role="status"></p>
+        </div>
+        <div class="eop-lanes-body" id="turnLanes"></div>
+        <p class="eop-roster-note" id="turnLanesNote"></p>
+      </div>
+
+      <!-- Cross-site rhythm matcher (after Coda Atlas): real codas from analysed windows only -->
+      <div class="eop-rhythm" id="rhythmMatchWrap" role="group" aria-labelledby="rhythmMatchTitle" hidden>
+        <div class="eop-lanes-head">
+          <h3 class="eop-lanes-title" id="rhythmMatchTitle">Cross-Site Rhythm Matcher</h3>
+          <button type="button" id="rhythmSearchBtn" class="eop-roster-clear">Search archive windows</button>
+        </div>
+        <div class="eop-rhythm-list" id="rhythmMatchList"></div>
+        <p class="eop-roster-note" id="rhythmMatchNote" role="status"></p>
+      </div>
     </section>
 
     <!-- Prominent "What It Might Mean (?)" & Live Stats Card -->

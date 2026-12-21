@@ -2346,6 +2346,58 @@ a:hover { color: var(--bio-aqua); text-decoration-color: currentColor; }
 
 .eop-roster-note { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--text-muted); }
 
+/* 3D column scope badge */
+.eop-column-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.eop-column-badge { color: #7dd8e6; font: 600 0.66rem/1.3 var(--font-mono); letter-spacing: 0.06em; }
+
+/* Per-whale turn-taking lanes. --lane-label keeps axis, follow-up band and playhead on the same scale as the ticks. */
+.eop-lanes, .eop-rhythm { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.eop-lanes-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 30px; }
+.eop-lanes-title { margin: 0; font-size: 0.86rem; font-weight: 700; color: var(--text-primary); }
+.eop-lanes-callout { margin: 0; font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.eop-lanes-callout.is-follow { color: #ccfbf1; }
+.eop-lanes-callout.is-cut { color: #fde68a; }
+
+.eop-lanes-body { --lane-label: 44px; --lane-out: 236px; position: relative; display: flex; flex-direction: column; }
+.eop-lane { --whale: var(--bio-cyan); display: grid; grid-template-columns: var(--lane-label) minmax(0, 1fr) var(--lane-out); align-items: center; min-height: 28px; border-top: 1px solid rgba(148, 163, 184, 0.08); transition: opacity var(--dur-med); }
+.eop-lanes-body.has-selection .eop-lane:not(.is-selected) { opacity: 0.45; }
+.eop-lane-name { justify-self: start; min-height: 24px; padding: 1px 7px; border: 1px solid transparent; border-radius: var(--radius-pill); background: none; color: var(--whale); font: 700 0.76rem/1.4 var(--font-mono); cursor: pointer; }
+.eop-lane-name:hover, .eop-lane-name[aria-pressed="true"] { border-color: var(--whale); }
+.eop-lane-track { position: relative; height: 28px; cursor: pointer; background: linear-gradient(var(--border-subtle), var(--border-subtle)) center / 100% 1px no-repeat; }
+.eop-lane-track i { position: absolute; top: 6px; bottom: 6px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--whale); opacity: 0.8; pointer-events: none; }
+.eop-lane-track i.is-ref { top: 1px; bottom: 1px; width: 3px; margin-left: -1.5px; opacity: 1; background: #f0fdff; box-shadow: 0 0 8px var(--whale); }
+.eop-lane-track i.is-next { top: 2px; bottom: 2px; opacity: 1; box-shadow: 0 0 0 1.5px rgba(240, 253, 255, 0.75); }
+.eop-lane-out { padding-left: 12px; font: 500 0.73rem/1.3 var(--font-mono); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.eop-lane.is-current .eop-lane-out { color: var(--text-primary); }
+.eop-lanes-plot { position: absolute; top: 0; bottom: 20px; left: var(--lane-label); right: var(--lane-out); pointer-events: none; }
+.eop-lanes-window { position: absolute; top: 0; bottom: 0; background: rgba(94, 234, 212, 0.09); border-right: 1px dashed rgba(94, 234, 212, 0.5); }
+.eop-lanes-window.is-cut { background: rgba(251, 191, 36, 0.08); border-right: 0; }
+.eop-lanes-needle { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; }
+.eop-lanes-needle::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 1.5px; margin-left: -0.75px; background: #ecfeff; box-shadow: 0 0 8px #67e8f9; }
+.eop-lanes-axis { position: relative; height: 20px; margin: 0 var(--lane-out) 0 var(--lane-label); border-top: 1px solid var(--border-subtle); font: 500 0.68rem/20px var(--font-mono); color: var(--text-muted); }
+.eop-lanes-axis span { position: absolute; white-space: nowrap; transform: translateX(-50%); }
+.eop-lanes-axis span:first-child { transform: none; }
+.eop-lanes-axis span:last-child { transform: translateX(-100%); }
+
+/* Cross-site rhythm matcher */
+.eop-rhythm-list { display: flex; flex-direction: column; }
+.eop-rhythm-list:empty { display: none; }
+.eop-rhythm-row { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(120px, 1.6fr) minmax(130px, 0.9fr) minmax(170px, 1.2fr); align-items: center; gap: 4px 14px; width: 100%; min-height: 34px; padding: 4px 8px; border: 1px solid transparent; border-top-color: rgba(148, 163, 184, 0.08); background: none; text-align: left; font-size: 0.76rem; color: var(--text-secondary); }
+button.eop-rhythm-row { cursor: pointer; }
+button.eop-rhythm-row:hover { border-color: var(--border-strong); border-radius: var(--radius-sm); background: rgba(12, 36, 62, 0.6); }
+.eop-rhythm-row.is-source { color: var(--text-primary); }
+.eop-rhythm-row b { font-weight: 600; }
+.eop-rhythm-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.eop-rhythm-ticks { position: relative; height: 18px; margin: 0 2px; background: linear-gradient(var(--border-subtle), var(--border-subtle)) center / 100% 1px no-repeat; }
+.eop-rhythm-ticks i { position: absolute; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--bio-aqua); }
+.eop-rhythm-row.is-source .eop-rhythm-ticks i { background: #f0fdff; }
+
+@media (max-width: 720px) {
+  .eop-lanes-body { --lane-label: 40px; --lane-out: 0px; }
+  .eop-lane-out { grid-column: 2 / 3; grid-row: 2; padding: 0 0 5px 6px; }
+  .eop-rhythm-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 7px 4px; }
+}
+
 /* DOM order is sphere, roster, decoder; wide screens put the decoder beside the sphere. */
 @media (min-width: 1121px) {
   .eop-hero-stage > .eop-decoder-card { grid-column: 2; grid-row: 1; }

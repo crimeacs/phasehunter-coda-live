@@ -401,6 +401,7 @@
       stModel: $("stModel"),
       spherePanel: $("spherePanel"),
       sphereModeBadge: $("sphereModeBadge"),
+      columnScopeBadge: $("columnScopeBadge"),
       sphereAutoSpin: $("sphereAutoSpin"),
       sphereTrailsBtn: $("sphereTrailsBtn"),
       sphereResetBtn: $("sphereResetBtn"),
@@ -409,6 +410,14 @@
       whaleRosterCount: $("whaleRosterCount"),
       whaleRosterClear: $("whaleRosterClear"),
       whaleRosterList: $("whaleRosterList"),
+      turnLanesWrap: $("turnLanesWrap"),
+      turnLanes: $("turnLanes"),
+      turnFollowUp: $("turnFollowUp"),
+      turnLanesNote: $("turnLanesNote"),
+      rhythmMatchWrap: $("rhythmMatchWrap"),
+      rhythmMatchList: $("rhythmMatchList"),
+      rhythmMatchNote: $("rhythmMatchNote"),
+      rhythmSearchBtn: $("rhythmSearchBtn"),
       whaleRosterNote: $("whaleRosterNote"),
       decoderPanel: $("decoderPanel"),
       decoderHelpTip: $("decoderHelpTip"),
@@ -557,7 +566,7 @@
       volume: els.volumeSlider ? Number(els.volumeSlider.value) || 0.85 : 0.85
     });
 
-    // ---- Initialize 3D Ocean Sphere ----
+    // ---- Initialize 3D Underwater Column ----
     var sphere = null;
     if (Sphere3D && els.sphereCanvas) {
       sphere = Sphere3D.createSphere3D(els.sphereCanvas, {
@@ -585,8 +594,304 @@
       });
     }
 
+    // ---- Per-Whale Turn-Taking Lanes ----
+    // Follow-up rule from Coda Atlas: look for a different whale within 2 s, and keep "nobody called" apart from
+    // "the recording stopped too early to know". Timing alone never establishes a reply.
+    var FOLLOW_UP_S = 2;
+    var turn = { clicks: [], lanes: [], needle: null, band: null, durationS: 6, selected: null, refIdx: null, t: 0 };
+
+    function followUp(clicks, ref, durationS, canSeparate) {
+      if (!canSeparate) return { kind: "unknown", text: "callers not separable" };
+      for (var i = 0; i < clicks.length; i++) {
+        var gap = clicks[i].t - ref.t;
+        if (gap > FOLLOW_UP_S) break;
+        if (gap > 0 && clicks[i].key !== ref.key) {
+          return { kind: "follow", next: clicks[i], gap: gap, text: clicks[i].label + " +" + (gap < 0.01 ? gap.toFixed(3) : gap.toFixed(2)) + " s" };
+        }
+      }
+      return ref.t + FOLLOW_UP_S > durationS
+        ? { kind: "cut", text: "Window ends before 2 s" }
+        : { kind: "none", text: "No other whale within 2 s" };
+    }
+
+    function renderTurnLanes(data, is3D) {
+      if (!els.turnLanes || !els.turnLanesWrap || !Sphere3D) return;
+      var whales = Sphere3D.summarizeWhales(data);
+      var byKey = {};
+      els.turnLanes.textContent = "";
+      turn.durationS = state.durationS;
+      turn.canSeparate = is3D;
+      turn.refIdx = null;
+      turn.t = 0;
+      turn.lanes = whales.map(function (w) {
+        var row = document.createElement("div");
+        row.className = "eop-lane";
+        row.style.setProperty("--whale", Sphere3D.CLUSTER_PALETTE[w.colorIdx].hex);
+        var name = document.createElement("button");
+        name.type = "button";
+        name.className = "eop-lane-name";
+        name.textContent = w.label;
+        name.setAttribute("aria-pressed", "false");
+        name.setAttribute("aria-label", "Isolate " + w.label);
+        name.addEventListener("click", function () {
+          if (sphere) sphere.setSelectedWhale(name.getAttribute("aria-pressed") === "true" ? null : w.clusterId);
+        });
+        var track = document.createElement("div");
+        track.className = "eop-lane-track";
+        track.addEventListener("click", function (ev) {
+          var box = track.getBoundingClientRect();
+          seekTurn(lane, (ev.clientX - box.left) / box.width * turn.durationS);
+        });
+        var out = document.createElement("span");
+        out.className = "eop-lane-out";
+        [name, track, out].forEach(function (n) { row.appendChild(n); });
+        els.turnLanes.appendChild(row);
+        var lane = { key: String(w.clusterId), label: w.label, row: row, name: name, track: track, out: out, clicks: [] };
+        byKey[lane.key] = lane;
+        return lane;
+      });
+      turn.clicks = (Array.isArray(data.clicks) ? data.clicks : []).map(function (c) {
+        var id = c.cluster_id !== undefined && c.cluster_id !== null && c.cluster_id !== "" ? c.cluster_id : c.whale_id;
+        return { t: Number(c.t), lane: byKey[String(id === undefined || id === null || id === "" ? 0 : id)] };
+      }).filter(function (c) { return c.lane && isFinite(c.t); }).sort(function (a, b) { return a.t - b.t; });
+      turn.clicks.forEach(function (c) {
+        c.key = c.lane.key;
+        c.label = c.lane.label;
+        c.el = document.createElement("i");
+        c.el.style.left = (c.t / turn.durationS * 100) + "%";
+        c.lane.track.appendChild(c.el);
+        c.lane.clicks.push(c);
+      });
+      turn.lanes.forEach(function (lane) {
+        lane.track.title = lane.label + ": " + lane.clicks.map(function (c) { return c.t.toFixed(2); }).join(", ") + " s";
+      });
+
+      var axis = document.createElement("div");
+      axis.className = "eop-lanes-axis";
+      axis.setAttribute("aria-hidden", "true");
+      for (var k = 0; k <= 6; k++) {
+        var tick = document.createElement("span");
+        tick.style.left = (k / 6 * 100) + "%";
+        tick.textContent = String(Math.round(turn.durationS * k / 6 * 10) / 10) + (k === 6 ? " s" : "");
+        axis.appendChild(tick);
+      }
+      els.turnLanes.appendChild(axis);
+      var plot = document.createElement("div");
+      plot.className = "eop-lanes-plot";
+      plot.setAttribute("aria-hidden", "true");
+      turn.band = document.createElement("div");
+      turn.band.className = "eop-lanes-window";
+      turn.needle = document.createElement("div");
+      turn.needle.className = "eop-lanes-needle";
+      plot.appendChild(turn.band);
+      plot.appendChild(turn.needle);
+      els.turnLanes.appendChild(plot);
+
+      els.turnLanesWrap.hidden = !turn.clicks.length;
+      if (els.turnLanesNote) {
+        els.turnLanesNote.textContent = is3D
+          ? "Each delay runs from a whale's latest click to the next click by a different cluster. These click trains overlap, so short delays are expected by chance: timing alone does not establish intent or a reply."
+          : "One hydrophone cannot tell callers apart, so all clicks share one lane and a follow-up by another whale cannot be tested here.";
+      }
+      updateTurnLanes(0);
+    }
+
+    // Jump to the lane's click nearest the pointer.
+    function seekTurn(lane, tS) {
+      var best = null;
+      lane.clicks.forEach(function (c) { if (!best || Math.abs(c.t - tS) < Math.abs(best.t - tS)) best = c; });
+      if (!best) return;
+      engine.seek(best.t);
+      syncPlayhead(best.t);
+    }
+
+    // Runs every playback frame: move the needle, and touch the rest only when the reference click changes.
+    function updateTurnLanes(tS) {
+      if (!turn.needle || !turn.clicks.length) return;
+      turn.t = typeof tS === "number" && isFinite(tS) ? tS : 0;
+      turn.needle.style.transform = "translateX(" + Math.max(0, Math.min(1, turn.t / turn.durationS)) * 100 + "%)";
+
+      // Reference click: the latest one heard (by the isolated whale, if any); before that, its first click.
+      var refIdx = -1;
+      for (var i = 0; i < turn.clicks.length; i++) {
+        var c = turn.clicks[i];
+        if (turn.selected !== null && c.key !== turn.selected) continue;
+        if (refIdx < 0 || c.t <= turn.t + 0.005) refIdx = i;
+      }
+      if (refIdx < 0 || refIdx === turn.refIdx) return;
+      turn.refIdx = refIdx;
+      var ref = turn.clicks[refIdx];
+      var res = followUp(turn.clicks, ref, turn.durationS, turn.canSeparate);
+      turn.clicks.forEach(function (ck) {
+        ck.el.className = ck === ref ? "is-ref" : (ck === res.next ? "is-next" : "");
+      });
+      turn.lanes.forEach(function (lane) {
+        var own = lane.clicks[0];
+        lane.clicks.forEach(function (ck) { if (ck.t <= Math.max(turn.t, ref.t) + 0.005) own = ck; });
+        lane.row.classList.toggle("is-current", lane.key === ref.key);
+        lane.out.textContent = own ? "@" + own.t.toFixed(2) + " s → " + followUp(turn.clicks, own, turn.durationS, turn.canSeparate).text : "";
+      });
+      var end = Math.min(turn.durationS, ref.t + FOLLOW_UP_S);
+      turn.band.hidden = res.kind === "unknown";
+      turn.band.classList.toggle("is-cut", ref.t + FOLLOW_UP_S > turn.durationS);
+      turn.band.style.left = (ref.t / turn.durationS * 100) + "%";
+      turn.band.style.width = ((end - ref.t) / turn.durationS * 100) + "%";
+      if (els.turnFollowUp) {
+        var at = ref.label + " (click at " + ref.t.toFixed(2) + " s)";
+        els.turnFollowUp.textContent = res.kind === "follow"
+          ? "Other whale vocalizes +" + (res.gap < 0.01 ? res.gap.toFixed(3) : res.gap.toFixed(2)) + " s after " + at + ": " + res.next.label
+          : (res.kind === "unknown" ? "One hydrophone: a second caller cannot be identified" : res.text + " after " + at);
+        if (res.kind === "cut") els.turnFollowUp.textContent = "Window ends before 2 s after " + at + "; follow-up unknown";
+        els.turnFollowUp.className = "eop-lanes-callout is-" + res.kind;
+      }
+    }
+
+    // ---- Cross-Site Rhythm Matcher ----
+    // Compares isolated codas from windows this page has actually analysed. Distance is Coda Atlas's: RMS difference
+    // of inter-click gaps after dividing by coda duration, only between codas with the same number of clicks.
+    var RHYTHM_WINDOWS = [
+      { preset: "mbari_2022_whales", offset: 304.5 },
+      { preset: "mbari_2022_whales", offset: 364.5 },
+      { preset: "mbari_2025_discovery", offset: 169.5 },
+      { preset: "s09_norway_3d", offset: 0 },
+      { preset: "s09_norway_3d", offset: 12 }
+    ];
+    var rhythm = { windows: {}, current: null, busy: false, failed: 0 };
+
+    function rhythmKey(preset, offset) { return preset + "@" + (Number(offset) || 0); }
+
+    function extractRhythms(data) {
+      return (Array.isArray(data.codas) ? data.codas : []).map(function (cd) {
+        // rhythm_icis_ms has echo doublets removed by the backend; multi-whale merges are not one animal's rhythm.
+        var gaps = Array.isArray(cd.rhythm_icis_ms) && cd.rhythm_icis_ms.length ? cd.rhythm_icis_ms : cd.icis_ms;
+        if (cd.multi_whale_overlap || !Array.isArray(gaps) || gaps.length < 2 || gaps.length > 11) return null;
+        var total = gaps.reduce(function (a, b) { return a + b; }, 0);
+        if (!(total > 0)) return null;
+        return { startS: Number(cd.start_s) || 0, durS: total / 1000, code: String(cd.rhythm_code || ""), n: gaps.length + 1,
+          gaps: gaps.map(function (g) { return g / total; }) };
+      }).filter(Boolean);
+    }
+
+    function rememberRhythms(data) {
+      var preset = data.is_upload ? "upload" : (data.preset || state.preset);
+      var offset = Number(data.offset_s) || 0;
+      var st = HUD ? HUD.getStation(data) : null;
+      var entry = {
+        key: rhythmKey(preset, offset), preset: preset, offset: offset, isLive: Boolean(LIVE_PRESETS[preset]),
+        site: data.is_upload ? "Uploaded audio" : (data.station_name || (st && st.shortTitle) || preset),
+        siteId: ((data.bathymetry_profile || {}).site) || preset, codas: extractRhythms(data)
+      };
+      rhythm.windows[entry.key] = entry;
+      return entry;
+    }
+
+    function rhythmDistance(a, b) {
+      return Math.sqrt(a.gaps.reduce(function (sum, g, i) { return sum + Math.pow(g - b.gaps[i], 2); }, 0) / a.gaps.length);
+    }
+
+    function renderRhythmMatcher() {
+      if (!els.rhythmMatchWrap || !els.rhythmMatchList || !rhythm.current) return;
+      var cur = rhythm.current;
+      var source = cur.codas[0] || null;
+      var others = Object.keys(rhythm.windows).map(function (k) { return rhythm.windows[k]; })
+        .filter(function (w) { return w.key !== cur.key; });
+      var pending = RHYTHM_WINDOWS.filter(function (w) { return !rhythm.windows[rhythmKey(w.preset, w.offset)]; });
+
+      function row(win, coda, distance, tag) {
+        var r = document.createElement(win === cur ? "div" : "button");
+        r.className = "eop-rhythm-row" + (win === cur ? " is-source" : "");
+        function cell(cls, text) {
+          var n = document.createElement("span");
+          if (cls) n.className = cls;
+          if (text) n.textContent = text;
+          r.appendChild(n);
+          return n;
+        }
+        var place = cell("");
+        place.appendChild(document.createElement("b")).textContent = win.site;
+        place.appendChild(document.createTextNode(" +" + (Math.round((win.offset + coda.startS) * 10) / 10) + " s"));
+        var ticks = cell("eop-rhythm-ticks");
+        var at = 0;
+        [0].concat(coda.gaps).forEach(function (g) {
+          at += g;
+          ticks.appendChild(document.createElement("i")).style.left = (at * 100) + "%";
+        });
+        cell("eop-rhythm-num", coda.n + " clicks · " + coda.durS.toFixed(2) + " s");
+        cell("eop-rhythm-num", tag + (distance === null ? "" : " · RMS " + distance.toFixed(3)));
+        if (win !== cur) {
+          r.type = "button";
+          r.title = "Open this window";
+          r.addEventListener("click", function () {
+            if (radio.isActive()) radio.stop({ pauseAudio: false });
+            loadStream(win.preset, win.offset);
+          });
+        }
+        els.rhythmMatchList.appendChild(r);
+      }
+
+      els.rhythmMatchList.textContent = "";
+      var matches = [];
+      if (source) {
+        row(cur, source, null, "This window");
+        others.forEach(function (w) {
+          if (w.preset === "upload" || w.isLive) return; // cannot be reopened at the same moment
+          var same = w.codas.filter(function (c) { return c.n === source.n; })
+            .map(function (c) { return { win: w, coda: c, d: rhythmDistance(source, c) }; })
+            .sort(function (a, b) { return a.d - b.d; });
+          if (same.length) matches.push(same[0]);
+        });
+        matches.sort(function (a, b) { return a.d - b.d; });
+        matches.slice(0, 5).forEach(function (m) {
+          row(m.win, m.coda, m.d, m.win.siteId === cur.siteId ? "Same site" : "Other site");
+        });
+      } else {
+        // Nothing to compare here: offer the analysed windows that do hold a coda.
+        others.filter(function (w) { return w.codas.length && w.preset !== "upload" && !w.isLive; }).slice(0, 5)
+          .forEach(function (w) { row(w, w.codas[0], null, "Open to compare"); });
+      }
+
+      var searched = others.length + (others.length === 1 ? " other window" : " other windows") + " analysed";
+      var crossSite = matches.some(function (m) { return m.win.siteId !== cur.siteId; });
+      var note = !source
+        ? "No isolated 3–12 click coda in this window: " + (state.codas.length ? "its clicks come from overlapping trains, which is not one whale's rhythm." : "nothing to compare.")
+        : (!matches.length
+          ? "No " + source.n + "-click coda to compare yet (" + searched + ")."
+          : "Lower RMS is closer; 0 is identical timing (" + searched + "). " + (crossSite ? "" : "No match from another site. ") +
+            "The closest rhythm can still be a poor match, and a match does not mean the same whale or meaning.");
+      if (rhythm.failed) note += " " + rhythm.failed + (rhythm.failed === 1 ? " window" : " windows") + " could not be loaded.";
+      els.rhythmMatchNote.textContent = note;
+      els.rhythmSearchBtn.hidden = !pending.length && !rhythm.busy;
+      els.rhythmSearchBtn.disabled = rhythm.busy;
+      els.rhythmSearchBtn.textContent = rhythm.busy ? "Searching… " + pending.length + " left"
+        : "Search " + pending.length + (pending.length === 1 ? " archive window" : " archive windows");
+      els.rhythmMatchWrap.hidden = false;
+    }
+
+    if (els.rhythmSearchBtn) {
+      // One request at a time: each window is a GPU inference shared with everyone using the page.
+      els.rhythmSearchBtn.addEventListener("click", async function () {
+        if (rhythm.busy) return;
+        rhythm.busy = true;
+        rhythm.failed = 0;
+        renderRhythmMatcher();
+        for (var i = 0; i < RHYTHM_WINDOWS.length; i++) {
+          var w = RHYTHM_WINDOWS[i];
+          if (rhythm.windows[rhythmKey(w.preset, w.offset)]) continue;
+          try {
+            var entry = rememberRhythms(await fetchWindow(w.preset, w.offset));
+            rhythm.windows[rhythmKey(w.preset, w.offset)] = entry;
+          } catch (err) {
+            rhythm.failed++;
+          }
+          renderRhythmMatcher();
+        }
+        rhythm.busy = false;
+        renderRhythmMatcher();
+      });
+    }
+
     // ---- Whale Diarization & 3D Trajectory Roster ----
-    // The sphere owns the selection; cards and the sphere legend both go through setSelectedWhale().
+    // The 3D column owns the selection; cards, lanes and the 3D legend both go through setSelectedWhale().
     function syncWhaleRoster(clusterId) {
       var selected = clusterId === null || clusterId === undefined ? null : String(clusterId);
       if (els.whaleRosterClear) els.whaleRosterClear.hidden = selected === null;
@@ -595,6 +900,16 @@
       els.whaleRosterList.querySelectorAll(".eop-whale-card").forEach(function (card) {
         card.setAttribute("aria-pressed", card.dataset.cluster === selected ? "true" : "false");
       });
+      if (els.turnLanes) {
+        els.turnLanes.classList.toggle("has-selection", selected !== null);
+        turn.lanes.forEach(function (lane) {
+          lane.row.classList.toggle("is-selected", lane.key === selected);
+          lane.name.setAttribute("aria-pressed", lane.key === selected ? "true" : "false");
+        });
+        turn.selected = selected;
+        turn.refIdx = null;
+        updateTurnLanes(turn.t);
+      }
     }
 
     function makeWhaleCard(whale, is3D) {
@@ -673,7 +988,7 @@
         els.whaleRosterNote.textContent = !whales.length
           ? "No whale clicks in this window."
           : (is3D
-            ? "Select a whale to isolate it in 3D. Clusters group clicks by bearing and are not confirmed individuals. "
+            ? "Select a whale to isolate it in 3D. Drawn whales are enlarged and head the way their bearing sweeps. Clusters group clicks by bearing and are not confirmed individuals. "
             : "This station has one hydrophone, so whales cannot be separated or placed by bearing. ") +
             "Body length is an acoustic proxy from the inter-pulse interval (IPI), not a visual ID" +
             (els.whaleRosterList.querySelector(".is-warn")
@@ -725,6 +1040,7 @@
       if (sphere) {
         sphere.setPlayhead(tS);
       }
+      updateTurnLanes(tS);
       if (spectrogram) {
         spectrogram.setPlayhead(tS);
       }
@@ -2319,10 +2635,13 @@
         });
       }
 
-      // Update 3D Ocean Sphere & Honest Mode Badge
+      // Update 3D Underwater Column & Honest Mode Badge
       if (els.sphereModeBadge) {
         els.sphereModeBadge.textContent = loc.label;
         els.sphereModeBadge.className = loc.is3D ? "ph-sphere-mode-badge is-3d" : "ph-sphere-mode-badge is-omni";
+      }
+      if (els.columnScopeBadge) {
+        els.columnScopeBadge.textContent = "OPEN WATER COLUMN · " + (loc.is3D ? "3D ARRAY" : "SINGLE HYDROPHONE");
       }
       if (els.switch3DBtn) {
         els.switch3DBtn.hidden = Boolean(loc.is3D);
@@ -2330,7 +2649,10 @@
       if (sphere) {
         sphere.setData(data);
       }
+      renderTurnLanes(data, loc.is3D);
       renderWhaleRoster(data, loc.is3D);
+      rhythm.current = rememberRhythms(data);
+      renderRhythmMatcher();
 
       // Update Spectrogram
       if (spectrogram) {

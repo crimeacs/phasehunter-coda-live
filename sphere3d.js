@@ -1,8 +1,10 @@
-/* Ear of Poseidon — 3D Ocean Acoustic Sphere (Three.js r147, classic UMD global window.THREE)
+/* Ear of Poseidon — 3D Underwater Acoustic Column (Three.js r147, classic UMD global window.THREE)
  * No build step. Attaches to window.WhaleUI.Sphere3D (used by app.js) and window.PhaseHunterSphere3D.
  *   { createSphere3D, summarizeWhales, CLUSTER_PALETTE, azElToUnitVec, detectMode }
  *
  * Axes are the backend's array frame, unmodified: ux = cos(el)sin(az), uy = sin(el) (up), uz = cos(el)cos(az).
+ * Scene, top to bottom: water surface and light shafts, swimming whales around a flat range plane at array depth,
+ * the moored array, then the seafloor. File, factory and API names keep "sphere" so existing callers still work.
  * Playback state (which clicks glow) is evaluated in shaders from one uPlay uniform, so the per-frame
  * JS cost does not grow with the number of clicks.
  */
@@ -15,11 +17,11 @@
   var MODE_OMNI = 'omnidirectional_range_proxy';
 
   var FOV = 40;
-  var SPHERE_FILL = 0.55;          /* sphere diameter as a fraction of the limiting viewport dimension */
-  var DEFAULT_YAW = -0.58;
-  var DEFAULT_PITCH = 0.34;
+  var DEFAULT_YAW = -1.0;
+  var DEFAULT_PITCH = 0.24;
   var MIN_ZOOM = 0.62;
   var MAX_ZOOM = 1.85;
+  var MIN_PITCH = -0.08;           /* the camera never goes under the seafloor */
   var MAX_PITCH = 1.28;
   var AUTO_SPIN_RAD_S = 0.11;
   var IDLE_RESUME_MS = 5200;
@@ -31,13 +33,23 @@
   var TETRA_R = 0.15;
   var PICK_RADIUS_PX = 11;
 
-  /* Ocean column. Scene units, not metres: sphere radius is range, so the seafloor is a schematic plane below it. */
-  var VIEW_CENTER_Y = -0.12;       /* orbit centre, lowered so surface and seafloor both fit */
-  var VIEW_CENTER_Y_NARROW = 0.16; /* phones: sit lower, clear of the full-width badge */
-  var SURFACE_Y = 1.13;
-  var TERRAIN_R = 1.75;
-  var TERRAIN_SEGS = 150;
-  var TERRAIN_TOP = -1.07;         /* relief never reaches the sphere */
+  /* Ocean column. Scene units, not metres: horizontal distance is range, the vertical layout is schematic. */
+  var VIEW_HALF_H = 1.52;          /* half extents the camera must fit at the orbit centre */
+  var VIEW_HALF_W = 1.72;
+  var VIEW_CENTER_Y = 0.02;
+  var SURFACE_Y = 1.42;
+  var SURFACE_R = 5.2;
+  var RANGE_R0 = 0.30;             /* scene radius of range 0: keeps near clicks clear of the array */
+  var RANGE_R1 = 1.30;             /* scene radius of the outermost range ring */
+  var DISC_R = 1.42;
+  var RANGE_RINGS_M = [500, 1500, 3000];
+  var TERRAIN_R = 2.9;
+  var TERRAIN_STRETCH = 1.5;       /* horizontal scale of the relief */
+  var TERRAIN_RELIEF = 1.25;
+  var TERRAIN_SEGS = 190;
+  var TERRAIN_TOP = -1.07;
+  var WHALE_LEN = 0.46;            /* drawn far larger than life so the animal is readable */
+  var TRACK_SMOOTH_S = 0.55;
   var IPI_MIN_CONF = 3;            /* same gate as the backend roster */
 
   var CLUSTER_PALETTE = [
@@ -124,16 +136,17 @@
 
   function clusterLabel(model, keyStr) { return model.labels[keyStr] || 'Cluster ' + keyStr; }
 
-  function niceRoundMax(val) {
-    var tiers = [25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000, 7500, 10000];
+  /* Rings sit at 500 m, 1.5 km and 3 km; the trio scales together when the data needs a different reach. */
+  function ringScale(maxDist) {
+    var tiers = [0.1, 0.2, 0.5, 1, 2, 5, 10];
     for (var i = 0; i < tiers.length; i++) {
-      if (val <= tiers[i]) { return tiers[i]; }
+      if (maxDist <= RANGE_RINGS_M[2] * tiers[i]) { return tiers[i]; }
     }
-    return Math.ceil(val / 2500) * 2500;
+    return Math.ceil(maxDist / RANGE_RINGS_M[2]);
   }
 
   function fmtRange(m) {
-    return m >= 1000 && m % 1000 === 0 ? (m / 1000) + ' km' : Math.round(m) + ' m';
+    return m >= 1000 ? String(Math.round(m / 100) / 10) + ' km' : Math.round(m) + ' m';
   }
 
   function quantile(sorted, q) {
@@ -144,13 +157,15 @@
   }
 
   function ascending(a, b) { return a - b; }
-  function rangeToRadius(distM, scaleMax) { return 0.28 + 0.67 * clamp(distM / scaleMax, 0, 1); }
+  function rangeToRadius(distM, scaleMax) { return RANGE_R0 + (RANGE_R1 - RANGE_R0) * clamp(distM / scaleMax, 0, 1); }
+  /* Steep bearings are held between seafloor and surface. */
+  function clampDepth(y) { return clamp(y, TERRAIN_TOP + 0.12, SURFACE_Y - 0.18); }
 
   function median(values) { return values.length ? quantile(values.slice().sort(ascending), 0.5) : null; }
   function numOrNull(v) { return isNum(v) ? v : null; }
 
   /* One record per whale cluster, ordered W0, W1, ... Uses the backend roster (data.whales) when present and
-   * otherwise derives the same fields from the clicks. The sphere and the roster cards both read this, so a
+   * otherwise derives the same fields from the clicks. The 3D view and the roster cards both read this, so a
    * label always means the same cluster in both. IPI spread always comes from the clicks. */
   function summarizeWhales(data) {
     var raw = data && typeof data === 'object' ? data : {};
@@ -266,8 +281,8 @@
     function fbm(x, y) { return 0.55 * noise(x, y) + 0.29 * noise(x * 2.1 + 5, y * 2.1) + 0.16 * noise(x * 4.3, y * 4.3 + 9) - 0.5; }
 
     /* v runs along the canyon / down the slope. The angle gives the opening camera a view up the valley. */
-    var ca = Math.cos(0.94);
-    var sa = Math.sin(0.94);
+    var ca = Math.cos(1.36);
+    var sa = Math.sin(1.36);
     var bend = seed === 2 ? 0.34 : 0.17;
     var shapes = {
       submarine_canyon: function (u, v) {
@@ -297,10 +312,10 @@
       open_ocean: function (u, v) { return -1.42 + 0.26 * fbm(u * 1.6, v * 1.6); }
     };
     var shape = shapes[type];
-    function toU(x, z) { return x * ca - z * sa; }
-    function toV(x, z) { return x * sa + z * ca; }
+    function toU(x, z) { return (x * ca - z * sa) / TERRAIN_STRETCH; }
+    function toV(x, z) { return (x * sa + z * ca) / TERRAIN_STRETCH; }
     return {
-      height: function (x, z) { return Math.min(TERRAIN_TOP, shape(toU(x, z), toV(x, z))); },
+      height: function (x, z) { return TERRAIN_TOP + Math.min(0, shape(toU(x, z), toV(x, z)) - TERRAIN_TOP) * TERRAIN_RELIEF; },
       heat: function (x, z) {
         if (type !== 'volcanic_seamount') { return 0; }
         var u = toU(x, z);
@@ -312,15 +327,78 @@
     };
   }
 
+  /* Smoothed track through one run of located clicks. The range is a received-level proxy that can jump by a
+   * kilometre between clicks, so az, el and range are averaged over neighbouring clicks before drawing. */
+  function smoothRun(run) {
+    var az = [];
+    run.forEach(function (c, i) {
+      var a = Math.atan2(c.dir.x, c.dir.z);
+      if (i) { a = az[i - 1] + Math.atan2(Math.sin(a - az[i - 1]), Math.cos(a - az[i - 1])); }
+      az.push(a);
+    });
+    var pts = run.map(function (c) {
+      var w = 0;
+      var a = 0;
+      var e = 0;
+      var r = 0;
+      run.forEach(function (d, j) {
+        var k = Math.exp(-0.5 * Math.pow((d.t - c.t) / TRACK_SMOOTH_S, 2));
+        w += k; a += k * az[j]; e += k * Math.asin(clamp(d.dir.y, -1, 1)); r += k * d.r;
+      });
+      a /= w; e /= w; r /= w;
+      return { t: c.t, x: Math.cos(e) * Math.sin(a) * r, y: clampDepth(Math.sin(e) * r), z: Math.cos(e) * Math.cos(a) * r, az: a, el: e };
+    });
+    /* Heading uses only the bearing sweep (least squares over the run), never the uncalibrated range. */
+    var n = pts.length;
+    var mt = 0;
+    var ma = 0;
+    var me = 0;
+    pts.forEach(function (p) { mt += p.t / n; ma += p.az / n; me += p.el / n; });
+    var tt = 0;
+    var ta = 0;
+    var te = 0;
+    pts.forEach(function (p) { tt += (p.t - mt) * (p.t - mt); ta += (p.t - mt) * (p.az - ma); te += (p.t - mt) * (p.el - me); });
+    return { points: pts, azRate: tt > 1e-6 ? ta / tt : 0, elRate: tt > 1e-6 ? te / tt : 0 };
+  }
+
+  /* Where a whale is drawn at time t: on its track at the playhead, held at the ends of each run.
+   * hx,hy,hz is null-like (known = false) when one click gives no direction of travel. */
+  function whaleAt(track, t, out) {
+    var run = track.runs[0];
+    track.runs.forEach(function (r) { if (r.points[0].t <= t) { run = r; } });
+    var p = run.points;
+    var i = 0;
+    while (i < p.length - 2 && p[i + 1].t < t) { i++; }
+    var a = p[i];
+    var b = p[Math.min(i + 1, p.length - 1)];
+    var k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 0;
+    out.x = a.x + (b.x - a.x) * k;
+    out.y = a.y + (b.y - a.y) * k;
+    out.z = a.z + (b.z - a.z) * k;
+    var az = a.az + (b.az - a.az) * k;
+    var e = a.el + (b.el - a.el) * k;
+    var hx = run.azRate * Math.cos(e) * Math.cos(az) - run.elRate * Math.sin(e) * Math.sin(az);
+    var hy = run.elRate * Math.cos(e);
+    var hz = -run.azRate * Math.cos(e) * Math.sin(az) - run.elRate * Math.sin(e) * Math.cos(az);
+    var len = Math.sqrt(hx * hx + hy * hy + hz * hz);
+    out.known = len > 0.005;
+    if (!out.known) { hx = Math.cos(az); hy = 0; hz = -Math.sin(az); len = 1; }
+    out.hx = hx / len; out.hy = hy / len; out.hz = hz / len;
+    out.heard = track.times[0] <= t + 0.012;
+    out.sinceClick = Infinity;
+    track.times.forEach(function (ct) { if (ct <= t + 0.012) { out.sinceClick = Math.max(0, t - ct); } });
+    return out;
+  }
+
   /* Raw API payload -> everything the scene and HUD need. */
   function buildModel(data) {
     var raw = data && typeof data === 'object' ? data : null;
     var geom = (raw && raw.array_geometry) || {};
     var model = {
       mode: detectMode(raw),
-      clicks: [], codas: [], clusters: [], trails: [],
+      clicks: [], codas: [], clusters: [], trails: [], tracks: [],
       directional: 0, hasDist: false, distIsProxy: false,
-      distScaleMax: 1000, durationS: 6,
+      distScaleMax: RANGE_RINGS_M[2], durationS: 6,
       nChannels: raw ? firstNum(raw.n_channels, geom.n_channels, 4) : 4,
       station: raw && raw.station ? String(raw.station) : '',
       seafloor: seafloorInfo(raw), labels: Object.create(null),
@@ -348,7 +426,7 @@
     if (dists.length) {
       model.hasDist = true;
       dists.sort(ascending);
-      model.distScaleMax = niceRoundMax(quantile(dists, dists.length >= 4 ? 0.95 : 1) * 1.12);
+      model.distScaleMax = RANGE_RINGS_M[2] * ringScale(quantile(dists, dists.length >= 4 ? 0.95 : 1));
     }
     var magLo = 0;
     var magHi = 1;
@@ -375,7 +453,7 @@
       var magNorm = magDb === null ? p : clamp((magDb - magLo) / (magHi - magLo), 0, 1);
       var distM = isNum(c.dist_m) && c.dist_m > 0 ? c.dist_m : null;
       var dir = model.mode === MODE_3D ? clickDirection(c) : null;
-      var r = distM === null ? 0.88 : rangeToRadius(distM, model.distScaleMax);
+      var r = distM === null ? 1.0 : rangeToRadius(distM, model.distScaleMax);
       maxT = Math.max(maxT, t);
 
       if (!byKey[keyStr]) {
@@ -391,36 +469,34 @@
         raw: c, origIdx: origIdx, t: t, p: p, magDb: magDb,
         energy: clamp(0.62 * magNorm + 0.38 * p, 0.05, 1),
         distM: distM, distIsProxy: Boolean(c.dist_is_proxy), dir: dir,
-        x: dir ? dir.x * r : 0, y: dir ? dir.y * r : 0, z: dir ? dir.z * r : 0,
+        r: r, x: dir ? dir.x * r : 0, y: dir ? clampDepth(dir.y * r) : 0, z: dir ? dir.z * r : 0,
         keyStr: keyStr, colorIdx: colorIdx
       });
     });
     function rankOf(cl) { return rank[cl.keyStr] === undefined ? Infinity : rank[cl.keyStr]; }
     model.clusters.sort(function (a, b) { return rankOf(a) === rankOf(b) ? 0 : rankOf(a) - rankOf(b); });
 
-    /* One trail per run of same-cluster clicks with no gap longer than TRAIL_MAX_GAP_S. */
+    /* One smoothed run per stretch of same-cluster clicks with no gap longer than TRAIL_MAX_GAP_S. */
     model.clusters.forEach(function (cl) {
-      var run = [];
-      function flush() {
-        if (run.length > 1) {
-          model.trails.push({ points: run, colorIdx: cl.colorIdx, keyStr: cl.keyStr });
-        }
-        run = [];
-      }
-      cl.members.map(function (i) { return model.clicks[i]; })
-        .sort(function (a, b) { return a.t - b.t; })
-        .forEach(function (c) {
-          var last = run[run.length - 1];
-          if (last) {
-            if (c.t - last.t > TRAIL_MAX_GAP_S) {
-              flush();
-            } else if (Math.abs(c.x - last.x) + Math.abs(c.y - last.y) + Math.abs(c.z - last.z) < 1e-3) {
-              return; /* coincident points would give the spline zero length */
-            }
-          }
-          run.push(c);
+      var located = cl.members.map(function (i) { return model.clicks[i]; }).sort(function (a, b) { return a.t - b.t; });
+      if (!located.length) { return; }
+      var runs = [];
+      located.forEach(function (c, i) {
+        if (!i || c.t - located[i - 1].t > TRAIL_MAX_GAP_S) { runs.push([]); }
+        runs[runs.length - 1].push(c);
+      });
+      runs = runs.map(smoothRun);
+      model.tracks.push({
+        keyStr: cl.keyStr, colorIdx: cl.colorIdx, label: clusterLabel(model, cl.keyStr), runs: runs,
+        times: located.map(function (c) { return c.t; })
+      });
+      runs.forEach(function (run) {
+        /* coincident points would give the spline zero length */
+        var pts = run.points.filter(function (p, i, all) {
+          return !i || Math.abs(p.x - all[i - 1].x) + Math.abs(p.y - all[i - 1].y) + Math.abs(p.z - all[i - 1].z) > 1e-4;
         });
-      flush();
+        if (pts.length > 1) { model.trails.push({ points: pts, colorIdx: cl.colorIdx, keyStr: cl.keyStr }); }
+      });
     });
 
     (Array.isArray(raw.codas) ? raw.codas : []).forEach(function (cd) {
@@ -511,7 +587,7 @@
 
     var bottom = el('div', 'ph-s3d-row ph-s3d-bottom');
     var legend = el('ul', 'ph-s3d-legend');
-    var hint = el('div', 'ph-s3d-hint', 'Drag to orbit · Scroll to zoom');
+    var hint = el('div', 'ph-s3d-hint', 'Whales enlarged · Drag to orbit · Scroll to zoom');
     var omni = el('div', 'ph-s3d-omni');
     var time = el('div', 'ph-s3d-time');
     var timeHead = el('b');
@@ -564,7 +640,7 @@
           sub.textContent = '360° omnidirectional · pressure & timing only' +
             (m.hasDist ? ' · range proxy to ' + fmtRange(m.distScaleMax) : '');
         } else {
-          title.textContent = 'Standby · 3D Acoustic Observatory';
+          title.textContent = 'Standby · Open Water Column';
           sub.textContent = 'Awaiting localization stream';
         }
         pill.hidden = m.mode === 'idle';
@@ -687,65 +763,38 @@
     '}'
   ].join('\n');
 
+  /* Open water by view elevation: teal towards the surface, blue-black towards the deep. */
   var FS_BACKDROP = [
-    'varying vec2 vUv; uniform float uTime; uniform float uAspect;',
+    'varying vec2 vUv; uniform float uTime; uniform float uAspect; uniform vec3 uView;',  /* pitch, tan(fov/2), yaw */
     'float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }',
     'void main(){',
-    '  vec2 p = (vUv - vec2(0.5,0.52)) * vec2(uAspect,1.0);',
-    '  float d = length(p);',
-    '  vec3 c = mix(vec3(0.016,0.066,0.125), vec3(0.004,0.013,0.031), smoothstep(0.0,0.95,d));',
-    /* faint light shafts from the surface */
-    '  float a = p.x / (1.45 - vUv.y);',
-    '  float shaft = 0.5 + 0.5*sin(a*13.0 + uTime*0.07) * sin(a*5.3 - uTime*0.05 + 1.7);',
-    '  c += vec3(0.02,0.075,0.095) * shaft * smoothstep(0.35,1.0,vUv.y) * 0.55;',
+    '  vec2 q = (vUv - 0.5) * 2.0 * uView.y;',
+    '  float e = atan(q.y) - uView.x;',
+    '  float up = smoothstep(-0.62, 0.20, e);',
+    '  vec3 c = mix(vec3(0.002,0.007,0.020), vec3(0.006,0.052,0.098), smoothstep(0.0,0.62,up));',
+    '  c = mix(c, vec3(0.020,0.205,0.265), smoothstep(0.55,1.0,up));',
+    '  float side = q.x * uAspect;',
+    '  c *= 1.0 - 0.42*smoothstep(0.15,0.75,abs(side));',
+    '  float a = side / (1.25 - vUv.y*0.55);',
+    '  float shaft = 0.5 + 0.5*sin(a*19.0 + uView.z*3.0 + uTime*0.07) * sin(a*8.3 - uTime*0.05 + 1.7);',
+    '  c += vec3(0.02,0.095,0.11) * shaft * smoothstep(0.45,1.0,up) * 0.55;',
     '  c += (hash(gl_FragCoord.xy) - 0.5) / 255.0;',  /* dither: hides banding in the dark gradient */
     '  gl_FragColor = vec4(c,1.0);',
     '}'
   ].join('\n');
 
-  var FS_AURA = [
-    'varying vec2 vUv; uniform float uLimb;',
-    'void main(){',
-    '  vec2 p = (vUv - 0.5) * 4.0;',
-    '  float r = length(p) / uLimb;',
-    '  float outside = smoothstep(0.985,1.005,r);',
-    '  float g = outside * (0.50*exp(-(r-1.0)*26.0) + 0.17*exp(-(r-1.0)*6.0)) * smoothstep(1.85,1.2,r);',
-    '  g *= 0.72 + 0.28 * p.y / max(length(p),0.001);',
-    '  gl_FragColor = vec4(mix(vec3(0.10,0.62,0.86), vec3(0.30,0.95,0.86), 0.5+0.3*p.y) * g, 1.0);',
-    '}'
-  ].join('\n');
-
-  var FS_INTERIOR = [
+  /* Light shaft: a soft cone hanging from the surface, fading out with depth. */
+  var FS_SHAFT = [
     'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW;',
+    'uniform float uTime; uniform float uPhase; uniform float uGain;',
     'void main(){',
-    '  float h = 0.5 + 0.5*vP.y;',
-    '  gl_FragColor = vec4(mix(vec3(0.003,0.010,0.028), vec3(0.012,0.085,0.135), h*h), 0.62);',
-    '}'
-  ].join('\n');
-
-  var FS_GLASS = [
-    'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW; uniform float uTime;',
-    'void main(){',
-    '  float ndv = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);',
-    '  float f = pow(1.0 - ndv, 3.4);',
-    '  float edge = pow(1.0 - ndv, 11.0);',
-    '  float shimmer = 0.93 + 0.07*sin(vP.y*9.0 + vP.x*5.0 + uTime*0.6);',
-    '  float lit = 0.62 + 0.38*vP.y;',
-    '  vec3 c = mix(vec3(0.03,0.36,0.62), vec3(0.22,0.92,0.88), 0.5+0.5*vP.y);',
-    '  c = c*f*0.62*lit*shimmer + vec3(0.62,1.0,0.97)*edge*0.55*lit;',
-    /* soft window highlight, upper left, in view space */
-    '  c += vec3(0.30,0.75,0.85) * pow(max(dot(normalize(vN), normalize(vec3(-0.5,0.72,0.55))),0.0), 26.0) * 0.10;',
-    '  gl_FragColor = vec4(c, 1.0);',
-    '}'
-  ].join('\n');
-
-  /* Lines on the unit sphere: bright facing the camera, dim behind. */
-  var FS_GRID = [
-    'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW;',
-    'uniform vec3 uColor; uniform float uOpacity;',
-    'void main(){',
-    '  float facing = dot(normalize(vW), normalize(cameraPosition - vW));',
-    '  gl_FragColor = vec4(uColor * uOpacity * mix(0.26,1.0,smoothstep(-0.25,0.45,facing)), 1.0);',
+    '  float k = pow(clamp(dot(normalize(vN), normalize(vV)),0.0,1.0), 1.7);',
+    '  float h = clamp(vP.y + 0.5, 0.0, 1.0);',
+    '  float fall = pow(h, 1.45) * smoothstep(1.0, 0.94, h);',
+    '  float ang = atan(vP.x, vP.z);',
+    '  float streak = 0.70 + 0.30*sin(ang*7.0 + uPhase*3.0 + uTime*0.22) * sin(ang*3.0 - uTime*0.13 + uPhase);',
+    '  float breathe = 0.80 + 0.20*sin(uTime*0.35 + uPhase*2.1);',
+    '  gl_FragColor = vec4(mix(vec3(0.10,0.52,0.66), vec3(0.50,0.98,0.93), h) * k * fall * streak * breathe * uGain, 1.0);',
     '}'
   ].join('\n');
 
@@ -759,27 +808,29 @@
     '}'
   ].join('\n');
 
-  /* Equatorial disc: range rings, azimuth ticks and breathing sonar waves. */
+  /* Flat range plane at array depth: rings, compass ticks and breathing sonar waves. */
   var FS_DISC = [
     'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW;',
     'uniform float uTime; uniform float uWave; uniform float uTicks; uniform vec4 uRings;',
-    'float line(float d){ float w = fwidth(d); return 1.0 - smoothstep(w*0.6, w*1.7, abs(d)); }',
+    'float line(float d, float px){ float w = fwidth(d); return 1.0 - smoothstep(w*px, w*(px+1.0), abs(d)); }',
     'void main(){',
     '  vec2 p = vP.xz; float r = length(p);',
     '  if (r > 1.0) discard;',
-    '  float g = 0.05*smoothstep(0.15,1.0,r);',
-    '  for (int i=0;i<4;i++){ if (uRings[i] > 0.0) g += 0.34*line(r - uRings[i]); }',
+    '  float g = 0.035 + 0.045*r;',
+    '  for (int i=0;i<4;i++){ if (uRings[i] > 0.0) g += (0.50 + 0.25*step(0.90,uRings[i]))*line(r - uRings[i], 0.35); }',
     '  float deg = degrees(atan(p.x,p.y));',
     '  float minor = abs(fract(deg/10.0+0.5)-0.5)*10.0*0.01745*r;',
     '  float major = abs(fract(deg/30.0+0.5)-0.5)*30.0*0.01745*r;',
-    '  g += uTicks*(0.45*line(minor)*step(0.965,r) + 0.60*line(major)*step(0.935,r) + 0.07*line(major)*step(0.28,r));',
+    '  float card = abs(fract(deg/90.0+0.5)-0.5)*90.0*0.01745*r;',
+    '  float rim = step(0.916,r);',
+    '  g += uTicks*(0.60*line(minor,0.3)*rim*step(r,0.955) + 0.95*line(major,0.6)*rim + 0.16*line(card,0.4)*step(0.2,r));',
     '  float w = 0.0;',
     '  for (int k=0;k<3;k++){',
     '    float ph = fract(uTime/5.4 + float(k)/3.0);',
     '    float d = r - (0.08 + 0.92*ph);',
     '    w += (exp(-d*d*2600.0) + 0.30*exp(d*13.0)*step(d,0.0)) * (1.0-ph) * smoothstep(0.0,0.12,ph);',
     '  }',
-    '  gl_FragColor = vec4(vec3(0.16,0.72,0.90)*g + vec3(0.20,0.85,0.92)*w*uWave, 1.0);',
+    '  gl_FragColor = vec4(vec3(0.20,0.80,0.90)*g + vec3(0.20,0.85,0.92)*w*uWave, 1.0);',
     '}'
   ].join('\n');
 
@@ -787,7 +838,7 @@
     'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW;',
     'uniform vec3 uColor; uniform float uOpacity; uniform float uPower;',
     'void main(){',
-    '  if (dot(vW,vW) > 1.0) discard;',
+    '  if (vW.y > ' + SURFACE_Y.toFixed(2) + ') discard;',  /* waves stop at the water surface */
     '  float ndv = abs(dot(normalize(vN), normalize(vV)));',
     '  gl_FragColor = vec4(uColor * uOpacity * (pow(1.0-ndv,uPower) + 0.035), 1.0);',
     '}'
@@ -797,7 +848,6 @@
     'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW;',
     'uniform vec3 uColor; uniform float uOpacity; uniform float uWidth;',
     'void main(){',
-    '  if (dot(vW,vW) > 1.002) discard;',
     '  float d = (length(vP.xy) - 0.92) / uWidth;',
     '  float g = exp(-d*d) + 0.16*exp(d*0.55)*step(d,0.0);',
     '  gl_FragColor = vec4(uColor * uOpacity * g * step(length(vP.xy),1.0), 1.0);',
@@ -910,10 +960,10 @@
     '  float lit = 0.35 + 0.65 * max(dot(n, normalize(vec3(-0.55,0.62,0.45))), 0.0);',
     '  vec3 deep = vec3(0.30,0.27,0.92); vec3 shoal = vec3(0.16,0.90,0.80);',
     '  vec3 tint = mix(deep, shoal, smoothstep(0.05,0.92,h));',
-    '  vec3 c = mix(vec3(0.012,0.014,0.060), vec3(0.010,0.095,0.125), h) * (0.55 + 0.95*lit) + tint*0.055*lit;',
-    '  float level = vP.y / 0.042;',
+    '  vec3 c = mix(vec3(0.010,0.014,0.055), vec3(0.012,0.115,0.145), h) * (0.40 + 1.25*lit) + tint*0.075*lit*lit;',
+    '  float level = vP.y / 0.056;',
     '  c += tint * (0.34*iso(level,0.5) + 0.62*iso(level/4.0,1.0));',
-    '  c += vec3(0.20,0.55,0.85) * 0.085 * max(iso(vP.x/0.13,0.2), iso(vP.z/0.13,0.2));',
+    '  c += vec3(0.20,0.55,0.85) * 0.085 * max(iso(vP.x/0.21,0.2), iso(vP.z/0.21,0.2));',
     '  float ph = fract(uTime/7.0); float d = r - ph*0.95;',
     '  c += tint * 0.22 * exp(-d*d*900.0) * (1.0-ph);',
     '  c += vec3(1.0,0.46,0.16) * vHeat * (0.62 + 0.12*sin(uTime*1.3 + vP.x*14.0));',
@@ -924,25 +974,139 @@
   /* Depth only, so near ridges hide far ones without the faded rim cutting holes. */
   var FS_TERRAIN_DEPTH = 'varying vec3 vP; uniform float uRadius; void main(){ if (length(vP.xz) > uRadius*0.80) discard; gl_FragColor = vec4(0.0); }';
 
-  /* Water surface seen as a caustic patch over the zenith. */
-  var FS_SURFACE = [
-    'varying vec2 vUv; uniform float uTime;',
+  /* Undulating water surface: caustic web in world space, brightest under the sun. */
+  var VS_SURFACE = [
+    'varying vec3 vW; varying float vH; uniform float uTime;',
     'void main(){',
-    '  vec2 p = (vUv - 0.5) * 2.0; float r = length(p);',
-    '  if (r > 1.0) discard;',
-    '  vec2 q = p * 6.0; vec2 i = q; float c = 0.0;',
+    '  vec3 p = position;',
+    '  vH = 0.5*sin(p.x*1.9 + uTime*0.62) + 0.32*sin(p.z*2.7 - uTime*0.80 + p.x*0.7) + 0.18*sin((p.x - p.z)*4.6 + uTime*1.15);',
+    '  p.y += 0.055*vH; vW = (modelMatrix * vec4(p,1.0)).xyz;',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0);',
+    '}'
+  ].join('\n');
+  var FS_SURFACE = [
+    'varying vec3 vW; varying float vH; uniform float uTime; uniform float uGain;',
+    'void main(){',
+    '  float r = length(vW.xz);',
+    '  float fade = 1.0 - smoothstep(' + (SURFACE_R * 0.35).toFixed(2) + ', ' + SURFACE_R.toFixed(2) + ', r);',
+    '  fade *= smoothstep(0.7, 2.6, distance(vW, cameraPosition));',  /* the camera can sit right at the waterline */
+    '  if (fade < 0.004) discard;',
+    '  vec2 q = vW.xz * 3.1; vec2 i = q; float c = 0.0;',
     '  for (int n=0;n<3;n++){',
     '    float t = uTime * 0.32 * (1.0 - 0.28*float(n)) + float(n)*2.1;',
     '    i = q + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));',
     '    c += 1.0 / max(length(vec2(sin(i.x+t), cos(i.y+t))) * 4.0, 0.22);',
     '  }',
-    '  float web = pow(clamp(c/3.0 - 0.18, 0.0, 1.0), 1.5);',
-    '  float d = (r - 0.93) / 0.02;',
-    '  float ring = 0.42*exp(-d*d) + 0.10*smoothstep(0.55,0.93,r)*step(r,0.93);',
-    '  float g = web * 0.60 * smoothstep(0.93,0.45,r) + ring;',
-    '  gl_FragColor = vec4(mix(vec3(0.20,0.78,0.92), vec3(0.62,1.0,0.94), web) * g * 1.05, 1.0);',
+    '  float web = pow(clamp(c/3.0 - 0.16, 0.0, 1.0), 1.35);',
+    '  float sun = exp(-dot(vW.xz - vec2(-0.5,-1.2), vW.xz - vec2(-0.5,-1.2)) * 0.16);',
+    '  float g = 0.10 + 0.05*vH + web*(0.42 + 0.75*sun) + 0.12*sun;',
+    '  gl_FragColor = vec4(mix(vec3(0.08,0.55,0.66), vec3(0.62,1.0,0.94), clamp(web + 0.25*sun,0.0,1.0)) * g * fade * uGain, 1.0);',
     '}'
   ].join('\n');
+
+  /* Whale billboard: head at the origin, tail towards -x, with a slow fluke beat. */
+  var VS_WHALE = [
+    'varying vec2 vUv; uniform float uTime; uniform float uPhase;',
+    'void main(){',
+    '  vUv = uv; vec3 p = position; float k = clamp(-p.x,0.0,1.0);',
+    '  p.y += 0.055*k*k*sin(uTime*1.7 + uPhase - k*1.6);',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0);',
+    '}'
+  ].join('\n');
+  var FS_WHALE = [
+    'varying vec2 vUv; uniform sampler2D uMap; uniform float uOpacity; uniform float uFlash;',
+    'void main(){',
+    '  vec4 t = texture2D(uMap, vUv);',
+    '  gl_FragColor = vec4(t.rgb * (1.0 + 0.55*uFlash), t.a * uOpacity);',
+    '}'
+  ].join('\n');
+  /* Plumb line under a whale, dashed in world height. */
+  var FS_PLUMB = [
+    'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW;',
+    'uniform vec3 uColor; uniform float uOpacity; uniform float uTime;',
+    'void main(){',
+    '  float k = fract(vW.y*14.0 + uTime*0.35);',
+    '  gl_FragColor = vec4(uColor * uOpacity * smoothstep(0.0,0.10,k)*smoothstep(0.62,0.52,k), 1.0);',
+    '}'
+  ].join('\n');
+  var FS_WHALE_FOOT = [
+    'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW; uniform vec3 uColor; uniform float uOpacity;',
+    'void main(){ float r = length(vP.xy); float a = (r-0.88)/0.05; float b = (r-0.50)/0.05;',
+    '  gl_FragColor = vec4(uColor * uOpacity * (exp(-a*a) + 0.6*exp(-b*b) + 0.5*exp(-r*r*40.0) + 0.10*step(r,0.88)), 1.0); }'
+  ].join('\n');
+
+  /* Sperm whale in profile, nose right, on a 1000-unit body axis. Outline adapted from Coda Atlas (src/whale.js). */
+  var WHALE_TEX_W = 1536;
+  var WHALE_TEX_H = 560;
+  var WHALE_TEX_BODY = 0.88;       /* body length as a fraction of the texture width; the rest is glow */
+  function paintWhaleTexture(hex) {
+    var canvas = document.createElement('canvas');
+    canvas.width = WHALE_TEX_W;
+    canvas.height = WHALE_TEX_H;
+    var g = canvas.getContext('2d');
+    var body = new Path2D('M81 0C110 -19 164 -17 223 -32Q234 -34 241 -41L248 -36Q263 -39 274 -49L282 -43Q299 -47 308 -60L317 -52' +
+      'Q334 -56 346 -71L353 -63Q367 -65 381 -89C395 -106 422 -84 449 -83C545 -100 635 -101 724 -96C792 -97 885 -120 955 -105' +
+      'Q966 -105 973 -101C994 -98 998 -66 999 -29C1002 21 991 48 980 54Q964 64 939 64L935 74Q930 84 914 84C847 87 794 101 715 107' +
+      'C591 120 457 85 356 59Q277 42 235 39C172 27 126 18 81 0Z');
+    var fluke = new Path2D('M147 1C110 -18 106 -68 9 -88Q-2 -90 5 -82C14 -65 18 -22 44 -8L60 2C35 17 27 57 3 88Q-4 98 11 94C78 82 111 51 147 1Z');
+    var flipper = new Path2D('M664 54C625 38 579 84 536 128C527 138 530 149 549 148Q626 145 673 76Z');
+    function ramp(x0, y0, x1, y1, stops) {
+      var r = g.createLinearGradient(x0, y0, x1, y1);
+      stops.forEach(function (s) { r.addColorStop(s[0], s[1]); });
+      return r;
+    }
+    function stroke(d, color, w) { g.strokeStyle = color; g.lineWidth = w; g.stroke(new Path2D(d)); }
+    var k = WHALE_TEX_W * WHALE_TEX_BODY / 1000;
+    g.setTransform(k, 0, 0, k, WHALE_TEX_W * (1 - WHALE_TEX_BODY) / 2, WHALE_TEX_H / 2 - 8);
+    g.lineCap = g.lineJoin = 'round';
+    /* cluster-coloured glow behind the outline */
+    g.fillStyle = hex;
+    g.shadowColor = hex;
+    [58, 22].forEach(function (blur) {
+      g.shadowBlur = blur;
+      [body, fluke, flipper].forEach(function (p) { g.fill(p); });
+    });
+    g.shadowBlur = 0;
+    g.fillStyle = ramp(16, -86, 112, 85, [[0, '#b5e3ed'], [0.3, '#658da4'], [0.55, '#194261'], [0.75, '#6c9aab'], [1, '#163353']]);
+    g.fill(fluke);
+    g.fillStyle = ramp(712, -111, 692, 115, [[0, '#ffffff'], [0.09, '#d3f1fb'], [0.27, '#9cc4d6'], [0.52, '#648da6'], [0.74, '#345a75'], [0.9, '#1c3f5a'], [1, '#8fb8ca']]);
+    g.fill(body);
+    g.save();
+    g.clip(body);
+    /* wrinkled flank */
+    var seed = 431;
+    function rand() { seed = 48271 * seed % 2147483647; return seed / 2147483647; }
+    for (var i = 0; i < 46; i++) {
+      var x = 240 + i * 10.1;
+      var y = -64 + rand() * 52;
+      var h = 25 + rand() * 82;
+      stroke('M' + x + ' ' + y + 'q-11 ' + h * 0.3 + ' -3 ' + h * 0.55 + 't8 ' + h * 0.45, i % 2 ? '#ceedf626' : '#071f3740', 3.5);
+    }
+    stroke('M735 64C786 75 879 64 978 53', '#90b0c066', 16);
+    stroke('M733 59C773 79 851 60 955 61', '#061a2c', 7);
+    g.restore();
+    g.fillStyle = ramp(576, 81, 620, 142, [[0, '#799cad'], [0.3, '#456980'], [0.65, '#14324d'], [1, '#09253e']]);
+    g.fill(flipper);
+    /* tint everything painted so far with the cluster colour, keeping the shading */
+    g.globalCompositeOperation = 'source-atop';
+    g.globalAlpha = 0.5;
+    g.fillStyle = hex;
+    g.fillRect(-200, -400, 1400, 800);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.strokeStyle = hex;
+    g.lineWidth = 3.5;
+    [body, fluke, flipper].forEach(function (p) { g.stroke(p); });
+    stroke('M400 -72C584 -100 639 -79 727 -84S944 -117 976 -91', '#f0ffffb0', 5);
+    g.beginPath();
+    g.ellipse(711, 40, 9, 7, -0.19, 0, TWO_PI);
+    g.fillStyle = '#020d18';
+    g.fill();
+    g.strokeStyle = '#d9f4ff';
+    g.lineWidth = 2;
+    g.stroke();
+    return canvas;
+  }
 
   /* Dashed depth line from an orb to the seafloor. aMeta.x is the click time. */
   var VS_DROP = [
@@ -1023,7 +1187,8 @@
     function own(resource) { disposables.push(resource); return resource; }
 
     /* Shared by reference between materials, so one write updates all of them. */
-    var U = { time: { value: 0 }, play: { value: 0 }, px: { value: 500 }, limb: { value: 1 }, aspect: { value: 1 } };
+    var U = { time: { value: 0 }, play: { value: 0 }, px: { value: 500 }, aspect: { value: 1 },
+      view: { value: new THREE.Vector3(0, Math.tan(FOV * DEG / 2), 0) } };
 
     /* Additive light. Everything luminous uses this; only orb cores write depth. */
     function glow(vs, fs, uniforms, extra) {
@@ -1043,25 +1208,17 @@
     }
 
     var Z_AXIS = new THREE.Vector3(0, 0, 1);
-    var VS_UV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
     var unitPlane = own(new THREE.PlaneGeometry(2, 2));
-    var unitSphere = own(new THREE.SphereGeometry(1, 96, 64));
     var smallSphere = own(new THREE.SphereGeometry(1, 40, 28));
 
     var backdrop = mesh(unitPlane, own(new THREE.ShaderMaterial({
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,1.0,1.0); }',
-      fragmentShader: FS_BACKDROP, uniforms: { uTime: U.time, uAspect: U.aspect },
+      fragmentShader: FS_BACKDROP, uniforms: { uTime: U.time, uAspect: U.aspect, uView: U.view },
       depthTest: false, depthWrite: false
     })), -100);
     backdrop.frustumCulled = false;
 
-    var aura = mesh(own(new THREE.PlaneGeometry(4, 4)), glow(VS_UV, FS_AURA, { uLimb: U.limb }), -50);
-    mesh(unitSphere, own(new THREE.ShaderMaterial({
-      vertexShader: VS_VIEW, fragmentShader: FS_INTERIOR, side: THREE.BackSide, transparent: true, depthWrite: false
-    })), -40);
-    mesh(unitSphere, glow(VS_VIEW, FS_GLASS, { uTime: U.time }), 60);
-
-    /* --- Seafloor. Drawn first, then depth is cleared so the glass sphere always composites over it. --- */
+    /* --- Seafloor. Drawn first, then depth is cleared so ridges never hide a whale or its drop-line. --- */
     var derivs = { derivatives: true };
     var terrainU = { uTime: U.time, uSpan: { value: new THREE.Vector2(-1.8, -1.07) }, uRadius: { value: TERRAIN_R } };
     var terrain = null;
@@ -1082,9 +1239,9 @@
     terrainMeshes.forEach(function (m) { m.frustumCulled = false; });
     terrainMeshes[1].onAfterRender = function () { renderer.clearDepth(); };
 
-    /* Plumb line from the array to the seafloor: the reference every whale's drop-line is read against. */
-    var plumb = mesh(own(new THREE.CylinderGeometry(0.0026, 0.0026, 1, 6, 1, true)), glow(VS_VIEW, FS_SOFT, {
-      uColor: { value: rgb('#7dd3fc') }, uOpacity: { value: 0.40 }, uPower: { value: 0.5 }
+    /* Mooring cable from the array to its anchor on the seafloor. */
+    var plumb = mesh(own(new THREE.CylinderGeometry(0.0034, 0.0034, 1, 6, 1, true)), glow(VS_VIEW, FS_SOFT, {
+      uColor: { value: rgb('#bae6fd') }, uOpacity: { value: 0.85 }, uPower: { value: 0.5 }
     }), 8);
     var plumbFoot = mesh(unitPlane, glow(VS_VIEW, [
       'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW;',
@@ -1129,25 +1286,38 @@
       obj.position.set(x, terrain.height(x, z), z).addScaledVector(floorN, lift);
     }
 
-    /* --- Water surface --- */
-    var surfaceGeo = own(new THREE.PlaneGeometry(1.5, 1.5));
+    /* --- Water surface and the light shafts that hang from it --- */
+    var surfaceGeo = own(new THREE.PlaneGeometry(SURFACE_R * 2, SURFACE_R * 2, 72, 72));
     surfaceGeo.rotateX(-Math.PI / 2);
-    var surface = mesh(surfaceGeo, glow(VS_UV, FS_SURFACE, { uTime: U.time }, { side: THREE.DoubleSide }), 62);
+    var surfaceU = { uTime: U.time, uGain: { value: 1 } };
+    var surface = mesh(surfaceGeo, glow(VS_SURFACE, FS_SURFACE, surfaceU, { side: THREE.DoubleSide }), -60);
     surface.position.y = SURFACE_Y;
+    surface.frustumCulled = false;
+
+    var shaftGain = { value: 1 };
+    [[-1.05, -0.75, 0.20, 2.35, 0.30], [-0.30, -1.25, 0.14, 2.05, 0.24], [0.45, -0.55, 0.17, 2.45, 0.25],
+      [1.20, -1.05, 0.22, 2.15, 0.28], [0.10, 0.75, 0.12, 1.85, 0.17]].forEach(function (d, i) {
+      var cone = own(new THREE.CylinderGeometry(d[2], d[2] * 2.5, 1, 40, 12, true));
+      var m = mesh(cone, glow(VS_VIEW, FS_SHAFT, {
+        uTime: U.time, uPhase: { value: i * 1.7 }, uGain: { value: d[4] }
+      }), -50 + i);
+      m.scale.y = d[3];
+      m.rotation.z = -0.16;       /* one sun, so every shaft leans the same way */
+      m.rotation.x = 0.07;
+      m.position.set(d[0] - 0.08 * d[3], SURFACE_Y - d[3] / 2 + 0.03, d[1]);
+    });
 
     /* --- Marine snow --- */
     (function () {
-      var n = 620;
+      var n = 900;
       var pos = new Float32Array(n * 3);
       var seed = new Float32Array(n * 4);
       var s = 133791;
       function rand() { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }
       for (var i = 0; i < n; i++) {
-        var y = rand() * 2 - 1;
         var a = rand() * TWO_PI;
-        var r = 0.95 * Math.cbrt(rand());
-        var q = Math.sqrt(1 - y * y) * r;
-        pos.set([q * Math.cos(a), y * r, q * Math.sin(a)], i * 3);
+        var r = 2.1 * Math.sqrt(rand());
+        pos.set([r * Math.cos(a), TERRAIN_TOP + (SURFACE_Y - TERRAIN_TOP) * rand(), r * Math.sin(a)], i * 3);
         seed.set([rand(), rand(), rand(), rand()], i * 4);
       }
       var g = own(new THREE.BufferGeometry());
@@ -1195,44 +1365,7 @@
     var labelUnit = 0.0016;
     function sizeLabel(sp) { sp.scale.set(sp.userData.w * labelUnit, sp.userData.h * labelUnit, 1); }
 
-    /* --- Graticule and equator (3D and standby only: they would imply a bearing in omni mode) --- */
-    var gridGroup = new THREE.Group();
-    scene.add(gridGroup);
-    (function () {
-      var v = [];
-      function arc(fn) {
-        for (var i = 0; i < 128; i++) { v.push.apply(v, fn(i / 128)); v.push.apply(v, fn((i + 1) / 128)); }
-      }
-      [-60, -30, 30, 60].forEach(function (e) {
-        var c = Math.cos(e * DEG);
-        var s = Math.sin(e * DEG);
-        arc(function (k) { return [c * Math.sin(k * TWO_PI), s, c * Math.cos(k * TWO_PI)]; });
-      });
-      for (var a = 0; a < 180; a += 30) {
-        (function (sa, ca) {
-          arc(function (k) {
-            return [Math.sin(k * TWO_PI) * sa, Math.cos(k * TWO_PI), Math.sin(k * TWO_PI) * ca];
-          });
-        })(Math.sin(a * DEG), Math.cos(a * DEG));
-      }
-      var g = own(new THREE.BufferGeometry());
-      g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(v, 3));
-      var lines = new THREE.LineSegments(g, glow(VS_VIEW, FS_GRID, {
-        uColor: { value: rgb('#38bdf8') }, uOpacity: { value: 0.30 }
-      }));
-      lines.renderOrder = 2;
-      gridGroup.add(lines);
-      [[0.0036, 0.95, 0.6, '#7df5ea'], [0.022, 0.24, 2.6, '#22d3ee']].forEach(function (d) {
-        var torus = own(new THREE.TorusGeometry(1, d[0], 10, 200));
-        torus.rotateX(Math.PI / 2);
-        mesh(torus, glow(VS_VIEW, FS_SOFT, {
-          uColor: { value: rgb(d[3]) }, uOpacity: { value: d[1] }, uPower: { value: d[2] }
-        }), 4, gridGroup);
-      });
-    })();
-
-    /* --- Equatorial disc --- */
+    /* --- Range plane at array depth --- */
     var discGeo = own(new THREE.PlaneGeometry(2, 2));
     discGeo.rotateX(-Math.PI / 2);
     var discU = {
@@ -1241,18 +1374,14 @@
     var disc = mesh(discGeo, glow(VS_VIEW, FS_DISC, discU, {
       side: THREE.DoubleSide, extensions: { derivatives: true }
     }), 3);
+    disc.scale.set(DISC_R, 1, DISC_R);
 
     /* --- Labels --- */
     var labelGroup = new THREE.Group();
     scene.add(labelGroup);
     var cardinals = [[0, '0° N'], [90, '90° E'], [180, '180° S'], [270, '270° W']].map(function (d) {
       var sp = label(d[1], 12, '#b5f7ff', labelGroup);
-      sp.position.set(Math.sin(d[0] * DEG) * 1.17, 0, Math.cos(d[0] * DEG) * 1.17);
-      return sp;
-    });
-    var elevations = [60, 30, -30, -60].map(function (e) {
-      var sp = label((e > 0 ? '+' : '−') + Math.abs(e) + '°', 10, '#8fb6d6', labelGroup);
-      sp.userData.el = e * DEG;
+      sp.position.set(Math.sin(d[0] * DEG) * DISC_R * 1.07, 0, Math.cos(d[0] * DEG) * DISC_R * 1.07);
       return sp;
     });
     function removeLabel(sp) {
@@ -1266,11 +1395,10 @@
     /* Ocean-column captions stay on in omni mode: they carry no bearing. */
     var columnGroup = new THREE.Group();
     scene.add(columnGroup);
-    var surfaceLabel = label('SURFACE', 9, '#a5f3fc', columnGroup);
+    var surfaceLabel = label('OCEAN SURFACE', 9, '#cffafe', columnGroup);
     var floorLabel = null;
-    var floorLabelX = 1.22;
-    var floorLabelCenterX = 0;    /* 0 = text starts at the anchor, 1 = text ends there (phones) */
-    var viewCenterY = VIEW_CENTER_Y;
+    var floorLabelX = 1.5;        /* right end of the text */
+    var surfaceLabelX = 0.55;     /* between the badge and the time pill */
     function setFloorLabel(depthM) {
       var text = depthM === null ? 'SEAFLOOR · schematic'
         : 'SEAFLOOR ~' + Math.round(depthM).toLocaleString('en-US') + ' m · schematic';
@@ -1283,7 +1411,7 @@
       rangeLabels.forEach(removeLabel);
       rangeLabels = items.map(function (it) {
         var sp = label(it.text, 10, '#7df0d6', labelGroup);
-        sp.position.set(Math.sin(az) * it.r, 0.03, Math.cos(az) * it.r);
+        sp.position.set(Math.sin(az) * it.r, 0.05, Math.cos(az) * it.r);
         return sp;
       });
     }
@@ -1365,17 +1493,9 @@
     var beam = mesh(beamGeo, glow(VS_VIEW, FS_BEAM, beamU), 25);
     beam.visible = false;
 
-    /* --- Omni mode: hydrophone on a mooring line inside range shells --- */
+    /* --- Omni mode: one moored hydrophone. Range rings only: it has no bearing to draw. --- */
     var omniGroup = new THREE.Group();
     scene.add(omniGroup);
-    [0.28, 0.52, 0.76].forEach(function (r, i) {
-      mesh(smallSphere, glow(VS_VIEW, FS_SHELL, {
-        uColor: { value: rgb('#38bdf8') }, uOpacity: { value: 0.40 - i * 0.07 }, uPower: { value: 3.2 }
-      }), 6 + i, omniGroup).scale.setScalar(r);
-    });
-    mesh(own(new THREE.CylinderGeometry(0.0022, 0.0022, 1.98, 6, 1, true)), glow(VS_VIEW, FS_SOFT, {
-      uColor: { value: rgb('#7dd3fc') }, uOpacity: { value: 0.42 }, uPower: { value: 0.5 }
-    }), 9, omniGroup);
     var capsule = mesh(own(new THREE.CapsuleGeometry(0.026, 0.072, 8, 20)), own(new THREE.ShaderMaterial({
       vertexShader: VS_VIEW,
       fragmentShader: [
@@ -1399,9 +1519,10 @@
       var ringU = { uColor: { value: shellU.uColor.value }, uOpacity: { value: 0 }, uWidth: { value: 0.05 } };
       mesh(smallSphere, glow(VS_VIEW, FS_SHELL, shellU), 30, group);
       mesh(unitPlane, glow(VS_VIEW, FS_RING, ringU, { side: THREE.DoubleSide }), 31, group);
+      group.rotation.x = -Math.PI / 2;   /* ripples spread level, like the range plane */
       group.visible = false;
       scene.add(group);
-      pulses.push({ group: group, shell: shellU, ring: ringU, age: Infinity, life: 1, from: 0, to: 1, gain: 1 });
+      pulses.push({ group: group, shell: shellU, ring: ringU, age: Infinity, life: 1, from: 0, to: 1, gain: 1, shellGain: 0.7 });
     }
     var tmp = new THREE.Vector3();
 
@@ -1413,13 +1534,10 @@
       slot.from = o.from;
       slot.to = o.to;
       slot.gain = o.gain;
+      slot.shellGain = o.shellGain;
       slot.shell.uColor.value.set(o.color);
       slot.ring.uWidth.value = o.width;
       slot.group.position.set(o.x, o.y, o.z);
-      /* Wave ring lies tangent to the sphere for a located click, flat on the equator otherwise. */
-      tmp.set(o.x, o.y, o.z);
-      if (tmp.lengthSq() < 1e-6) { tmp.set(0, 1, 0); }
-      slot.group.quaternion.setFromUnitVectors(Z_AXIS, tmp.normalize());
     }
 
     /* Returns true while any pulse is still expanding. */
@@ -1433,7 +1551,7 @@
         live = true;
         p.group.scale.setScalar(p.from + (p.to - p.from) * (1 - Math.pow(1 - k, 2.2)));
         var fade = (1 - k) * (1 - k) * p.gain;
-        p.shell.uOpacity.value = fade * 0.75;
+        p.shell.uOpacity.value = fade * p.shellGain;
         p.ring.uOpacity.value = fade * 1.25;
       });
       return live;
@@ -1458,8 +1576,8 @@
     }));
     var haloMat = glow(VS_HALO, FS_HALO, { uPlay: U.play, uPx: U.px });
     var trailMats = [
-      [0.0042, glow(VS_TRAIL, FS_TRAIL, { uPlay: U.play, uTime: U.time, uOpacity: { value: 0.95 }, uPower: { value: 0.5 } })],
-      [0.0190, glow(VS_TRAIL, FS_TRAIL, { uPlay: U.play, uTime: U.time, uOpacity: { value: 0.30 }, uPower: { value: 2.4 } })]
+      [0.0050, glow(VS_TRAIL, FS_TRAIL, { uPlay: U.play, uTime: U.time, uOpacity: { value: 0.95 }, uPower: { value: 0.5 } })],
+      [0.0240, glow(VS_TRAIL, FS_TRAIL, { uPlay: U.play, uTime: U.time, uOpacity: { value: 0.30 }, uPower: { value: 2.4 } })]
     ];
     var soloU = { value: 0 };
     var dropMat = glow(VS_DROP, FS_DROP, { uPlay: U.play, uTime: U.time, uSolo: soloU });
@@ -1468,7 +1586,94 @@
     var pickGeo = own(new THREE.IcosahedronGeometry(1, 1));
     var data = null;
 
+    /* --- Swimming whales: one billboard per located cluster, with a plumb line and a footprint --- */
+    var whaleTextures = {};
+    function whaleTexture(colorIdx) {
+      if (!whaleTextures[colorIdx]) {
+        var tex = own(new THREE.CanvasTexture(paintWhaleTexture(CLUSTER_PALETTE[colorIdx].hex)));
+        tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        whaleTextures[colorIdx] = tex;
+      }
+      return whaleTextures[colorIdx];
+    }
+    var whaleGeo = own(new THREE.PlaneGeometry(1 / WHALE_TEX_BODY, WHALE_TEX_H / WHALE_TEX_W / WHALE_TEX_BODY, 28, 1));
+    whaleGeo.translate(-0.47, 0, 0);
+    var stemGeo = own(new THREE.CylinderGeometry(0.0034, 0.0034, 1, 6, 1, true));
+    stemGeo.translate(0, -0.5, 0);
+    var whales = [];
+    function clearWhales() {
+      whales.forEach(function (w) {
+        removeLabel(w.tag);
+        scene.remove(w.group);
+        w.materials.forEach(function (m) {
+          m.dispose();
+          disposables.splice(disposables.indexOf(m), 1);
+        });
+      });
+      whales = [];
+    }
+    function buildWhales(tracks) {
+      tracks.forEach(function (track, i) {
+        var hex = CLUSTER_PALETTE[track.colorIdx].hex;
+        var group = new THREE.Group();
+        var bodyU = { uMap: { value: whaleTexture(track.colorIdx) }, uTime: U.time, uPhase: { value: i * 1.9 },
+          uOpacity: { value: 1 }, uFlash: { value: 0 } };
+        var stemU = { uColor: { value: rgb(hex) }, uOpacity: { value: 0.8 }, uTime: U.time };
+        var footU = { uColor: { value: rgb(hex) }, uOpacity: { value: 0.8 } };
+        var bodyMat = own(new THREE.ShaderMaterial({
+          vertexShader: VS_WHALE, fragmentShader: FS_WHALE, uniforms: bodyU,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide
+        }));
+        var stemMat = glow(VS_VIEW, FS_PLUMB, stemU);
+        var footMat2 = glow(VS_VIEW, FS_WHALE_FOOT, footU, { side: THREE.DoubleSide });
+        var w = {
+          track: track, group: group, materials: [bodyMat, stemMat, footMat2], bodyU: bodyU, stemU: stemU, footU: footU,
+          stem: mesh(stemGeo, stemMat, 14, group), foot: mesh(unitPlane, footMat2, 14, group),
+          body: mesh(whaleGeo, bodyMat, 22, group), at: {}, face: 0, dim: 1,
+          tag: label(track.label, 11, hex, group)
+        };
+        w.foot.scale.setScalar(0.085);
+        scene.add(group);
+        whales.push(w);
+      });
+    }
+    var heading = new THREE.Vector3();
+    var turn = new THREE.Quaternion();
+    var whaleClock = 0;
+    /* Face the viewer, nose along the screen direction of travel, belly always down. */
+    function placeWhales(s) {
+      var dt = s.still ? Infinity : clamp(s.time - whaleClock, 0, 0.1);
+      whaleClock = s.time;
+      whales.forEach(function (w) {
+        var at = whaleAt(w.track, s.play, w.at);
+        heading.set(at.hx, at.hy, at.hz).applyQuaternion(turn.copy(camera.quaternion).invert());
+        var side = heading.x < 0 ? -1 : 1;
+        if (w.face === 0) { w.face = side; }
+        w.face += (side - w.face) * (1 - Math.exp(-7 * dt));
+        var tilt = clamp(Math.atan2(heading.y, Math.max(Math.abs(heading.x), 0.55)), -0.6, 0.6);
+        var foreshorten = Math.max(0.66, Math.sqrt(heading.x * heading.x + heading.y * heading.y));
+        var flash = at.sinceClick < 1.5 ? Math.exp(-at.sinceClick * 4.5) : 0;
+        w.body.position.set(at.x, at.y, at.z);
+        w.body.quaternion.copy(camera.quaternion).multiply(turn.setFromAxisAngle(Z_AXIS, tilt * w.face));
+        w.body.scale.set(WHALE_LEN * foreshorten * w.face, WHALE_LEN, 1);
+        w.bodyU.uFlash.value = flash * w.dim;
+        w.bodyU.uOpacity.value = (at.heard ? 1 : 0.9) * (w.dim ? 1 : 0.16);
+        var fy = terrain.height(at.x, at.z);
+        w.stem.position.set(at.x, at.y, at.z);
+        w.stem.scale.y = at.y - fy;
+        w.stemU.uOpacity.value = (w.dim ? 0.85 : 0.10) + 0.5 * flash * w.dim;
+        layOnFloor(w.foot, at.x, at.z, 0.016);
+        w.footU.uOpacity.value = (w.dim ? 0.85 : 0.10) + 0.5 * flash * w.dim;
+        /* The tag rides above the middle of the back. */
+        heading.set(-0.5 * WHALE_LEN * foreshorten * w.face, 0.135 - 0.5 * WHALE_LEN * tilt, 0).applyQuaternion(camera.quaternion);
+        w.tag.position.set(at.x, at.y, at.z).add(heading);
+        w.tag.material.opacity = w.dim ? 1 : 0.22;
+        w.tag.visible = s.showLabels;
+      });
+    }
+
     function clearData() {
+      clearWhales();
       if (!data) { return; }
       scene.remove(data.group);
       data.geometries.forEach(function (g) { g.dispose(); });
@@ -1501,16 +1706,16 @@
       arrayGroup.visible = !isOmni;
       omniGroup.visible = isOmni;
       discU.uTicks.value = isOmni ? 0 : 1;
-      discU.uWave.value = isOmni ? 0.55 : (is3d ? 0.10 : 0.34);
-      var ranges = is3d && model.hasDist ? [0.5, 1].map(function (f) {
-        return { r: rangeToRadius(f, 1), text: fmtRange(model.distScaleMax * f) };
+      discU.uWave.value = isOmni ? 0.55 : (is3d ? 0.14 : 0.34);
+      var ranges = is3d && model.hasDist ? RANGE_RINGS_M.map(function (m) {
+        var dist = m * model.distScaleMax / RANGE_RINGS_M[2];
+        return { r: rangeToRadius(dist, model.distScaleMax), text: fmtRange(dist) };
       }) : [];
       setRangeLabels(ranges, emptiestAzimuth(model.clicks));
-      if (isOmni) {
-        discU.uRings.value.set(0.28, 0.52, 0.76, 0.995);
-      } else {
-        discU.uRings.value.set(ranges.length ? ranges[0].r : 0, ranges.length ? ranges[1].r : 0, 0, 0);
-      }
+      /* Without a range estimate the rings stay as an unlabelled plane. */
+      var rings = RANGE_RINGS_M.map(function (m) { return rangeToRadius(m, RANGE_RINGS_M[2]) / DISC_R; });
+      discU.uRings.value.set(rings[0], rings[1], rings[2], 0);
+      buildWhales(model.tracks);
 
       data = { group: new THREE.Group(), geometries: [], trails: new THREE.Group(), hi: [], placed: [] };
       scene.add(data.group);
@@ -1685,6 +1890,7 @@
       setModel: setModel,
       setHighlight: function (matches, solo) {
         soloU.value = solo ? 1 : 0;
+        whales.forEach(function (w) { w.dim = matches(w.track.keyStr) ? 1 : 0; });
         if (!data) { return; }
         data.hi.forEach(function (h) {
           for (var i = 0; i < h.attr.count; i++) { h.attr.array[i] = matches(h.keyAt(i)) ? 1 : 0; }
@@ -1697,18 +1903,15 @@
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         var tanV = Math.tan(FOV * DEG / 2);
-        /* Limb of a unit sphere at distance d projects to tan(asin(1/d)); solve for the wanted fill. */
-        var fit = Math.min(1, camera.aspect / 1.12);
-        baseDist = 1 / Math.sin(Math.atan(SPHERE_FILL * fit * tanV));
+        baseDist = Math.max(VIEW_HALF_H / tanV, VIEW_HALF_W / (tanV * camera.aspect));
         labelUnit = 2 * tanV / h;
         renderer.getDrawingBufferSize(size);
         U.px.value = size.y / (2 * tanV);
         U.aspect.value = camera.aspect;
         /* Keep the wide seafloor caption inside narrow canvases. */
         var narrow = w < 560;
-        floorLabelX = narrow ? baseDist * tanV * camera.aspect * 0.95 : 1.22;
-        floorLabelCenterX = narrow ? 1 : 0;
-        viewCenterY = narrow ? VIEW_CENTER_Y_NARROW : VIEW_CENTER_Y;
+        floorLabelX = baseDist * tanV * camera.aspect * (narrow ? 0.9 : 0.93);
+        surfaceLabel.userData.fits = !narrow;   /* phones: the badge covers that strip */
         labels.forEach(sizeLabel);
         lastDist = 0;
       },
@@ -1718,34 +1921,30 @@
         var cp = Math.cos(s.pitch);
         var dist = baseDist / s.zoom;
         camera.position.set(-Math.sin(s.yaw) * cp, Math.sin(s.pitch), Math.cos(s.yaw) * cp).multiplyScalar(dist);
-        camera.position.y += viewCenterY;
-        camera.lookAt(0, viewCenterY, 0);
+        camera.position.y += VIEW_CENTER_Y;
+        camera.lookAt(0, VIEW_CENTER_Y, 0);
         camera.updateMatrixWorld();
         var eye = camera.position.length();
         if (Math.abs(dist - lastDist) > 0.01) { lastDist = dist; sizePickTargets(); }
 
-        aura.lookAt(camera.position);
-        U.limb.value = eye / Math.sqrt(eye * eye - 1);
+        U.view.value.x = s.pitch;
+        U.view.value.z = s.yaw;
+        /* From above, the surface thins out so the column below stays readable. */
+        surfaceU.uGain.value = 1 - 0.72 * clamp((camera.position.y - SURFACE_Y + 0.1) / 0.9, 0, 1);
         columnGroup.visible = s.showLabels;
         /* Captions sit at the viewer's right of each layer. */
-        surfaceLabel.position.set(Math.cos(s.yaw) * 0.98, SURFACE_Y, Math.sin(s.yaw) * 0.98);
-        floorLabel.center.set(floorLabelCenterX, 0.5);
-        floorLabel.position.set(Math.cos(s.yaw) * floorLabelX, -1.02, Math.sin(s.yaw) * floorLabelX);
-        gridGroup.visible = s.showGrid && !omniGroup.visible;
+        surfaceLabel.visible = surfaceLabel.userData.fits && camera.position.y < SURFACE_Y + 0.5;
+        surfaceLabel.position.set(Math.cos(s.yaw) * surfaceLabelX, SURFACE_Y - 0.1, Math.sin(s.yaw) * surfaceLabelX);
+        floorLabel.center.set(1, 0.5);
+        floorLabel.position.set(Math.cos(s.yaw) * floorLabelX, -1.0, Math.sin(s.yaw) * floorLabelX);
         disc.visible = s.showGrid || omniGroup.visible;
+        placeWhales(s);
         labelGroup.visible = s.showLabels && !omniGroup.visible;
         if (data) { data.trails.visible = s.showTrails; }
 
         cardinals.forEach(function (sp) {
           var facing = sp.position.dot(camera.position) / eye;
           sp.material.opacity = 0.38 + 0.62 * clamp((facing + 0.7) / 1.3, 0, 1);
-        });
-        /* Elevation captions slide round with the viewer so they stay readable. */
-        var az = -s.yaw + 0.62;
-        elevations.forEach(function (sp) {
-          var c = Math.cos(sp.userData.el) * 1.02;
-          sp.position.set(Math.sin(az) * c, Math.sin(sp.userData.el) * 1.02, Math.cos(az) * c);
-          sp.material.opacity = 0.75;
         });
         nodeHalos.forEach(function (h, i) {
           h.material.opacity = 0.62 + 0.28 * Math.sin(s.time * 1.9 + i * 1.57);
@@ -1756,6 +1955,12 @@
         placeRing(hoverRing, s.hover);
         placeRing(selectRing, s.selected);
         renderer.render(scene, camera);
+      },
+      whaleInfo: function () {
+        return whales.map(function (w) {
+          return { label: w.track.label, cluster: w.track.keyStr, x: w.at.x, y: w.at.y, z: w.at.z,
+            headingKnown: w.at.known, heard: w.at.heard, dimmed: !w.dim };
+        });
       },
       pick: pick,
       spawnPulse: spawnPulse,
@@ -1906,7 +2111,7 @@
       stage.spawnPulse({
         x: c.x, y: c.y, z: c.z, color: CLUSTER_PALETTE[c.colorIdx].hex,
         life: is3d ? PULSE_LIFE_3D : PULSE_LIFE_OMNI,
-        from: is3d ? 0.03 : 0.08, to: is3d ? 0.20 + 0.14 * c.energy : 0.72 + 0.36 * c.energy,
+        from: is3d ? 0.03 : 0.08, to: is3d ? 0.26 + 0.20 * c.energy : 0.90 + 0.40 * c.energy, shellGain: is3d ? 0.6 : 0.22,
         gain: 0.55 + 0.45 * c.energy, width: is3d ? 0.055 : 0.022
       });
     }
@@ -1924,7 +2129,7 @@
       if (model.mode === MODE_OMNI) {
         model.codas.forEach(function (cd) {
           if (crossed(cd.tStart) && highlightMatches(cd.keyStr)) {
-            stage.spawnPulse({ x: 0, y: 0, z: 0, color: '#d9fffa', life: 2.4, from: 0.12, to: 1.08, gain: 0.7, width: 0.012 });
+            stage.spawnPulse({ x: 0, y: 0, z: 0, color: '#d9fffa', life: 2.4, from: 0.12, to: 1.36, gain: 0.7, width: 0.012, shellGain: 0.2 });
           }
         });
       }
@@ -1974,7 +2179,7 @@
         yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, time: animTime, play: playheadS,
         showGrid: options.showGrid, showLabels: options.showLabels, showTrails: options.showTrails,
         hover: hovered, selected: selected && selected.dir ? selected : null,
-        beamClick: beamClick, beamStrength: beamStrength, omniGlow: activity
+        beamClick: beamClick, beamStrength: beamStrength, omniGlow: activity, still: reducedMotion
       });
       dirty = false;
     }
@@ -1996,7 +2201,7 @@
 
         if (dragId === null) {
           goal.yaw += vel.yaw * dt;
-          goal.pitch = clamp(goal.pitch + vel.pitch * dt, -MAX_PITCH, MAX_PITCH);
+          goal.pitch = clamp(goal.pitch + vel.pitch * dt, MIN_PITCH, MAX_PITCH);
           var damp = Math.exp(-3.4 * dt);
           vel.yaw = Math.abs(vel.yaw) < 0.002 ? 0 : vel.yaw * damp;
           vel.pitch = Math.abs(vel.pitch) < 0.002 ? 0 : vel.pitch * damp;
@@ -2103,7 +2308,7 @@
           var dx = (pt.x - drag.x) * sens;
           var dy = (pt.y - drag.y) * sens;
           goal.yaw += dx;
-          goal.pitch = clamp(goal.pitch + dy, -MAX_PITCH, MAX_PITCH);
+          goal.pitch = clamp(goal.pitch + dy, MIN_PITCH, MAX_PITCH);
           vel.yaw = vel.yaw * 0.6 + clamp(dx / gap, -5, 5) * 0.4;
           vel.pitch = vel.pitch * 0.6 + clamp(dy / gap, -5, 5) * 0.4;
           drag.t = now;
@@ -2295,7 +2500,7 @@
           mode: model.mode, yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, playheadS: playheadS,
           selectedClickIdx: options.selectedClickIdx, hoveredClickIdx: hoveredIdx,
           selectedWhale: selectedWhale, terrain: model.seafloor.type,
-          autoSpin: options.autoSpin, counts: getCounts(),
+          autoSpin: options.autoSpin, counts: getCounts(), whales: stage && !destroyed ? stage.whaleInfo() : [],
           webgl: stage && !destroyed ? stage.info() : null
         };
       },
