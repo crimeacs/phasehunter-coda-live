@@ -81,12 +81,12 @@
     <section class="pane pane-map" aria-label="Global hydrophone bathymetric map">
       <div id="oceanMap" class="map-canvas" role="application" aria-label="Interactive dark ocean map of hydrophone stations"></div>
 
-      <!-- Floating Auto-Height Glass Station Roster -->
-      <div class="glass-panel panel-roster" id="mapRoster" aria-label="Hydrophone station roster">
-        <div class="glass-head">
+      <!-- Floating Auto-Height Glass Station Roster (collapsed by default on boot) -->
+      <div class="glass-panel panel-roster is-collapsed" id="mapRoster" aria-label="Hydrophone station roster">
+        <button type="button" class="glass-head roster-toggle-btn" id="mapRosterToggle" aria-expanded="false" aria-controls="mapRosterList" title="Expand or collapse hydrophone network station list">
           <span id="mapRosterTitle">HYDROPHONE NETWORK</span>
-          <span class="badge" id="mapEntityCount">9</span>
-        </div>
+          <span class="badge roster-count-pill"><span id="mapEntityCount">9</span> <span class="roster-caret" aria-hidden="true">&#9662;</span></span>
+        </button>
         <div class="roster-list" id="mapRosterList" role="list"></div>
       </div>
 
@@ -150,6 +150,22 @@
             <strong>QUIET</strong>
           </button>
         </div>
+      </div>
+    </section>
+
+    <!-- CALM "LATEST CLEAN LIVE WHALE" HERO BANNER (floating top-center of stage, dismissible) -->
+    <section class="latest-whale-banner" id="latestWhaleBanner" role="region" aria-label="Latest clean live whale detection">
+      <button type="button" class="latest-banner-close" id="latestBannerClose" aria-label="Dismiss latest live whale banner" title="Dismiss">&times;</button>
+      <div class="latest-banner-eyebrow">
+        <span class="dot-live" aria-hidden="true"></span>
+        <span>LATEST CLEAN LIVE WHALE CAUGHT &middot;</span>
+        <span class="latest-whale-age" id="latestWhaleAge">Checking live network&hellip;</span>
+      </div>
+      <h1 class="latest-whale-headline" id="latestWhaleHeadline">19.5 Hz blue/fin whale call on deep seafloor</h1>
+      <p class="latest-whale-sub" id="latestWhaleSub">OOI Northeast Pacific (2,908 m seafloor) &middot; Vessel-free &middot; Monitoring live hydrophones</p>
+      <div class="latest-banner-actions">
+        <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Hear Latest Live Whale</button>
+        <button type="button" class="latest-btn-secondary" id="latestBannerArchiveBtn">Explore 3D Sperm Whale Choir (Archive)</button>
       </div>
     </section>
 

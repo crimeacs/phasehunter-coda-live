@@ -16,6 +16,8 @@
   var FEED_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/feed";
   var LABEL_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/label";
   var DATASET_API = DETECT_API + "/dataset";
+  var LATEST_WHALE_API = DETECT_API + "/latest_whale";
+  var DATASET_REPLAY_API = DETECT_API + "/dataset/replay/";
   var CORROBORATE_API = DETECT_API + "/corroborate";
   var CORROBORATE_CACHE_MS = 15000;
   var FALLBACK_PR_CURVE = [
@@ -527,9 +529,18 @@
       viewSwitch: $("viewSwitch"),
       mainStage: $("mainStage"),
       oceanMap: $("oceanMap"),
+      mapRoster: $("mapRoster"),
+      mapRosterToggle: $("mapRosterToggle"),
       mapRosterList: $("mapRosterList"),
       mapEntityCount: $("mapEntityCount"),
       mapCursorReadout: $("mapCursorReadout"),
+      latestWhaleBanner: $("latestWhaleBanner"),
+      latestBannerClose: $("latestBannerClose"),
+      latestWhaleAge: $("latestWhaleAge"),
+      latestWhaleHeadline: $("latestWhaleHeadline"),
+      latestWhaleSub: $("latestWhaleSub"),
+      latestBannerPlayBtn: $("latestBannerPlayBtn"),
+      latestBannerArchiveBtn: $("latestBannerArchiveBtn"),
       columnStationTitle: $("columnStationTitle"),
       columnTelemetry: $("columnTelemetry"),
       colChipDepth: $("colChipDepth"),
@@ -585,7 +596,11 @@
       songPlayheadS: 0,
       songPlaying: false,
       songAudioEl: null,
-      songAudioB64: null
+      songAudioB64: null,
+      latestWhale: null,
+      latestWhaleSampleId: null,
+      latestWhaleBusy: false,
+      latestBannerDismissed: false
     };
 
     // ---- Toast & Status Helpers ----
@@ -3879,6 +3894,7 @@
       var key = getCacheKey(preset, off);
       state.preset = preset;
       state.offsetS = off;
+      state.latestWhaleSampleId = null;
       syncPresetUI(preset, off);
 
       if (HUD && !state.data) {
@@ -4111,20 +4127,217 @@
       }
     });
 
-    // ---- Hero CTAs: "▶ Listen to Latest" & "● GO LIVE" ----
+    // ---- Map Roster Collapsible Pill (collapsed by default on boot) ----
+    if (els.mapRoster && els.mapRosterToggle) {
+      var syncMapRosterToggle = function (collapsed) {
+        els.mapRoster.classList.toggle("is-collapsed", collapsed);
+        els.mapRosterToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        var caret = els.mapRosterToggle.querySelector(".roster-caret");
+        if (caret) {
+          caret.textContent = collapsed ? "▾" : "▴";
+        }
+      };
+      syncMapRosterToggle(els.mapRoster.classList.contains("is-collapsed"));
+      els.mapRosterToggle.addEventListener("click", function () {
+        syncMapRosterToggle(!els.mapRoster.classList.contains("is-collapsed"));
+      });
+    }
+
+    // ---- Calm "Latest Clean Live Whale" Hero Banner & Topbar LISTEN: LATEST ----
+    function formatLatestAge(ageS, utcTimestamp) {
+      var sec = typeof ageS === "number" && isFinite(ageS) ? Math.max(0, Math.round(ageS)) : null;
+      if (sec === null && utcTimestamp) {
+        var dt = new Date(utcTimestamp);
+        if (!isNaN(dt.getTime())) {
+          sec = Math.max(0, Math.round((Date.now() - dt.getTime()) / 1000));
+        }
+      }
+      if (sec === null) return "Live";
+      if (sec < 20) return "just now";
+      if (sec < 90) return sec + " s ago";
+      if (sec < 3600) return Math.round(sec / 60) + " min ago";
+      if (sec < 86400) {
+        var hrs = (sec / 3600).toFixed(1).replace(/\.0$/, "");
+        return hrs + " hr ago";
+      }
+      return Math.round(sec / 86400) + " d ago";
+    }
+
+    function buildLatestHeadline(sample) {
+      if (!sample || typeof sample !== "object") {
+        return "Live deep-ocean whale call detected";
+      }
+      if (typeof sample.plain_summary === "string" && sample.plain_summary.trim()) {
+        var firstSeg = sample.plain_summary.split(" · ")[0].trim();
+        if (firstSeg) return firstSeg;
+      }
+      var nCodas = Number(sample.n_codas) || 0;
+      var nClicks = Number(sample.n_clicks) || 0;
+      var sofarHz = typeof sample.sofar_peak_hz === "number" && isFinite(sample.sofar_peak_hz) ? sample.sofar_peak_hz : null;
+      if (nCodas > 0) {
+        return nCodas + (nCodas === 1 ? " sperm whale coda" : " sperm whale codas") + (nClicks > 0 ? (" (" + nClicks + " clicks)") : "");
+      }
+      if (nClicks > 0) {
+        return nClicks + (nClicks === 1 ? " whale echolocation click" : " whale echolocation clicks");
+      }
+      if (sofarHz !== null) {
+        return sofarHz.toFixed(1) + " Hz blue/fin whale call";
+      }
+      return sample.headline || "Live deep-ocean whale call detected";
+    }
+
+    function buildLatestSubline(sample, counts) {
+      var parts = [];
+      if (sample && sample.station_name) {
+        var depthNum = Number(sample.depth_m);
+        if (isFinite(depthNum) && depthNum > 0) {
+          var depthTag = depthNum >= 400
+            ? (Math.round(depthNum).toLocaleString() + " m seafloor")
+            : (Math.round(depthNum).toLocaleString() + " m");
+          parts.push(sample.station_name + " (" + depthTag + ")");
+        } else {
+          parts.push(sample.station_name);
+        }
+      }
+      if (sample) {
+        parts.push(sample.is_vessel ? "Vessel nearby" : "Vessel-free");
+      }
+      var totalMonitored = counts && typeof counts.total_harvested === "number" && isFinite(counts.total_harvested)
+        ? counts.total_harvested
+        : null;
+      if (totalMonitored !== null && totalMonitored > 0) {
+        parts.push(totalMonitored.toLocaleString() + " windows monitored");
+      }
+      return parts.join(" · ");
+    }
+
+    function renderLatestWhaleBanner(payload) {
+      if (!payload || typeof payload !== "object") return;
+      var sample = payload.latest_clean_live || payload.latest_live_clicks || null;
+      if (!sample) return;
+      if (els.latestWhaleAge) {
+        els.latestWhaleAge.textContent = formatLatestAge(sample.age_s, sample.utc_timestamp);
+      }
+      if (els.latestWhaleHeadline) {
+        els.latestWhaleHeadline.textContent = buildLatestHeadline(sample);
+      }
+      if (els.latestWhaleSub) {
+        var sub = buildLatestSubline(sample, payload.counts);
+        if (sub) els.latestWhaleSub.textContent = sub;
+      }
+    }
+
+    function dismissLatestBanner() {
+      state.latestBannerDismissed = true;
+      if (els.latestWhaleBanner) {
+        els.latestWhaleBanner.hidden = true;
+      }
+    }
+
+    async function fetchLatestWhale() {
+      try {
+        var res = await fetch(LATEST_WHALE_API);
+        if (!res.ok) return null;
+        var data = await res.json();
+        if (!data || data.ok === false) return null;
+        state.latestWhale = data;
+        renderLatestWhaleBanner(data);
+        return data;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function playLatestLiveWhale() {
+      if (state.latestWhaleBusy) return;
+      state.latestWhaleBusy = true;
+      dismissLatestBanner();
+      if (els.latestBannerPlayBtn) {
+        els.latestBannerPlayBtn.disabled = true;
+      }
+      try {
+        if (radio.isActive()) {
+          radio.stop({ pauseAudio: false });
+        }
+        setLiveModeState(false);
+        state.activeMomentKey = null;
+
+        var info = state.latestWhale || (await fetchLatestWhale());
+        var sample = info && (info.latest_clean_live || info.latest_live_clicks);
+
+        if (sample && (sample.replay_api_url || sample.sample_id)) {
+          var replayUrl = sample.replay_api_url
+            ? (sample.replay_api_url.indexOf("http") === 0 ? sample.replay_api_url : (DETECT_API + sample.replay_api_url))
+            : (DATASET_REPLAY_API + encodeURIComponent(sample.sample_id));
+
+          setLivePill("LOADING LATEST WHALE…", "is-loading");
+          setStatus("Loading latest clean live whale (" + (sample.station_name || sample.preset || "live") + ")…", "");
+
+          var res = await fetch(replayUrl);
+          if (res.ok) {
+            var payload = await res.json();
+            if (payload && payload.ok !== false) {
+              var targetPreset = payload.preset || sample.preset || state.preset;
+              state.preset = targetPreset;
+              state.offsetS = 0;
+              state.latestWhaleSampleId = sample.sample_id || payload.sample_id || null;
+              syncPresetUI(targetPreset, 0);
+              syncTheaterTabs(targetPreset);
+              await applyPayload(payload, { autoplay: true, skipFeedRefresh: true });
+              showToast("Playing latest live whale: " + (sample.station_name || targetPreset), "ok");
+              return;
+            }
+          }
+        }
+
+        // Graceful fallback to live stream if /dataset/replay is unavailable
+        var fallbackPreset = (sample && sample.preset && LIVE_PRESETS[sample.preset])
+          ? sample.preset
+          : LIVE_FALLBACK_ORDER[0];
+        state.latestWhaleSampleId = null;
+        showToast("Tuning into live hydrophone stream…", "ok");
+        await loadStream(fallbackPreset, 0, { autoplay: true, forceNetwork: true, fresh: true });
+      } catch (err) {
+        var msg = err && err.message ? err.message : String(err);
+        showToast("Latest live whale fallback: " + msg, "error");
+        await loadStream(LIVE_FALLBACK_ORDER[0], 0, { autoplay: true, forceNetwork: true, fresh: true });
+      } finally {
+        state.latestWhaleBusy = false;
+        if (els.latestBannerPlayBtn) {
+          els.latestBannerPlayBtn.disabled = false;
+        }
+      }
+    }
+
+    if (els.latestBannerClose) {
+      els.latestBannerClose.addEventListener("click", function () {
+        dismissLatestBanner();
+      });
+    }
+
+    if (els.latestBannerPlayBtn) {
+      els.latestBannerPlayBtn.addEventListener("click", function () {
+        playLatestLiveWhale();
+      });
+    }
+
+    if (els.latestBannerArchiveBtn) {
+      els.latestBannerArchiveBtn.addEventListener("click", function () {
+        dismissLatestBanner();
+        if (state.preset !== DEFAULT_PRESET) {
+          selectPreset(DEFAULT_PRESET, 0);
+        }
+      });
+    }
+
+    // ---- Hero CTAs: "((•)) LISTEN: LATEST" & "● GO LIVE" ----
     if (els.listenLatestBtn) {
       els.listenLatestBtn.addEventListener("click", function () {
-        if (engine.getState().hasAudio) {
-          if (engine.isPlaying()) {
-            engine.pause();
-          } else {
-            engine.play(0).catch(function (err) {
-              showToast("Audio error: " + (err && err.message ? err.message : String(err)), "error");
-            });
-          }
-        } else {
-          loadStream(state.preset, state.offsetS, { autoplay: true });
+        if (engine.isPlaying() && state.latestWhaleSampleId) {
+          engine.pause();
+          return;
         }
+        playLatestLiveWhale();
       });
     }
 
@@ -4807,6 +5020,7 @@
       oceanMap.setActivePreset(bootPreset, null);
     }
     fetchFeed({ silent: false });
+    fetchLatestWhale();
     refreshDatasetStats();
     loadStream(bootPreset, bootOffset, { autoplay: false }).then(function () {
       if (params.radio === true) {

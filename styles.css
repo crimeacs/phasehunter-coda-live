@@ -466,6 +466,20 @@ a:hover {
   left: 12px;
   width: 242px;
   max-height: calc(100% - 58px);
+  transition: width 0.16s ease;
+}
+
+.panel-roster.is-collapsed {
+  width: auto;
+  max-height: none;
+}
+
+.panel-roster.is-collapsed .roster-list {
+  display: none;
+}
+
+.panel-roster.is-collapsed .roster-toggle-btn {
+  border-bottom: none;
 }
 
 .glass-head {
@@ -480,6 +494,34 @@ a:hover {
   letter-spacing: 0.1em;
   color: var(--ink-dim);
   background: rgba(8, 15, 25, 0.9);
+}
+
+.roster-toggle-btn {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.roster-toggle-btn:hover {
+  color: #ffffff;
+  background: rgba(14, 28, 44, 0.95);
+}
+
+.roster-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.roster-caret {
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.85;
 }
 
 .badge {
@@ -2822,4 +2864,168 @@ input[type="range"]::-webkit-slider-thumb {
 }
 #playBtn.tbtn.is-playing::after {
   content: " PAUSE";
+}
+
+/* ==========================================================================
+   CALM "LATEST CLEAN LIVE WHALE" HERO BANNER (top-center of #mainStage)
+   ========================================================================== */
+
+.latest-whale-banner {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 760;
+  width: min(580px, calc(100% - 28px));
+  max-width: 580px;
+  padding: 13px 38px 13px 16px;
+  border-radius: 6px;
+  background: linear-gradient(155deg, rgba(6, 14, 24, 0.93) 0%, rgba(5, 11, 19, 0.91) 100%);
+  border: 1px solid rgba(18, 232, 138, 0.48);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(0, 229, 255, 0.14) inset,
+    0 0 26px rgba(18, 232, 138, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.latest-banner-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.latest-banner-close:hover {
+  color: #ffffff;
+  background: rgba(70, 120, 170, 0.18);
+  border-color: var(--border);
+}
+
+.latest-banner-eyebrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--green);
+}
+
+.latest-whale-age {
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.latest-whale-headline {
+  font-family: var(--font-sans);
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f4faff;
+  letter-spacing: -0.01em;
+}
+
+.latest-whale-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--ink-dim);
+}
+
+.latest-banner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.latest-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(18, 232, 138, 0.8);
+  background: linear-gradient(180deg, rgba(18, 232, 138, 0.28) 0%, rgba(12, 196, 118, 0.2) 100%);
+  color: #eafff5;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(18, 232, 138, 0.22);
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
+}
+
+.latest-btn-primary:hover {
+  background: linear-gradient(180deg, rgba(18, 232, 138, 0.4) 0%, rgba(12, 196, 118, 0.3) 100%);
+  border-color: var(--green);
+  color: #ffffff;
+  box-shadow: 0 0 22px rgba(18, 232, 138, 0.36);
+}
+
+.latest-btn-primary:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.latest-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(10, 20, 34, 0.72);
+  color: var(--ink-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.latest-btn-secondary:hover {
+  color: #ffffff;
+  border-color: var(--border-hi);
+  background: rgba(0, 229, 255, 0.11);
+}
+
+@media (max-width: 900px) {
+  .latest-whale-banner {
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    width: calc(100% - 16px);
+    max-width: calc(100% - 16px);
+    margin: 8px auto;
+    order: -1;
+  }
+
+  .latest-whale-headline {
+    font-size: 15px;
+  }
 }
