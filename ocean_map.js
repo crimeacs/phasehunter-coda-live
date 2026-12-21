@@ -10,6 +10,7 @@
   var STYLE_TAG_ID = "ear-ocean-map-styles";
   var TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}";
   var DEFAULT_OCEAN_BG = "#04080e";
+  var WHALE_CLUSTER_COLORS = ["#22d3ee", "#34d399", "#a78bfa", "#fbbf24", "#fb7185", "#60a5fa"];
 
   /* ── 9 Verified Hydrophone & 3C OBS Stations ─────────────────────────────── */
   var STATIONS = {
@@ -577,6 +578,63 @@
       "  box-shadow: 0 0 12px rgba(34, 211, 238, 0.35), 0 4px 12px rgba(0, 0, 0, 0.7);",
       "}",
 
+      /* Live 3D Diarized Whale Track Overlay */
+      ".eom-whale-div-icon {",
+      "  background: transparent !important;",
+      "  border: none !important;",
+      "}",
+      ".eom-whale-marker {",
+      "  position: relative;",
+      "  width: 22px;",
+      "  height: 22px;",
+      "  display: flex;",
+      "  align-items: center;",
+      "  justify-content: center;",
+      "  cursor: pointer;",
+      "}",
+      ".eom-whale-dot {",
+      "  width: 9px;",
+      "  height: 9px;",
+      "  border-radius: 50%;",
+      "  border: 1.5px solid #04080e;",
+      "  position: relative;",
+      "  z-index: 2;",
+      "}",
+      ".eom-whale-halo {",
+      "  position: absolute;",
+      "  inset: 2px;",
+      "  border-radius: 50%;",
+      "  border: 1px solid currentColor;",
+      "  opacity: 0.6;",
+      "  animation: eom-pulse-ring 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;",
+      "  pointer-events: none;",
+      "}",
+      ".eom-whale-tag {",
+      "  position: absolute;",
+      "  left: 16px;",
+      "  top: 50%;",
+      "  transform: translateY(-50%);",
+      "  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);",
+      "  font-size: 9px;",
+      "  font-weight: 700;",
+      "  line-height: 1;",
+      "  padding: 2px 4px;",
+      "  border-radius: 3px;",
+      "  background: rgba(4, 10, 20, 0.88);",
+      "  border: 1px solid currentColor;",
+      "  white-space: nowrap;",
+      "  pointer-events: none;",
+      "  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);",
+      "}",
+      ".eom-whale-arrow-icon {",
+      "  background: transparent !important;",
+      "  border: none !important;",
+      "  pointer-events: none;",
+      "}",
+      ".eom-whale-track {",
+      "  filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.55));",
+      "}",
+
       /* Palantir-style Compact Station Roster Rows */
       ".eom-roster-row {",
       "  width: 100%;",
@@ -729,7 +787,7 @@
       "  to { stroke-dashoffset: 0; }",
       "}",
       "@media (prefers-reduced-motion: reduce) {",
-      "  .eom-marker-pulse, .eom-marker-lock, .eom-sofar-ring, .eom-ship-pulse, .eom-corridor-line { animation: none !important; }",
+      "  .eom-marker-pulse, .eom-marker-lock, .eom-sofar-ring, .eom-ship-pulse, .eom-corridor-line, .eom-whale-halo { animation: none !important; }",
       "}"
     ].join("\n");
 
@@ -1439,6 +1497,7 @@
     var sofarLayer = L.layerGroup().addTo(map);
     var shipLayer = L.layerGroup().addTo(map);
     var corridorLayer = L.layerGroup().addTo(map);
+    var whaleLayerGroup = L.layerGroup().addTo(map);
 
     function makeDivIcon(station, isActive) {
       return L.divIcon({
@@ -1613,6 +1672,153 @@
       }).addTo(corridorLayer);
     }
 
+    function updateWhales(station, payload) {
+      whaleLayerGroup.clearLayers();
+      if (!station || !payload || !payload.is_3d || !Array.isArray(payload.whales) || payload.whales.length === 0) {
+        return;
+      }
+
+      var whales = payload.whales.slice(0, 8);
+      for (var i = 0; i < whales.length; i++) {
+        var w = whales[i];
+        if (!w || typeof w !== "object") continue;
+
+        var azStartRaw = Number(w.az_start_deg);
+        var azEndRaw = Number(w.az_end_deg);
+        if (!Number.isFinite(azStartRaw) && !Number.isFinite(azEndRaw)) continue;
+        var azStart = Number.isFinite(azStartRaw) ? ((azStartRaw % 360) + 360) % 360 : ((azEndRaw % 360) + 360) % 360;
+        var azEnd = Number.isFinite(azEndRaw) ? ((azEndRaw % 360) + 360) % 360 : azStart;
+
+        var rawDistM = Number(w.dist_median_m);
+        var hasReportedDist = Number.isFinite(rawDistM) && rawDistM > 0;
+        var clampedDistM = hasReportedDist
+          ? Math.max(400, Math.min(3000, rawDistM))
+          : Math.max(400, Math.min(3000, 950 + (i % 6) * 320));
+        // Visual offset scaled so all 6 whales remain legible around the array reticle at zoom 10–12
+        var visualKm = (clampedDistM / 1000) * 1.35;
+
+        var clusterNum = Number.isFinite(Number(w.cluster_id)) ? Math.floor(Number(w.cluster_id)) : i;
+        var colorIdx = ((clusterNum % WHALE_CLUSTER_COLORS.length) + WHALE_CLUSTER_COLORS.length) % WHALE_CLUSTER_COLORS.length;
+        var color = WHALE_CLUSTER_COLORS[colorIdx];
+        var label = String(w.whale_id || ("W" + i));
+
+        // Shortest signed azimuth sweep from azStart -> azEnd
+        var dAz = ((azEnd - azStart + 540) % 360) - 180;
+        var hasSweep = Math.abs(dAz) >= 1.5;
+
+        var endPt = projectPointKm(station.lat, station.lon, azEnd, visualKm);
+        var startPt = projectPointKm(station.lat, station.lon, azStart, visualKm);
+
+        // Short curved swim track from az_start_deg -> az_end_deg
+        if (hasSweep) {
+          var steps = 8;
+          var arcPts = [];
+          for (var s = 0; s <= steps; s++) {
+            var frac = s / steps;
+            var azCur = azStart + dAz * frac;
+            var bulge = 1 + 0.08 * Math.sin(frac * Math.PI);
+            arcPts.push(projectPointKm(station.lat, station.lon, azCur, visualKm * bulge));
+          }
+          L.polyline(arcPts, {
+            color: color,
+            weight: 2.2,
+            opacity: 0.88,
+            interactive: false,
+            className: "eom-whale-track"
+          }).addTo(whaleLayerGroup);
+
+          // Faint start-of-window anchor dot
+          L.circleMarker(startPt, {
+            radius: 2.5,
+            color: color,
+            weight: 1,
+            opacity: 0.7,
+            fillColor: color,
+            fillOpacity: 0.55,
+            interactive: false
+          }).addTo(whaleLayerGroup);
+
+          // Directional swim arrowhead near endPt along tangent direction
+          var prevPt = arcPts[steps - 1];
+          var headingRad = Math.atan2(
+            (endPt[1] - prevPt[1]) * Math.max(Math.abs(Math.cos((station.lat * Math.PI) / 180)), 0.12),
+            endPt[0] - prevPt[0]
+          );
+          var headingDeg = (headingRad * 180) / Math.PI;
+          var arrowIcon = L.divIcon({
+            className: "eom-whale-arrow-icon",
+            html:
+              '<svg width="12" height="12" viewBox="0 0 12 12" style="transform:rotate(' + headingDeg.toFixed(1) + 'deg);display:block;overflow:visible">' +
+                '<path d="M6 1 L10 9.5 L6 7.5 L2 9.5 Z" fill="' + color + '" stroke="#04080e" stroke-width="0.9" />' +
+              "</svg>",
+            iconSize: [12, 12],
+            iconAnchor: [6, 6]
+          });
+          L.marker(endPt, {
+            icon: arrowIcon,
+            interactive: false,
+            zIndexOffset: 760
+          }).addTo(whaleLayerGroup);
+        } else {
+          // Stationary / single-click bearing ray tick from array toward whale
+          var innerPt = projectPointKm(station.lat, station.lon, azEnd, visualKm * 0.55);
+          L.polyline([innerPt, endPt], {
+            color: color,
+            weight: 1.5,
+            opacity: 0.55,
+            dashArray: "3 4",
+            interactive: false
+          }).addTo(whaleLayerGroup);
+        }
+
+        // Glowing cluster-colored whale dot + W0..W5 label
+        var whaleIcon = L.divIcon({
+          className: "eom-whale-div-icon",
+          html:
+            '<div class="eom-whale-marker" style="color:' + color + '">' +
+              '<span class="eom-whale-halo"></span>' +
+              '<span class="eom-whale-dot" style="background:' + color + ';box-shadow:0 0 9px ' + color + '"></span>' +
+              '<span class="eom-whale-tag" style="color:' + color + '">' + escapeHtml(label) + "</span>" +
+            "</div>",
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        });
+
+        var nClicks = Number.isFinite(Number(w.n_clicks)) ? Number(w.n_clicks) : null;
+        var sweepStr = (dAz >= 0 ? "+" : "") + dAz.toFixed(1) + "°";
+        var subParts = [
+          "Az " + azStart.toFixed(0) + "° &rarr; " + azEnd.toFixed(0) + "° (" + sweepStr + ")"
+        ];
+        if (nClicks != null) subParts.push(nClicks + " clicks");
+        var distLine = hasReportedDist
+          ? ("Local offset ~" + Math.round(clampedDistM) + " m · array-local bearing")
+          : "Array-local bearing · schematic local offset";
+
+        var ttHtml = [
+          '<div class="eom-tt-head">',
+          "  <span>" + escapeHtml(label) + " · 3D Whale Track</span>",
+          '  <span class="eom-tt-badge">ARRAY-LOCAL</span>',
+          "</div>",
+          '<div class="eom-tt-sub">' + subParts.join(" · ") + "</div>",
+          '<div class="eom-tt-coords">' + escapeHtml(distLine) + "</div>"
+        ].join("");
+
+        var whaleMarker = L.marker(endPt, {
+          icon: whaleIcon,
+          title: label + " (array-local bearing)",
+          zIndexOffset: 820,
+          riseOnHover: true
+        });
+        whaleMarker.bindTooltip(ttHtml, {
+          direction: "top",
+          offset: [0, -10],
+          opacity: 0.98,
+          className: "eom-tooltip"
+        });
+        whaleMarker.addTo(whaleLayerGroup);
+      }
+    }
+
     function updateCursorForStation(key) {
       if (!cursorEl) return;
       var st = key && STATIONS[key] ? STATIONS[key] : null;
@@ -1687,9 +1893,11 @@
           }
           smoothView([station.lat, station.lon], targetZoom);
           updateShips(extractVesselsFromPayload(payload), station);
+          updateWhales(station, payload);
         } else {
           updateSofarRings(null, null);
           updateShips(extractVesselsFromPayload(payload), null);
+          updateWhales(null, null);
           updateCursorForStation(null);
         }
 
@@ -1729,6 +1937,7 @@
         sofarLayer.clearLayers();
         shipLayer.clearLayers();
         corridorLayer.clearLayers();
+        whaleLayerGroup.clearLayers();
         map.remove();
         rosterApi.destroy();
         containerEl.classList.remove("eom-host", "eom-grid-fallback");

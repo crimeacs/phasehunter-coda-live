@@ -656,6 +656,8 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
         <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.85" />
       </label>
 
+      <canvas id="vuMeter" class="vu-meter" width="76" height="10" aria-hidden="true" title="Live hydrophone audio level (VU)"></canvas>
+
       <button type="button" id="stepBtn" class="tbtn tbtn--step" title="Advance to next +6 s window (Right Arrow)">+6s &rarr;</button>
 
       <audio id="player" preload="metadata" hidden aria-label="Fallback native audio player"></audio>

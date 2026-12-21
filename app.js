@@ -513,6 +513,7 @@
       bandpassBtn: $("bandpassBtn"),
       radioBtn: $("radioBtn"),
       volumeSlider: $("volumeSlider"),
+      vuMeter: $("vuMeter"),
       player: $("player"),
       dnaSummary: $("dnaSummary"),
       dnaTimeline: $("dnaTimeline"),
@@ -1501,6 +1502,123 @@
     }
 
     engine.onStateChange(syncAudioDeckUI);
+
+    // ---- Live Segmented VU Audio Meter (#vuMeter) ----
+    var vuState = {
+      rafId: null,
+      level: 0,
+      peak: 0,
+      peakHoldFrames: 0,
+      buf: null
+    };
+
+    function drawVuMeterFrame(level, peak) {
+      var canvas = els.vuMeter;
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      var w = canvas.width || 76;
+      var h = canvas.height || 10;
+      ctx.fillStyle = "#03070c";
+      ctx.fillRect(0, 0, w, h);
+
+      var bars = 16;
+      var padX = 2;
+      var padY = 1;
+      var gap = 1;
+      var innerW = w - padX * 2;
+      var innerH = h - padY * 2;
+      var bw = Math.max(2, Math.floor((innerW - gap * (bars - 1)) / bars));
+      var totalW = bars * bw + (bars - 1) * gap;
+      var startX = Math.floor((w - totalW) * 0.5);
+
+      var lit = Math.round(Math.max(0, Math.min(1, level)) * bars);
+      var peakIdx = peak > 0.04 ? Math.min(bars - 1, Math.floor(Math.max(0, Math.min(1, peak)) * bars)) : -1;
+
+      for (var i = 0; i < bars; i++) {
+        var isLit = i < lit;
+        var isPeak = !isLit && i === peakIdx;
+        if (isLit || isPeak) {
+          if (i >= 13) {
+            ctx.fillStyle = "#ff4d6a";
+          } else if (i >= 10) {
+            ctx.fillStyle = "#fbbf24";
+          } else if (i >= 5) {
+            ctx.fillStyle = "#12e88a";
+          } else {
+            ctx.fillStyle = "#22d3ee";
+          }
+          ctx.globalAlpha = isPeak ? 0.72 : 1.0;
+        } else {
+          ctx.fillStyle = "#0e1b2a";
+          ctx.globalAlpha = 1.0;
+        }
+        ctx.fillRect(startX + i * (bw + gap), padY, bw, innerH);
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    function readEngineVuTarget() {
+      if (!engine || !engine.isPlaying()) return 0;
+      var analyser = typeof engine.getAnalyserNode === "function" ? engine.getAnalyserNode() : null;
+      if (!analyser) return 0;
+      var n = analyser.fftSize || 1024;
+      if (!vuState.buf || vuState.buf.length !== n) {
+        vuState.buf = new Uint8Array(n);
+      }
+      analyser.getByteTimeDomainData(vuState.buf);
+      var sumSq = 0;
+      for (var i = 0; i < n; i++) {
+        var v = (vuState.buf[i] - 128) / 128;
+        sumSq += v * v;
+      }
+      var rms = Math.sqrt(sumSq / n);
+      // Compress/boost underwater hydrophone RMS into a responsive 0..1 visual meter range
+      var scaled = Math.min(1, Math.pow(rms * 3.4, 0.72));
+      return isFinite(scaled) ? scaled : 0;
+    }
+
+    function tickVuMeter() {
+      vuState.rafId = null;
+      var playing = Boolean(engine && engine.isPlaying());
+      var target = playing ? readEngineVuTarget() : 0;
+
+      if (target > vuState.level) {
+        vuState.level += (target - vuState.level) * 0.45;
+      } else {
+        vuState.level *= playing ? 0.88 : 0.82;
+      }
+      if (vuState.level < 0.004) vuState.level = 0;
+
+      if (vuState.level >= vuState.peak) {
+        vuState.peak = vuState.level;
+        vuState.peakHoldFrames = 18;
+      } else if (vuState.peakHoldFrames > 0) {
+        vuState.peakHoldFrames -= 1;
+      } else {
+        vuState.peak *= 0.9;
+        if (vuState.peak < 0.004) vuState.peak = 0;
+      }
+
+      drawVuMeterFrame(vuState.level, vuState.peak);
+
+      if (playing || vuState.level > 0 || vuState.peak > 0) {
+        vuState.rafId = root.requestAnimationFrame(tickVuMeter);
+      }
+    }
+
+    function kickVuMeter() {
+      if (!els.vuMeter) return;
+      if (!vuState.rafId) {
+        vuState.rafId = root.requestAnimationFrame(tickVuMeter);
+      }
+    }
+
+    engine.onStateChange(function () {
+      kickVuMeter();
+    });
+    drawVuMeterFrame(0, 0);
 
     // ---- Humpback & Orca Song Band (120–1,500 Hz · 20–150 km) ----
     var DEFAULT_SONG_NOTE = "Mid-frequency tonal whale song (120–1,500 Hz) travels ~20–150 km; peak humpback/orca band.";
