@@ -69,7 +69,7 @@ const candidate = {...fakeLegacy, vessel_check:{status:"clear"}, is_vessel:false
     await click("#listenLatestBtn");
     await page.waitForTimeout(250);
     assert.equal(replayCount,0);
-    assert.match(await text("latestWhaleHeadline"), /No saved coda candidate/);
+    assert.match(await text("latestWhaleHeadline"), /No saved whale candidate/);
     await click('[data-conf="50"]');
     assert.equal(await page.locator(".eop-feed-row").count(),0);
     await click('[data-conf="0"]');

@@ -8,7 +8,7 @@
     return Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
   }
   function format(value) {
-    return score(value) === null ? "—" : value.toFixed(3);
+    return score(value) === null ? "—" : value >= .9995 && value < 1 ? (value >= .99995 ? ">0.9999" : value.toFixed(4)) : value.toFixed(3);
   }
   function peak(picks) {
     return (picks || []).reduce(function (best, pick) {
@@ -90,15 +90,64 @@
       item.inference_engine !== "onnx_browser" &&
       (Array.isArray(item.codas) ? item.codas.some(validGroup) : item.n_codas > 0 && item.n_clicks >= 3));
   }
-  // Featured audio has a stricter display cutoff than the general review queue.
+  // A call has its own model and cutoffs. Never use click evidence to infer a call.
+  var callNames = {blue: "Blue whale", fin: "Fin whale", humpback: "Humpback whale",
+    right: "Right whale"};
+  function callEvidence(item) {
+    var calls = item && item.whale_calls;
+    return calls && item.inference_engine !== "onnx_browser" && calls.version === "calls-1" &&
+      calls.scores && calls.thresholds && Array.isArray(calls.review_only) ? calls : null;
+  }
+  function callNotes(item) {
+    var calls = callEvidence(item);
+    if (!calls) return [];
+    return Object.keys(callNames).filter(function (key) {
+      return score(calls.scores[key]) !== null;
+    }).sort(function (a, b) {
+      return calls.scores[b] - calls.scores[a];
+    }).map(function (key) {
+      var limit = score(calls.thresholds[key]);
+      return callNames[key] + " " + format(calls.scores[key]) +
+        (calls.review_only.includes(key) || limit === null || limit < .90
+          ? " · review only" : " · cutoff " + format(limit));
+    });
+  }
+  function detection(item) {
+    if (!item || item.inference_engine === "onnx_browser" || item.human_label === "false_positive" ||
+        vessel(item) === "Vessel flagged") return null;
+    var calls = callEvidence(item), best = null;
+    if (calls && !calls.abstention && Array.isArray(calls.candidates)) {
+      calls.candidates.forEach(function (c) {
+        if (!c || c.kind !== "call" || c.version !== calls.version ||
+            typeof c.species !== "string" || !Object.hasOwn(callNames, c.species) ||
+            c.name !== callNames[c.species] || calls.review_only.includes(c.species) ||
+            score(c.score) === null || c.score !== calls.scores[c.species] ||
+            score(c.threshold) === null || c.threshold !== calls.thresholds[c.species] ||
+            c.threshold < .90 || c.score < c.threshold) return;
+        if (!best || c.score > best.score) best = c;
+      });
+    }
+    // Calls and coda review scores are on different scales. Match server ordering.
+    if (best) return best;
+    return isCandidate(item) ? {kind: "coda", score: scores(item).model} : null;
+  }
   function featured(item, minimum) {
-    if (!item || !isCandidate(item) || !replayId(item) || item.is_vessel ||
-        item.human_label === "false_positive" || vessel(item) === "Vessel flagged") return false;
-    var value = scores(item).model;
-    return value !== null && value >= Math.max(.90, score(minimum) || 0);
+    var hit = detection(item);
+    return Boolean(hit && replayId(item) && hit.score >= Math.max(.90, score(minimum) || 0));
+  }
+  function sameDetection(a, b) {
+    var first = detection(a), next = detection(b);
+    return Boolean(first && next && first.kind === next.kind && first.species === next.species &&
+      first.score === next.score && first.version === next.version && first.threshold === next.threshold);
+  }
+  function recordingUtc(item) {
+    if (!item || !Number.isFinite(Date.parse(item.recording_utc))) return "";
+    return new Date(item.recording_utc).toISOString().slice(0, 19).replace("T", " ") + " UTC";
   }
   function headline(item) {
-    if (isCandidate(item)) return "Coda candidate";
+    var hit = detection(item);
+    if (hit) return hit.kind === "call" ? hit.name + " call candidate" : "Coda candidate";
+    if (item.human_label === "false_positive") return "Labeled false positive";
     if (item.inference_engine === "onnx_browser" && (item.codas || []).length) return "Local rhythm preview";
     var status = (item.detection_review || {}).status;
     if (status === "vessel_review") return item.detection_review.coda_candidate ? "Vessel flag · candidate withheld" : "Vessel flag · no candidate";
@@ -110,19 +159,21 @@
   function interpret(item) {
     var s = scores(item), r = item.detection_review || {};
     var local = item.inference_engine === "onnx_browser";
-    var candidate = isCandidate(item);
+    var hit = detection(item);
+    var call = hit && hit.kind === "call", candidate = hit && hit.kind === "coda";
     var starts = (item.coda_starts || []).length, rhythms = (item.codas || []).length;
-    var notes = [
+    var notes = callNotes(item).concat([
       "Click peak " + format(s.click) + " · Start peak " + format(s.start),
       "Coda presence " + format(s.presence) + " · Review score " + format(s.model),
       vessel(item) + " · Species unverified"
-    ];
-    if (Array.isArray(r.reasons) && r.reasons.length) notes.push(r.reasons.join(" · ").replace(/_/g, " "));
+    ]);
+    if (Array.isArray(r.reasons) && r.reasons.length) notes.push("Coda review · " + r.reasons.join(" · ").replace(/_/g, " "));
     return {
       headline: headline(item),
-      category: candidate ? "coda_candidate" : (local ? "local_preview" : "unverified"),
+      category: call ? "call_candidate" : candidate ? "coda_candidate" : (local ? "local_preview" : "unverified"),
       confidence_label: "Species unverified",
-      summary: starts + (starts === 1 ? " proposed start · " : " proposed starts · ") +
+      summary: call ? "Call score " + format(hit.score) + " meets the " + format(hit.threshold) +
+        " cutoff. Listen to check the species." : starts + (starts === 1 ? " proposed start · " : " proposed starts · ") +
         rhythms + (local ? " local " : " candidate ") + (rhythms === 1 ? "rhythm. " : "rhythms. ") +
         (candidate ? "Listen to the clip to check the source." :
           local ? "On-device preview only. The second-stage model has not run." :
@@ -137,13 +188,14 @@
     var data = Object.assign({}, raw);
     if (data.inference_engine === "onnx_browser") {
       delete data.detection_review;
+      delete data.whale_calls;
       data.codas = localGroups(data.clicks, data.coda_starts, data.max_p_coda_present);
     } else {
       data.codas = isCandidate(data) && Array.isArray(data.codas) ? data.codas.filter(validGroup) : [];
     }
     if (data.replayed_sample) {
       data.source_label = (data.is_live ? "Saved clip · " : "Archive · ") +
-        (data.station_name || data.preset || "") + " · " + (data.is_live ? data.utc_timestamp : data.archive_date || "");
+        (data.station_name || data.preset || "") + " · " + (recordingUtc(data) || (data.is_live ? data.utc_timestamp : data.archive_date || ""));
     }
     data.interpretation = interpret(data);
     return data;
@@ -163,9 +215,11 @@
     return Boolean(data && data.replayed_sample === true && data.audio_wav_b64 && data.ok !== false &&
       data.sample_id && data.sample_id === replayId(item) && data.preset === item.preset &&
       (!utc || Date.parse(data.utc_timestamp) === Date.parse(utc)) &&
+      (!item.recording_utc || !data.recording_utc || Date.parse(data.recording_utc) === Date.parse(item.recording_utc)) &&
       (item.offset_s == null || data.offset_s === item.offset_s));
   }
   root.WhaleReview = {scores: scores, format: format, vessel: vessel, isCandidate: isCandidate,
     headline: headline, interpret: interpret, prepare: prepare, localGroups: localGroups,
+    detection: detection, sameDetection: sameDetection, callNotes: callNotes, recordingUtc: recordingUtc,
     replayId: replayId, matchesReplay: matchesReplay, featured: featured};
 })(typeof window === "undefined" ? globalThis : window);

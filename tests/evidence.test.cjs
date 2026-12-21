@@ -98,3 +98,78 @@ test("only strong saved candidates can lead the page", () => {
   assert.ok(!review.featured({...row,codas:[]}));
   assert.ok(!review.featured({...row,detection_review:{...metadata,vessel_flag:true}}));
 });
+
+function callClip(species="blue", value=.948, limit=.93) {
+  const name = species.charAt(0).toUpperCase()+species.slice(1)+" whale";
+  return {preset:"mast",sample_id:"mast_012",clicks:[],codas:[],n_codas:0,n_clicks:0,
+    detection_review:{status:"legacy",coda_candidate:false},
+    whale_calls:{version:"calls-1",scores:{[species]:value},thresholds:{[species]:limit},
+      calibrated:false,review_only:[],candidates:[
+        {kind:"call",species,name,score:value,threshold:limit,version:"calls-1"}
+      ]}};
+}
+test("named call candidates do not require clicks or manufacture codas", () => {
+  for (const key of ["blue","fin","right","humpback"]) {
+    const clip = review.prepare(callClip(key));
+    assert.equal(review.featured(clip),true);
+    assert.equal(review.isCandidate(clip),false);
+    assert.deepEqual(clip.codas,[]);
+    assert.equal(review.detection(clip).species,key);
+    assert.match(clip.interpretation.headline,new RegExp(key+" whale call candidate","i"));
+    assert.equal(clip.interpretation.confidence_label,"Species unverified");
+    assert.equal(review.scores(clip).model,null);
+    assert.equal(review.featured(clip,.95),false);
+  }
+});
+test("call cutoffs, abstention, veto, model version and score evidence fail closed", () => {
+  const ok=callClip("fin",.90,.90);
+  assert.ok(review.featured(ok));
+  assert.ok(!review.featured(callClip("unknown")));
+  for (const [value,limit] of [[.899,.90],[.95,.951],[.96,.89],[1.01,.90],[NaN,.91],[.96,null]]) {
+    assert.ok(!review.featured(callClip("fin",value,limit)));
+  }
+  for (const bad of [{human_label:"false_positive"},{human_label:"vessel"},{is_vessel:true},
+    {vessel_status:"vessel_likely"},{detection_review:{status:"vessel_review"}},
+    {inference_engine:"onnx_browser"},{vessel_check:{status:"vessel_possible"}}]) {
+    assert.ok(!review.featured({...ok,...bad}));
+  }
+  for (const bad of [{version:"calls-0"},{review_only:["fin"]},{abstention:"insufficient_signal"},
+    {scores:{fin:.97}},{thresholds:{fin:.91}},{candidates:[]},{scores:{}},{thresholds:{}}]) {
+    assert.ok(!review.featured({...ok,whale_calls:{...ok.whale_calls,...bad}}));
+  }
+  for (const bad of [{kind:"coda"},{version:"calls-2"},{species:"blue"},{name:"Blue whale"}]) {
+    const clip=callClip("fin");
+    Object.assign(clip.whale_calls.candidates[0],bad);
+    assert.ok(!review.featured(clip));
+  }
+  ok.whale_calls.review_only=["fin"];
+  assert.match(review.callNotes(ok)[0],/Fin whale .*review only/);
+  const local=review.prepare({...ok,inference_engine:"onnx_browser"});
+  assert.equal(local.whale_calls,undefined);
+  assert.deepEqual(review.callNotes(local),[]);
+});
+test("the strongest eligible call leads, then coda review supplies the fallback", () => {
+  const row={...callClip("fin",.94),...candidate};
+  const blue=callClip("blue",.97).whale_calls;
+  row.whale_calls.candidates.push(blue.candidates[0]);
+  row.whale_calls.scores.blue=.97;
+  row.whale_calls.thresholds.blue=.93;
+  assert.equal(review.detection(row).species,"blue");
+  assert.equal(review.detection({...row,detection_review:{...metadata,model_score:.98}}).species,"blue");
+  row.whale_calls.review_only=["blue"];
+  assert.equal(review.detection(row).species,"fin");
+  row.whale_calls.review_only.push("fin");
+  assert.equal(review.detection(row).kind,"coda");
+  assert.ok(review.featured(row));
+});
+test("replay checks named species, exact score, threshold and original date", () => {
+  const entry={...callClip(),recording_utc:"2022-04-04T01:05:10Z"};
+  assert.ok(review.sameDetection(entry,callClip()));
+  for (const other of [callClip("right"),callClip("blue",.949),callClip("blue",.948,.91),candidate]) {
+    assert.ok(!review.sameDetection(entry,other));
+  }
+  const replay={...entry,replayed_sample:true,audio_wav_b64:"x"};
+  assert.ok(review.matchesReplay(entry,replay));
+  assert.equal(review.recordingUtc(replay),"2022-04-04 01:05:10 UTC");
+  assert.ok(!review.matchesReplay(entry,{...replay,recording_utc:"2022-04-04T01:05:11Z"}));
+});

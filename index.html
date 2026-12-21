@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="styles.css?v=latest1" />
+  <link rel="stylesheet" href="styles.css?v=calls1" />
 </head>
 <body>
 <div class="cockpit" id="phApp">
@@ -68,7 +68,7 @@
         <span class="eop-live-dot" aria-hidden="true"></span> GO LIVE
       </button>
 
-      <button type="button" id="listenLatestBtn" class="btn-listen-latest" title="Play the latest high-scoring whale coda candidate">
+      <button type="button" id="listenLatestBtn" class="btn-listen-latest" title="Play the latest high-scoring whale candidate across all stations">
         <span class="listen-glyph" aria-hidden="true">((&bull;))</span> LISTEN: LATEST
       </button>
     </div>
@@ -154,17 +154,18 @@
     </section>
 
     <!-- The replay card only appears after the recording and its scores match. -->
-    <section class="latest-whale-banner" id="latestWhaleBanner" aria-label="Latest high-scoring whale coda candidate" aria-live="polite" hidden>
+    <section class="latest-whale-banner" id="latestWhaleBanner" aria-label="Latest high-scoring whale candidate across all stations" aria-live="polite" hidden>
       <button type="button" class="latest-banner-close" id="latestBannerClose" aria-label="Dismiss recording card">&times;</button>
       <div class="latest-banner-eyebrow">
         <span id="latestWhaleEyebrowText">SAVED DETECTION</span>
         <span class="latest-whale-age" id="latestWhaleAge"></span>
       </div>
-      <h1 class="latest-whale-headline" id="latestWhaleHeadline">Latest whale coda candidate</h1>
+      <h1 class="latest-whale-headline" id="latestWhaleHeadline">Latest whale candidate</h1>
       <p class="latest-whale-sub" id="latestWhaleSub"></p>
       <p class="latest-whale-note" id="latestWhaleNote" hidden></p>
       <div class="latest-banner-actions">
         <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Listen</button>
+        <button type="button" class="latest-btn-secondary" id="latestFastBtn" aria-pressed="false" title="Play the low-frequency band at ten times its original speed" hidden>Hear 10×</button>
         <button type="button" class="latest-btn-secondary" id="latestBannerArchiveBtn">Go live</button>
       </div>
     </section>
@@ -369,23 +370,23 @@
               <button type="button" class="eop-filter-chip" data-filter="vessels" aria-pressed="false">&#128674; Vessels</button>
             </div>
 
-            <div class="eop-feed-pr-bar" id="feedPrBar" aria-label="Coda score filter">
+            <div class="eop-feed-pr-bar" id="feedPrBar" aria-label="Whale score filter">
               <div class="eop-pr-top-row">
                 <div class="eop-pr-slider-group">
                   <div class="eop-pr-slider-top">
-                    <span class="eop-pr-conf-pill" id="feedConfVal">Min coda score 0.00</span>
-                    <div class="eop-pr-presets" id="feedConfPresets" role="group" aria-label="Minimum coda presence">
+                    <span class="eop-pr-conf-pill" id="feedConfVal">Min score 0.00</span>
+                    <div class="eop-pr-presets" id="feedConfPresets" role="group" aria-label="Minimum score">
                       <button type="button" class="eop-conf-preset is-active" data-conf="0" aria-pressed="true">All</button>
                       <button type="button" class="eop-conf-preset" data-conf="30" aria-pressed="false">0.30</button>
                       <button type="button" class="eop-conf-preset" data-conf="50" aria-pressed="false">0.50</button>
                       <button type="button" class="eop-conf-preset" data-conf="75" aria-pressed="false">0.75</button>
                     </div>
                   </div>
-                  <input type="range" class="eop-conf-slider" id="feedConfSlider" min="0" max="95" step="5" value="0" aria-label="Minimum coda presence score" />
+                  <input type="range" class="eop-conf-slider" id="feedConfSlider" min="0" max="95" step="5" value="0" aria-label="Minimum score" />
                 </div>
 
               </div>
-              <div class="eop-score-note">This filter uses the coda presence score only. Scores are uncalibrated. Species remain unverified.</div>
+              <div class="eop-score-note">Candidates use their call or coda review score. Other clips use coda presence. Scores are uncalibrated.</div>
               <div class="eop-score-note" id="feedLabelCounts"></div>
             </div>
 
@@ -662,7 +663,7 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
   <div id="toast" class="ph-toast" role="status" aria-live="polite" hidden></div>
 </div>
 
-<script src="evidence.js?v=latest1"></script>
+<script src="evidence.js?v=calls1"></script>
 <script src="hud.js?v=latest1"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="sphere3d.js?v=latest1"></script>
@@ -672,6 +673,6 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
 <script src="onnx_browser.js?v=latest1"></script>
 <script src="ocean_map.js?v=latest1"></script>
-<script src="app.js?v=whales1"></script>
+<script src="app.js?v=calls1"></script>
 </body>
 </html>

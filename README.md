@@ -6,20 +6,27 @@
 [![HF Model](https://img.shields.io/badge/HF_Model-crimeacs%2FPhaseHunter--Coda-a855f7)](https://huggingface.co/crimeacs/PhaseHunter-Coda)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
-**Ear of Poseidon** is an open, real-time ocean bioacoustics observatory and active-learning pipeline powered by **PhaseHunter-Coda**. It samples public hydrophones, flags possible vessel interference and queues coda candidates for listening. Saved clips and historical headlines are unverified observations.
+**Ear of Poseidon** is an open, real-time ocean bioacoustics observatory and active-learning pipeline powered by **PhaseHunter-Coda**. It samples public hydrophones, flags possible vessel interference and queues whale calls and coda candidates for listening. Saved clips and historical headlines are unverified observations.
 
 ## What opens first
 
-The home page and live station links load the newest saved detection from a live hydrophone with a review score of at least 0.90, a decoded coda candidate and no vessel or reviewer exclusion. This search includes saved recordings older than 24 hours. When none qualifies, a dated archive clip that passes the same checks appears instead. The score helps prioritize listening. It is uncalibrated.
+The home page and live station links open the newest playable qualifying whale call or coda across the network. The server compares recording dates across the full saved history. A source clock takes priority over the time of capture. A dated archive uses its original recording date. A reviewer exclusion or a vessel warning on the recording or an identical copy at the station prevents promotion.
 
-**Listen** plays the displayed recording. **Go Live** opens the requested hydrophone. For a direct stream link, use [Orcasound Lab live](https://crimeacs.github.io/phasehunter-coda-live/?preset=orcasound_lab_live&live=1). Links to a specific archive or offset still open that recording.
+**Listen** plays the saved clip. **Hear 10×** speeds up a blue or fin candidate’s low-frequency band where available. **Go live** returns to the selected hydrophone. [Open Orcasound Lab live](https://crimeacs.github.io/phasehunter-coda-live/?preset=orcasound_lab_live&live=1) to bypass replay.
 
 ## Reading the detectors
 
-The server runs v4 seed 137 with the coda-review-1 policy. A coda candidate requires a presence score and start score of at least 0.50, a decoded rhythm with three model clicks scoring at least 0.45, and an acoustic review score of at least 0.50. The first click must be within 45 ms of a start. Consecutive gaps must be 12–650 ms. Possible vessel interference keeps a clip out of the latest candidate list.
+The server scores six-second windows for blue and fin calls at 250 Hz and humpback and right whale calls at 2 kHz. A short or bandwidth-limited clip can omit one or both detectors. Each featured call requires a score of at least 0.995 and a second classifier trained on spectral features and synthetic noise. The minimum second vote is 0.50, raised to 0.65 for fin calls, which also need a downsweep. Pacific right whale scores remain available for review because the training examples were Atlantic. The browser ONNX option runs a local coda preview only.
 
-Click, start, presence and review scores measure different things. None estimates the local probability of a whale. The detector targets sperm whale coda-like rhythms. The search covers eligible recordings across the network. Orcasound is a hydrophone network. Other whale calls and songs need separate validation. A blank candidate list cannot establish absence. Historical replays preserve their original pick times and leave unavailable scores blank. Browser ONNX runs the base model and shows a local rhythm preview only.
+The separate sperm whale coda model requires a decoded rhythm, at least three aligned clicks, presence and start scores of 0.50, a click score of 0.45 and an acoustic review score of 0.50. The featured minimum for that review score is 0.90.
 
+All scores are uncalibrated. Each result is an acoustic candidate for listening. In a continuous replay of two held-out days from Stellwagen Bank, 849 of 871 alerts overlapped a definite annotation for that species. The detector found 9.9% of marked fin windows, 2.7% of marked humpback windows and 15.2% of marked right whale windows. Across 405 hours of held-out Antarctic recordings, 82.9% of blue whale and 77.1% of fin whale alerts overlapped that species’ annotation. These covered 11.4% and 34.5% of marked windows respectively. High thresholds miss many calls. These exploratory checks cannot establish a station-specific error rate or whale absence. The server samples live stations hourly and on request.
+
+### Research credits
+
+* [Miller and colleagues, Australian Antarctic Data Centre](https://doi.org/10.26179/5e6056035c01b), Antarctic blue and fin recordings and annotations, [BioDCASE development data](https://doi.org/10.5281/zenodo.18832958), [eight-deployment subset](https://huggingface.co/datasets/Emulated-Inc/sci-antarctic-whale-calls-new-mooring) at 250 Hz, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+* Emily Vierling, 2022, [Orcasound](https://www.orcasound.net/portfolio/humpback-catalogue/), Haro Strait humpback calls, with Val and Scott Veirs. [Liana Napalkova’s background selections](https://huggingface.co/datasets/Liana/humpbacks-orcasound-em-hW-data-noise). These recordings were resampled and cropped for noncommercial research under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Share-alike applies to adaptations of this material.
+* [NOAA NEFSC Passive Acoustics Branch, DCLDE 2013](https://doi.org/10.25921/zaea-1s39), recordings and annotations by Nicole Pegg and Alexandra Carroll, updated July 2025. Six-second excerpts were used for fitting and evaluation.
 
 ---
 

@@ -3040,3 +3040,6 @@ input[type="range"]::-webkit-slider-thumb {
     font-size: 15px;
   }
 }
+
+.latest-banner-actions button[hidden] { display: none; }
+#latestFastBtn[aria-pressed="true"] { color: var(--cyan); border-color: currentColor; }

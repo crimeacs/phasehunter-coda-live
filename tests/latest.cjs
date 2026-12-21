@@ -26,15 +26,15 @@ function entry(preset) {
 const archive = entry(archived);
 const live = entry(lab);
 function payload(row, replay) {
-  const times = replay ? [.25, .45, .65] : [1.7, 4.8];
+  const times = row.n_clicks === 0 ? [] : replay ? [.25, .45, .65] : [1.7, 4.8];
   return {
     ...sample, ...row, mode: row.is_live ? "LIVE" : "ARCHIVE",
     title: row.station_name, source_label: row.station_name,
     replayed_sample: replay, dataset_sample_id: row.sample_id,
     is_3d: false, n_channels: 1, array_geometry: null, localization_mode: "omnidirectional",
     vessel_check: {status: "clear"}, verified_moments: [], whales: [], detections_3d: [],
-    clicks: times.map(t => ({t, p:.81})), coda_starts: replay ? [{t:.25,p:.74}] : [],
-    codas: replay ? [{start_s:.25,end_s:.65,click_times_s:times,n_clicks:3,
+    clicks: times.map(t => ({t, p:.81})), coda_starts: replay && times.length ? [{t:.25,p:.74}] : [],
+    codas: replay && times.length ? [{start_s:.25,end_s:.65,click_times_s:times,n_clicks:3,
       accepted_starts_s:[.25],icis_ms:[200,200]}] : [],
     max_p_coda_present: .998, click_threshold:.45, coda_threshold:.50,
     detection_review: replay ? row.detection_review : {
@@ -44,7 +44,7 @@ function payload(row, replay) {
 }
 
 async function run(browser, name, query, latest, check, options = {}) {
-  const page = await browser.newPage({viewport:{width:1350,height:872}});
+  const page = await browser.newPage({viewport:options.viewport || {width:1350,height:872}});
   page.setDefaultTimeout(10000);
   const errors = [], ids = [], streams = [];
   let release, requested;
@@ -69,7 +69,7 @@ async function run(browser, name, query, latest, check, options = {}) {
       ids.push(u.pathname.split("/").pop());
       return send(payload(options.replay || latest || archive, true));
     }
-    if (u.pathname === "/feed") return send({ok:true,items:[]});
+    if (u.pathname === "/feed") return send({ok:true,items:options.feed || []});
     if (u.pathname === "/" || u.pathname === "/detect") {
       const preset = u.searchParams.get("preset");
       const offset_s = Number(u.searchParams.get("offset_s"));
@@ -126,6 +126,43 @@ async function run(browser, name, query, latest, check, options = {}) {
         assert.ok(ids.every(id => id === archive.sample_id));
       });
     const labUrl = "?preset="+lab;
+    function callRow(species="blue", score=.964) {
+      const name = species[0].toUpperCase() + species.slice(1) + " whale";
+      const hit = {kind:"call",name,species,version:"calls-1",score,threshold:.935};
+      return {...archive,n_clicks:0,n_codas:0,recording_utc:"2018-04-13T00:08:12Z",
+        detection_review:{status:"legacy",model_score:null,coda_candidate:false},
+        whale_calls:{version:"calls-1",scores:{[species]:score,right:.999},
+          thresholds:{[species]:.935},review_only:["right"],calibrated:false,candidates:[hit]}};
+    }
+    for (const [species,query,viewport] of [["blue",labUrl,{width:390,height:844}],["humpback","",undefined]]) {
+      const call = callRow(species);
+      await run(browser, "zero-click "+species+" across stations", query, call,
+        async ({page,loaded,banner,ids}) => {
+          await loaded(call.preset,0);
+          await banner.waitFor({state:"visible"});
+          assert.deepEqual(ids,[call.sample_id]);
+          const text = await banner.innerText();
+          assert.match(text,new RegExp(species+" whale call candidate","i"));
+          assert.match(text,/0[.]964/);
+          assert.match(text,/0[.]935/);
+          assert.match(text,/2018-04-13 00:08:12 UTC/);
+          assert.doesNotMatch(text,/confirmed|coda/i);
+          assert.match(await page.locator("#decoderBullets").textContent(),/Right whale 0[.]999 · review only/);
+          assert.match(await page.locator("#feedList").textContent(),/Call 0[.]964/);
+          const box = await banner.boundingBox();
+          const view = page.viewportSize();
+          assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=view.width+1 && box.y+box.height<=view.height);
+          await page.locator("#latestBannerPlayBtn").click();
+          await page.locator('#playBtn[aria-pressed="true"]').waitFor();
+        }, {viewport,feed:[{...call,id:"saved",timestamp_utc:utc}]});
+    }
+    for (const changed of [callRow("fin"),callRow("blue",.963)]) {
+      await run(browser,"reject changed species or score",labUrl,callRow(),async ({loaded,banner}) => {
+        await loaded(lab,0);
+        await banner.waitFor({state:"visible"});
+        assert.match(await banner.innerText(),/different detection or score/);
+      }, {replay:changed});
+    }
     for (const button of ["latestBannerArchiveBtn","goLiveBtn"]) {
       await run(browser, "Lab opens archive, "+button+" returns to current Lab", labUrl, archive,
         async ({page,candidate,loaded,streams}) => {

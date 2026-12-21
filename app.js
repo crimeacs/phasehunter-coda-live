@@ -52,6 +52,7 @@
   ];
 
   var CATEGORY_META = {
+    call_candidate: { label: "CALL CANDIDATE", cls: "is-song" },
     foraging_sweep: { label: "FORAGING SWEEP", cls: "is-foraging" },
     social_coda: { label: "SOCIAL CODA", cls: "is-coda" },
     multi_whale_dialogue: { label: "MULTI-WHALE DIALOGUE", cls: "is-dialogue" },
@@ -171,12 +172,15 @@
       n_codas: nCodas,
       sample_id: data.dataset_sample_id || data.sample_id || null,
       detection_review: data.detection_review,
+      whale_calls: data.whale_calls,
+      recording_utc: data.recording_utc,
+      is_vessel: data.is_vessel,
       inference_engine: data.inference_engine,
       max_p_coda: scores.presence,
       max_p_click: scores.click,
       vessel_status: (data.vessel_check && data.vessel_check.status) ? String(data.vessel_check.status) : "unknown",
       acoustic_vessel_prob: (data.vessel_check && typeof data.vessel_check.acoustic_vessel_prob === "number") ? data.vessel_check.acoustic_vessel_prob : 0,
-      human_label: null,
+      human_label: data.human_label || null,
       bearing_summary: bearingSummary,
       headline: interp.headline || data.title || preset,
       category: interp.category || "ambient_quiet",
@@ -387,6 +391,7 @@
       latestWhaleSub: $("latestWhaleSub"),
       latestWhaleNote: $("latestWhaleNote"),
       latestBannerPlayBtn: $("latestBannerPlayBtn"),
+      latestFastBtn: $("latestFastBtn"),
       latestBannerArchiveBtn: $("latestBannerArchiveBtn"),
       columnStationTitle: $("columnStationTitle"),
       columnTelemetry: $("columnTelemetry"),
@@ -711,6 +716,8 @@
       } else if (data && data.song_band && data.song_band.song_status === "active_song") {
         signalTxt = "Tonal signal";
       }
+      var hit = Review.detection(data);
+      if (hit && hit.kind === "call") signalTxt = "Call score " + Review.format(hit.score);
       setChipValue(els.colChipSignal, signalTxt);
 
       // Meaning chip
@@ -1835,6 +1842,10 @@
     var DEFAULT_SOFAR_NOTE = "Low-frequency activity can come from many sources. Playback is sped up ten times.";
 
     function updateSofarPlayBtn() {
+      if (els.latestFastBtn) {
+        els.latestFastBtn.textContent = state.sofarPlaying ? "Stop 10×" : "Hear 10×";
+        els.latestFastBtn.setAttribute("aria-pressed", String(Boolean(state.sofarPlaying)));
+      }
       if (!els.sofarPlayBtn) return;
       var hasAudio = Boolean(state.sofarAudioB64 && state.sofarAudioB64.length > 0);
       els.sofarPlayBtn.disabled = !hasAudio;
@@ -2221,7 +2232,7 @@
           els.decoderBullets.removeChild(els.decoderBullets.firstChild);
         }
         var bullets = Array.isArray(interp.evidence_bullets) && interp.evidence_bullets.length
-          ? interp.evidence_bullets.slice(0, 4)
+          ? interp.evidence_bullets
           : ["Signal analyzed by PhaseHunter-Coda."];
         for (var i = 0; i < bullets.length; i++) {
           var li = document.createElement("li");
@@ -2640,7 +2651,7 @@
       var tau = minConfPct / 100;
 
       if (els.feedConfVal) {
-        els.feedConfVal.textContent = "Min coda score " + tau.toFixed(2);
+        els.feedConfVal.textContent = "Min score " + tau.toFixed(2);
       }
       if (els.feedConfSlider && Number(els.feedConfSlider.value) !== minConfPct) {
         els.feedConfSlider.value = String(minConfPct);
@@ -2670,6 +2681,11 @@
 
       // Optimistic local update
       state.localLabels[item.id] = effective;
+      if (state.latestWhaleSampleId && state.latestWhaleSampleId === Review.replayId(item) &&
+          (effective === "false_positive" || effective === "vessel")) {
+        state.latestWhaleSampleId = null;
+        dismissLatestBanner();
+      }
       for (var i = 0; i < state.feedItems.length; i++) {
         if (state.feedItems[i] && state.feedItems[i].id === item.id) {
           state.feedItems[i].human_label = effective;
@@ -2741,10 +2757,12 @@
       var tau = Math.max(0, Math.min(1, (Number(minConfPct) || 0) / 100));
       return (items || []).filter(function (it) {
         if (!it) return false;
-        if (tau > 0 && (Review.scores(it).presence || 0) + 1e-6 < tau) return false;
+        var hit = Review.detection(it);
+        var value = hit ? hit.score : Review.scores(it).presence;
+        if (tau > 0 && (value || 0) < tau) return false;
         if (!filterKey || filterKey === "all") return true;
         if (filterKey === "3d") return Boolean(it.is_3d || it.preset === "s09_norway_3d");
-        if (filterKey === "codas") return Review.isCandidate(it);
+        if (filterKey === "codas") return Boolean(hit);
         if (filterKey === "live") return Boolean(it.is_live || LIVE_PRESETS[it.preset]);
         if (filterKey === "verified") return it.human_label === "confirmed" || it.human_label === "false_positive" || it.human_label === "vessel";
         if (filterKey === "vessels") return Review.vessel(it) === "Vessel flagged";
@@ -2774,7 +2792,7 @@
         var empty = document.createElement("div");
         empty.className = "eop-feed-empty";
         empty.textContent = state.feedMinPresence > 0
-          ? ("No clips match this filter. Lower the minimum coda score or switch tabs.")
+          ? ("No clips match this filter. Lower the minimum score or switch tabs.")
           : (state.feedFilter === "verified"
             ? "No labeled clips in view. Use ✓, ✕ or 🚢 to label a clip."
             : (state.feedFilter === "vessels"
@@ -2800,13 +2818,15 @@
           // 1. Time column
           var timeCol = document.createElement("div");
           timeCol.className = "eop-feed-time";
-          timeCol.title = item.timestamp_utc || "";
+          var original = Review.recordingUtc(item);
+          var when = original ? item.recording_utc : item.timestamp_utc;
+          timeCol.title = original || when || "";
           var rel = document.createElement("span");
           rel.className = "eop-feed-rel";
-          rel.textContent = formatRelativeTime(item.timestamp_utc);
+          rel.textContent = formatRelativeTime(when);
           var utc = document.createElement("span");
           utc.className = "eop-feed-utc";
-          utc.textContent = formatUtcShort(item.timestamp_utc);
+          utc.textContent = formatUtcShort(when);
           timeCol.appendChild(rel);
           timeCol.appendChild(utc);
 
@@ -2855,8 +2875,10 @@
           }
           var rhy = document.createElement("span");
           rhy.className = "eop-feed-rhythm";
+          var hit = Review.detection(item);
           var count = Review.isCandidate(item) ? item.n_codas : 0;
           rhy.textContent = (item.n_clicks || 0) + (item.n_clicks === 1 ? " pick · " : " picks · ") + count + (count === 1 ? " candidate" : " candidates");
+          if (hit && hit.kind === "call") rhy.textContent = "Call cutoff " + Review.format(hit.threshold);
           rhy.title = "Species unverified · " + Review.vessel(item);
           meanCol.appendChild(headRow);
           meanCol.appendChild(rhy);
@@ -2865,7 +2887,10 @@
           var confCol = document.createElement("div");
           confCol.className = "eop-feed-scores";
           confCol.textContent = "Click " + Review.format(s.click) + "\nCoda  " + Review.format(s.presence);
-          confCol.title = "Start " + Review.format(s.start) + " · Review " + Review.format(s.model) + " · " + rhy.title;
+          if (hit) confCol.textContent = (hit.kind === "call" ? "Call " : "Review ") + Review.format(hit.score) +
+            "\nCoda " + Review.format(s.presence);
+          confCol.title = Review.callNotes(item).concat(["Click " + Review.format(s.click) + " · Start " +
+            Review.format(s.start) + " · Coda review " + Review.format(s.model), rhy.title]).join("\n");
 
           // 5. Bearing / Range summary
           var bearCol = document.createElement("div");
@@ -2997,24 +3022,29 @@
       if (!Review.matchesReplay(item, payload)) {
         throw new Error("Saved clip did not match this entry. Playback canceled.");
       }
+      if (Review.detection(item) && !Review.sameDetection(item, payload)) {
+        throw new Error("The saved recording has a different detection or score.");
+      }
       if (latest && (!Review.featured(payload, state.latestWhale && state.latestWhale.featured_min_score) ||
-          Boolean(item.is_live) !== Boolean(payload.is_live) ||
-          Review.scores(item).model !== Review.scores(payload).model)) {
+          Boolean(item.is_live) !== Boolean(payload.is_live))) {
         throw new Error("The saved clip did not match the featured detection.");
       }
       state.activeMomentKey = null;
+      if (!payload.recording_utc && Review.recordingUtc(item)) payload.recording_utc = item.recording_utc;
       state.preset = payload.preset;
       state.offsetS = payload.offset_s || 0;
       state.latestWhaleSampleId = latest ? id : null;
       syncPresetUI(state.preset, state.offsetS);
       syncTheaterTabs(state.preset);
       await applyPayload(payload, { autoplay: autoplay, skipFeedRefresh: true });
-      if (latest && reqId === state.requestSeq) renderLatestWhaleBanner(item);
+      if (latest && reqId === state.requestSeq) {
+        renderLatestWhaleBanner(Object.assign({}, item, {recording_utc: payload.recording_utc}));
+      }
     }
 
     async function replayFeedItem(item) {
       if (!item || !item.preset || item.is_upload) return;
-      if (!LIVE_PRESETS[item.preset] && !item.is_live) {
+      if (!LIVE_PRESETS[item.preset] && !item.is_live && !item.sample_id && !item.dataset_sample_id) {
         selectPreset(item.preset, Number(item.offset_s) || 0, { autoplay: true });
         return;
       }
@@ -3178,7 +3208,8 @@
       opts = opts || {};
       var rawPayload = data;
       data = Review.prepare(data);
-      if (!data.replayed_sample || !state.latestWhaleSampleId || data.sample_id !== state.latestWhaleSampleId) {
+      if (data.inference_engine === "onnx_browser" || !data.replayed_sample ||
+          !state.latestWhaleSampleId || data.sample_id !== state.latestWhaleSampleId) {
         state.latestWhaleSampleId = null;
         dismissLatestBanner();
       }
@@ -3255,7 +3286,8 @@
         var isLiveRec = Boolean(LIVE_PRESETS[presetId] && !(data && data.is_upload));
         var recText = "ARCHIVE";
         var recCls = "col-scope is-archive-rec";
-        var rawUtc = (data && (data.utc_timestamp || data.timestamp_utc)) ? String(data.utc_timestamp || data.timestamp_utc) : "";
+        var original = Review.recordingUtc(data);
+        var rawUtc = original ? data.recording_utc : data.utc_timestamp || data.timestamp_utc || "";
         var parsedDate = rawUtc ? new Date(rawUtc) : null;
         var hasValidDate = parsedDate && !isNaN(parsedDate.getTime());
         var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -3264,7 +3296,7 @@
         } else if (data.replayed_sample) {
           recText = data.is_live
             ? "REPLAY · " + (hasValidDate ? parsedDate.toISOString().slice(0,19).replace("T", " ") + " UTC" : "Saved clip")
-            : "ARCHIVE · " + (data.archive_date || "Saved recording");
+            : "ARCHIVE · " + (original || data.archive_date || "Saved recording");
         } else if (isLiveRec) {
           recCls = "col-scope is-live-rec";
           if (hasValidDate) {
@@ -3387,14 +3419,16 @@
       var nClicks = Array.isArray(data.clicks) ? data.clicks.length : 0;
       var srcLabel = data.replayed_sample ? "Replay · " + (data.station_name || presetId) : (data.source_label || data.title || presetId);
       var isOnnx = data.inference_engine === "onnx_browser";
+      var hit = Review.detection(data);
+      var callStatus = hit && hit.kind === "call" ? hit.name + " candidate · score " + Review.format(hit.score) + " · " : "";
       syncOnnxUI();
       setStatus(
         (isOnnx ? "⚡ On-Device ONNX · " : "") +
-          srcLabel + " · " + codas.length + (codas.length === 1 ? " rhythm · " : " rhythms · ") + nClicks + (nClicks === 1 ? " pick" : " picks") + " · coda score " + Review.format(Review.scores(data).presence) +
+          callStatus + srcLabel + " · " + codas.length + (codas.length === 1 ? " rhythm · " : " rhythms · ") + nClicks + (nClicks === 1 ? " pick" : " picks") + " · coda score " + Review.format(Review.scores(data).presence) +
           (typeof data.inference_ms === "number"
             ? (" · " + Math.round(data.inference_ms) + " ms" + (isOnnx ? " · 0 ms server" : ""))
             : ""),
-        codas.length > 0 ? "ok" : ""
+        hit || codas.length > 0 ? "ok" : ""
       );
     }
 
@@ -3834,7 +3868,12 @@
       if (!info) return null;
       var sample = Object.prototype.hasOwnProperty.call(info, "latest_candidate")
         ? info.latest_candidate : info.latest_clean_live;
-      return Review.featured(sample, info.featured_min_score) ? sample : null;
+      if (!Review.featured(sample, info.featured_min_score)) return null;
+      var veto = state.feedItems.some(function (row) {
+        return Review.replayId(row) === Review.replayId(sample) &&
+          (row.human_label === "false_positive" || row.human_label === "vessel");
+      });
+      return veto ? null : sample;
     }
 
     function archiveDate(day) {
@@ -3847,18 +3886,21 @@
       if (!els.latestWhaleBanner) return;
       var archived = sample && !sample.is_live;
       els.latestWhaleBanner.classList.toggle("is-archive", Boolean(archived));
-      els.latestWhaleEyebrowText.textContent = !sample ? "NETWORK" :
-        archived ? "ARCHIVE" : "LATEST LIVE DETECTION";
-      els.latestWhaleAge.textContent = !sample ? "" : archived ? archiveDate(sample.archive_date)
-        : formatLatestAge(sample.age_s, sample.utc_timestamp);
-      els.latestWhaleHeadline.textContent = sample ?
-        "High-scoring whale coda candidate" : "No saved coda candidate available";
-      els.latestWhaleSub.textContent = sample ?
-        (sample.station_name || sample.preset) + " · Score " + Review.format(Review.scores(sample).model) : message;
-      els.latestWhaleNote.textContent = archived ?
-        "No live match at the 0.90 cutoff. Species unverified." :
-        "Saved hydrophone audio. Species unverified.";
+      var hit = Review.detection(sample);
+      var original = Review.recordingUtc(sample);
+      els.latestWhaleEyebrowText.textContent = !sample ? "ALL STATIONS" :
+        archived ? "LATEST WHALE · ARCHIVE" : "LATEST WHALE · ALL STATIONS";
+      els.latestWhaleAge.textContent = !sample ? "" : original || (archived ? archiveDate(sample.archive_date)
+        : formatLatestAge(sample.age_s, sample.utc_timestamp));
+      els.latestWhaleHeadline.textContent = hit ? Review.headline(sample) : "No saved whale candidate available";
+      els.latestWhaleSub.textContent = hit ?
+        (sample.station_name || sample.preset) + " · Score " + Review.format(hit.score) : message;
+      var minimum = state.latestWhale && state.latestWhale.featured_min_score;
+      var cutoff = Math.max(.90, Number.isFinite(minimum) ? minimum : 0, hit && hit.threshold || 0);
+      els.latestWhaleNote.textContent = "Cutoff " + Review.format(cutoff) + " · Uncalibrated score · Species unverified";
       els.latestWhaleNote.hidden = !sample;
+      els.latestFastBtn.hidden = !(hit && ["blue","fin"].includes(hit.species) && state.sofarAudioB64 &&
+        sample.preset !== "ooi_axial_obs_live");
       els.latestBannerPlayBtn.hidden = !sample;
       els.latestBannerPlayBtn.disabled = !sample;
       els.latestBannerPlayBtn.textContent = engine.isPlaying() ? "❚❚ Pause" : "▶ Listen";
@@ -3868,6 +3910,7 @@
 
     function dismissLatestBanner() {
       if (els.latestWhaleBanner) els.latestWhaleBanner.hidden = true;
+      if (state.sofarPlaying) stopSofarAudio();
     }
 
     async function fetchLatestWhale() {
@@ -3920,9 +3963,15 @@
     }
 
     if (els.latestBannerClose) els.latestBannerClose.addEventListener("click", dismissLatestBanner);
+    els.latestFastBtn.addEventListener("click", function () {
+      if (!state.latestWhaleSampleId || !state.sofarAudioB64) return;
+      if (engine.isPlaying()) engine.pause();
+      toggleSofarAudio();
+    });
     if (els.latestBannerPlayBtn) {
       els.latestBannerPlayBtn.addEventListener("click", function () {
         if (!state.latestWhaleSampleId) return;
+        stopSofarAudio();
         engine.toggle().catch(function () { showToast("Unable to play the saved recording.", "error"); });
       });
     }
@@ -4604,7 +4653,7 @@
       params.offset === null && !params.radio && !liveOnly;
     if (preferLatest) {
       setLivePill("CHECKING RECORDINGS…", "is-idle");
-      setStatus("Looking for the latest high-scoring whale coda…", "");
+      setStatus("Looking for the latest whale candidate across all stations…", "");
       showLatest(false, requestedLive);
     } else {
       if (liveOnly && !params.preset) bootPreset = requestedLive;
