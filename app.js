@@ -56,6 +56,7 @@
     echolocation_clicks: { label: "ECHOLOCATION", cls: "is-foraging" },
     sofar_infrasound: { label: "SOFAR INFRASOUND · 2,000 KM", cls: "is-sofar" },
     whale_song: { label: "WHALE SONG · 120–1,500 HZ", cls: "is-song" },
+    vessel_noise: { label: "VESSEL NOISE", cls: "is-vessel" },
     ambient_quiet: { label: "QUIET ABYSS", cls: "is-quiet" }
   };
 
@@ -309,6 +310,8 @@
       max_p_coda: maxPCoda,
       max_p_click: maxPClick,
       confidence_score: Math.round(confScore * 10000) / 10000,
+      vessel_status: (data.vessel_check && data.vessel_check.status) ? String(data.vessel_check.status) : "clear",
+      acoustic_vessel_prob: (data.vessel_check && typeof data.vessel_check.acoustic_vessel_prob === "number") ? data.vessel_check.acoustic_vessel_prob : 0,
       human_label: null,
       rhythm_label: rhythmLabel,
       bearing_summary: bearingSummary,
@@ -426,6 +429,9 @@
       decoderHelpTip: $("decoderHelpTip"),
       decoderCategoryBadge: $("decoderCategoryBadge"),
       decoderConfidencePill: $("decoderConfidencePill"),
+      vesselGuardBar: $("vesselGuardBar"),
+      vesselStatusPill: $("vesselStatusPill"),
+      aisMapLink: $("aisMapLink"),
       decoderHeadline: $("decoderHeadline"),
       decoderSummary: $("decoderSummary"),
       decStatClicks: $("decStatClicks"),
@@ -1001,11 +1007,15 @@
 
       if (whale.lengthM !== null && whale.ipiMs !== null) {
         var hasSpread = whale.ipiLo !== null && whale.ipiHi !== null;
-        // One whale's IPI is nearly constant, so a wide middle-half spread means the length is not dependable.
-        var scattered = hasSpread && (whale.ipiHi - whale.ipiLo) / whale.ipiMs > 0.25;
+        var scattered = whale.ipiQuality
+          ? whale.ipiQuality === "scattered"
+          : (hasSpread && (whale.ipiHi - whale.ipiLo) / whale.ipiMs > 0.25);
+        var qualTag = whale.ipiQuality === "locked" ? " · locked" : (scattered ? " · scattered" : "");
         card.appendChild(row("Body length", "~" + whale.lengthM.toFixed(1) + " m",
-          "IPI " + whale.ipiMs.toFixed(1) + " ms" + (scattered ? " · scattered" : ""), scattered));
-        if (hasSpread) {
+          "IPI " + whale.ipiMs.toFixed(1) + " ms" + qualTag, scattered));
+        if (whale.ipiIqrMs !== null && whale.ipiIqrMs !== undefined) {
+          card.title += ". Growcott ensemble IPI IQR " + whale.ipiIqrMs.toFixed(2) + " ms over " + whale.ipiN + " clicks";
+        } else if (hasSpread) {
           card.title += ". IPI middle half " + whale.ipiLo.toFixed(1) + "–" + whale.ipiHi.toFixed(1) + " ms over " + whale.ipiN + " clicks";
         }
       } else {
@@ -1834,6 +1844,33 @@
         els.decoderConfidencePill.className = "eop-conf-pill " + confCls;
       }
 
+      // Two-Layer Vessel Guard status chip + Live AIS Map pill
+      var vCheck = (data && data.vessel_check && typeof data.vessel_check === "object") ? data.vessel_check : null;
+      if (els.vesselStatusPill) {
+        var vStatus = vCheck && vCheck.status ? String(vCheck.status) : "clear";
+        var vProbPct = vCheck && typeof vCheck.acoustic_vessel_prob === "number" ? Math.round(vCheck.acoustic_vessel_prob * 100) : 0;
+        var vCls = vStatus === "vessel_likely" ? "is-likely" : (vStatus === "vessel_possible" ? "is-possible" : "is-clear");
+        var vTxt = vStatus === "vessel_likely"
+          ? ("🚢 Vessel Likely · " + vProbPct + "%")
+          : (vStatus === "vessel_possible" ? ("Vessel Possible · " + vProbPct + "%") : "Vessel Guard: Clear");
+        els.vesselStatusPill.textContent = vTxt;
+        els.vesselStatusPill.className = "eop-vessel-chip " + vCls;
+        if (vCheck) {
+          els.vesselStatusPill.title = "DEMON peak " + (vCheck.demon_peak_hz || 0) + " Hz (+" + (vCheck.demon_snr_db || 0) +
+            " dB) · 40–400 Hz steadiness " + Math.round((vCheck.steadiness_frac || 0) * 100) +
+            "% · Tilt " + (vCheck.tilt_40_400_vs_1_2k_db || 0) + " dB";
+        }
+      }
+      if (els.aisMapLink) {
+        var aisUrl = vCheck && typeof vCheck.ais_map_url === "string" && vCheck.ais_map_url ? vCheck.ais_map_url : null;
+        if (aisUrl) {
+          els.aisMapLink.href = aisUrl;
+          els.aisMapLink.hidden = false;
+        } else {
+          els.aisMapLink.hidden = true;
+        }
+      }
+
       if (els.decoderHeadline) {
         els.decoderHeadline.textContent = interp.headline || "Ocean acoustic slice analyzed";
       }
@@ -2179,7 +2216,9 @@
 
       var toastMsg = effective === "confirmed"
         ? "Confirmed real whale detection ✓"
-        : (effective === "false_positive" ? "Marked as false positive ✕" : "Verification label cleared");
+        : (effective === "false_positive"
+          ? "Marked as false positive ✕"
+          : (effective === "vessel" ? "Marked as vessel noise 🚢" : "Verification label cleared"));
 
       try {
         var res = await fetch(LABEL_API, {
@@ -2234,7 +2273,8 @@
         if (filterKey === "3d") return Boolean(it.is_3d || it.preset === "s09_norway_3d");
         if (filterKey === "codas") return Boolean((it.n_codas && it.n_codas > 0) || it.category === "social_coda" || it.category === "multi_whale_dialogue");
         if (filterKey === "live") return Boolean(it.is_live || LIVE_PRESETS[it.preset]);
-        if (filterKey === "verified") return it.human_label === "confirmed" || it.human_label === "false_positive";
+        if (filterKey === "verified") return it.human_label === "confirmed" || it.human_label === "false_positive" || it.human_label === "vessel";
+        if (filterKey === "vessels") return Boolean(it.human_label === "vessel" || it.vessel_status === "vessel_likely" || it.vessel_status === "vessel_possible" || it.category === "vessel_noise");
         return true;
       });
     }
@@ -2262,8 +2302,10 @@
         empty.textContent = state.feedMinConf > 0
           ? ("No detections meet Min Conf ≥ " + state.feedMinConf + "% for this filter. Lower the confidence slider or switch tabs.")
           : (state.feedFilter === "verified"
-            ? "No human-verified detections yet. Click ✓ or ✕ on any detection row to build live precision metrics."
-            : "No detections match this filter yet. Switch stations or click Stream & Detect to log new ocean events.");
+            ? "No human-verified detections yet. Click ✓, ✕, or 🚢 on any detection row to build live precision metrics."
+            : (state.feedFilter === "vessels"
+              ? "No vessel-flagged detections yet. Acoustic Vessel Guard flags shipping noise automatically, or click 🚢 on any row."
+              : "No detections match this filter yet. Switch stations or click Stream & Detect to log new ocean events."));
         els.feedList.appendChild(empty);
         return;
       }
@@ -2277,6 +2319,7 @@
           if (isCur) row.classList.add("is-current");
           if (item.human_label === "confirmed") row.classList.add("is-confirmed");
           else if (item.human_label === "false_positive") row.classList.add("is-fp");
+          else if (item.human_label === "vessel" || item.vessel_status === "vessel_likely") row.classList.add("is-vessel");
 
           // 1. Time column
           var timeCol = document.createElement("div");
@@ -2327,6 +2370,12 @@
             vBadge.className = "eop-verify-badge " + (item.human_label === "confirmed" ? "is-confirmed" : "is-fp");
             vBadge.textContent = item.human_label === "confirmed" ? "CONFIRMED" : "FALSE POS";
             headRow.appendChild(vBadge);
+          }
+          if (item.vessel_status === "vessel_likely" || item.human_label === "vessel") {
+            var shipBadge = document.createElement("span");
+            shipBadge.className = "eop-verify-badge is-vessel";
+            shipBadge.textContent = "🚢 VESSEL";
+            headRow.appendChild(shipBadge);
           }
           var rhy = document.createElement("span");
           rhy.className = "eop-feed-rhythm";
@@ -2388,6 +2437,17 @@
             submitFeedLabel(item, "false_positive");
           });
 
+          var vesselBtn = document.createElement("button");
+          vesselBtn.type = "button";
+          vesselBtn.className = "eop-verify-btn is-vessel" + (item.human_label === "vessel" ? " is-active" : "");
+          vesselBtn.textContent = "🚢";
+          vesselBtn.title = item.human_label === "vessel" ? "Clear Vessel label" : "Mark as Vessel";
+          vesselBtn.setAttribute("aria-label", "Mark as vessel");
+          vesselBtn.setAttribute("aria-pressed", item.human_label === "vessel" ? "true" : "false");
+          vesselBtn.addEventListener("click", function () {
+            submitFeedLabel(item, "vessel");
+          });
+
           var replayBtn = document.createElement("button");
           replayBtn.type = "button";
           replayBtn.className = "ph-btn ph-btn-sec eop-replay-btn";
@@ -2404,6 +2464,7 @@
 
           actCol.appendChild(confirmBtn);
           actCol.appendChild(fpBtn);
+          actCol.appendChild(vesselBtn);
           actCol.appendChild(replayBtn);
 
           row.appendChild(timeCol);

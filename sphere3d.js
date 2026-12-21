@@ -215,6 +215,7 @@
           angSpeed: w.n_clicks > 1 ? numOrNull(w.ang_speed_deg_s) : null,
           elMedian: numOrNull(w.el_median_deg), distMedian: numOrNull(w.dist_median_m),
           ipiMs: numOrNull(w.ipi_ms), ipiN: firstNum(w.ipi_n_valid, ipi.n), ipiLo: ipi.lo, ipiHi: ipi.hi,
+          ipiIqrMs: numOrNull(w.ipi_iqr_ms), ipiQuality: typeof w.ipi_quality === 'string' ? w.ipi_quality : null,
           lengthM: numOrNull(w.est_length_m)
         };
       });

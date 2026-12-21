@@ -207,6 +207,11 @@
         </div>
       </div>
 
+      <div class="eop-vessel-bar" id="vesselGuardBar" aria-label="Vessel Guard acoustic status and live AIS map">
+        <span class="eop-vessel-chip is-clear" id="vesselStatusPill" title="Two-Layer Vessel Guard (DEMON 2–25 Hz cavitation + 40–400 Hz continuous shipping floor)">Vessel Guard: Clear</span>
+        <a class="eop-ais-pill" id="aisMapLink" href="https://www.vesselfinder.com/?lat=69.3100&amp;lon=16.1200&amp;zoom=11" target="_blank" rel="noopener noreferrer" title="Open VesselFinder live AIS shipping map centered on this hydrophone">Live AIS Map &#8599;</a>
+      </div>
+
       <div class="eop-decoder-body">
         <h3 class="eop-decoder-headline" id="decoderHeadline">Listening to the deep ocean…</h3>
         <p class="eop-decoder-summary" id="decoderSummary">
@@ -303,6 +308,7 @@
           <button type="button" class="eop-filter-chip" data-filter="codas" aria-pressed="false">Whale Codas</button>
           <button type="button" class="eop-filter-chip" data-filter="live" aria-pressed="false">Live Stations</button>
           <button type="button" class="eop-filter-chip" data-filter="verified" aria-pressed="false">Verified</button>
+          <button type="button" class="eop-filter-chip" data-filter="vessels" aria-pressed="false">&#128674; Vessels</button>
         </div>
         <button type="button" id="feedRefreshBtn" class="ph-btn ph-btn-sec eop-feed-refresh">Refresh</button>
       </div>
