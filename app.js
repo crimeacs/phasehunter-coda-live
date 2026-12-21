@@ -442,6 +442,9 @@
       vesselGuardBar: $("vesselGuardBar"),
       vesselStatusPill: $("vesselStatusPill"),
       aisMapLink: $("aisMapLink"),
+      shipArrivalPanel: $("shipArrivalPanel"),
+      shipArrivalSummary: $("shipArrivalSummary"),
+      shipArrivalList: $("shipArrivalList"),
       decoderHeadline: $("decoderHeadline"),
       decoderSummary: $("decoderSummary"),
       decStatClicks: $("decStatClicks"),
@@ -2263,6 +2266,200 @@
       }
     }
 
+    function formatShipEta(sec) {
+      var s = Number(sec);
+      if (!isFinite(s)) return null;
+      if (s <= 0) return "Now";
+      var total = Math.round(s);
+      var h = Math.floor(total / 3600);
+      var m = Math.floor((total % 3600) / 60);
+      var rem = total % 60;
+      if (h > 0) return h + "h " + (m < 10 ? "0" : "") + m + "m";
+      if (m > 0) return m + "m " + (rem < 10 ? "0" : "") + rem + "s";
+      return rem + "s";
+    }
+
+    function renderShipArrivals(data, station) {
+      var vCheck = (data && data.vessel_check && typeof data.vessel_check === "object") ? data.vessel_check : null;
+      var vessels = (vCheck && Array.isArray(vCheck.nearby_vessels)) ? vCheck.nearby_vessels : [];
+      var presetId = data && data.is_upload ? "upload" : ((data && data.preset) || state.preset);
+      var mapStation = (root.EarOceanMap && root.EarOceanMap.STATIONS && root.EarOceanMap.STATIONS[presetId])
+        ? root.EarOceanMap.STATIONS[presetId]
+        : (station || null);
+
+      // Update live ship traffic & CPA vectors on the bathymetric map
+      if (oceanMap && typeof oceanMap.setShips === "function") {
+        oceanMap.setShips(vessels, mapStation);
+      }
+
+      var audibleVessels = [];
+      var approachingCount = 0;
+      for (var i = 0; i < vessels.length; i++) {
+        var rv = vessels[i];
+        if (!rv || typeof rv !== "object") continue;
+        var stTag = rv.status_tag ? String(rv.status_tag).toLowerCase() : "";
+        if (rv.audible_now || stTag === "audible_now" || stTag === "audible") {
+          audibleVessels.push(rv);
+        } else if (stTag === "approaching") {
+          approachingCount += 1;
+        }
+      }
+
+      var audibleCount = (vCheck && typeof vCheck.audible_vessel_count === "number" && isFinite(vCheck.audible_vessel_count))
+        ? vCheck.audible_vessel_count
+        : audibleVessels.length;
+
+      // Update top Vessel Guard pill when an AIS vessel is audible right now
+      if (els.vesselStatusPill && audibleCount > 0) {
+        var primaryShip = audibleVessels[0] || vessels[0] || {};
+        var shipName = String(primaryShip.name || primaryShip.ship_name || primaryShip.vessel_name || "AIS VESSEL").trim();
+        var shortName = shipName.length > 18 ? (shipName.slice(0, 17) + "…") : shipName;
+        els.vesselStatusPill.textContent = "🚢 SHIP AUDIBLE (" + shortName + ")";
+        els.vesselStatusPill.className = "eop-vessel-chip is-alert";
+      }
+
+      if (!els.shipArrivalSummary || !els.shipArrivalList) return;
+
+      var radiusKm = (vCheck && typeof vCheck.radius_km === "number" && isFinite(vCheck.radius_km) && vCheck.radius_km > 0)
+        ? Math.round(vCheck.radius_km)
+        : 40;
+      var aisStatus = vCheck && vCheck.ais_status ? String(vCheck.ais_status) : "";
+      var hasLiveAis = aisStatus.indexOf("live") >= 0 || aisStatus.indexOf("kystverket") >= 0 || aisStatus.indexOf("wsdot") >= 0;
+
+      if (vessels.length > 0) {
+        var sumText = vessels.length + (vessels.length === 1 ? " ship" : " ships") + " within " + radiusKm + " km";
+        if (audibleCount > 0) {
+          sumText += " · " + audibleCount + " AUDIBLE NOW";
+          els.shipArrivalSummary.className = "eop-ship-summary is-audible";
+        } else if (approachingCount > 0) {
+          sumText += " · " + approachingCount + " APPROACHING";
+          els.shipArrivalSummary.className = "eop-ship-summary is-tracking";
+        } else {
+          sumText += " · Monitoring CPA";
+          els.shipArrivalSummary.className = "eop-ship-summary is-clear";
+        }
+        els.shipArrivalSummary.textContent = sumText;
+      } else if (hasLiveAis) {
+        els.shipArrivalSummary.textContent = "0 ships within " + radiusKm + " km · Clear shipping lane";
+        els.shipArrivalSummary.className = "eop-ship-summary is-clear";
+      } else {
+        els.shipArrivalSummary.textContent = "Acoustic DEMON Active · Add free WSDOT/OpenWaters AIS key for live US ship tracks";
+        els.shipArrivalSummary.className = "eop-ship-summary is-clear";
+      }
+
+      while (els.shipArrivalList.firstChild) {
+        els.shipArrivalList.removeChild(els.shipArrivalList.firstChild);
+      }
+
+      if (!vessels.length) {
+        var emptyDiv = document.createElement("div");
+        emptyDiv.className = "eop-ship-empty";
+        emptyDiv.textContent = hasLiveAis
+          ? "No AIS vessels currently within acoustic detection range of this hydrophone."
+          : "DEMON 2–25 Hz cavitation guard active — live AIS tracks appear automatically when feed is connected.";
+        els.shipArrivalList.appendChild(emptyDiv);
+        return;
+      }
+
+      var maxRows = Math.min(vessels.length, 6);
+      for (var j = 0; j < maxRows; j++) {
+        var v = vessels[j];
+        if (!v || typeof v !== "object") continue;
+
+        var vTag = v.status_tag ? String(v.status_tag).toLowerCase() : "";
+        var isAudible = Boolean(v.audible_now || vTag === "audible_now" || vTag === "audible");
+        var isApproaching = !isAudible && vTag === "approaching";
+        var rowCls = "eop-ship-row " + (isAudible ? "is-audible" : (isApproaching ? "is-approaching" : "is-distant"));
+
+        var row = document.createElement("div");
+        row.className = rowCls;
+        row.setAttribute("role", "listitem");
+
+        var topRow = document.createElement("div");
+        topRow.className = "eop-ship-row-top";
+
+        var ident = document.createElement("div");
+        ident.className = "eop-ship-ident";
+
+        var nameEl = document.createElement("span");
+        nameEl.className = "eop-ship-name";
+        nameEl.textContent = String(v.name || v.ship_name || v.vessel_name || (v.mmsi ? ("MMSI " + v.mmsi) : "Unknown Vessel"));
+        ident.appendChild(nameEl);
+
+        var shipType = v.ship_type || v.vessel_type || v.type_name || v.type || "";
+        if (shipType) {
+          var typeEl = document.createElement("span");
+          typeEl.className = "eop-ship-type";
+          typeEl.textContent = String(shipType);
+          ident.appendChild(typeEl);
+        }
+
+        topRow.appendChild(ident);
+
+        if (isAudible) {
+          var autoPill = document.createElement("span");
+          autoPill.className = "eop-ship-auto-pill";
+          autoPill.textContent = "AUTO-LABELED VESSEL";
+          topRow.appendChild(autoPill);
+        }
+
+        var metaRow = document.createElement("div");
+        metaRow.className = "eop-ship-row-meta";
+
+        var sogRaw = v.sog_kt != null ? v.sog_kt : (v.sog != null ? v.sog : (v.speed_kt != null ? v.speed_kt : v.speed));
+        var distRaw = v.dist_km != null ? v.dist_km : (v.distance_km != null ? v.distance_km : v.range_km);
+        var kinParts = [];
+        if (sogRaw != null && isFinite(Number(sogRaw))) kinParts.push(Number(sogRaw).toFixed(1) + " kt");
+        if (distRaw != null && isFinite(Number(distRaw))) kinParts.push(Number(distRaw).toFixed(1) + " km");
+
+        var kinEl = document.createElement("span");
+        kinEl.textContent = kinParts.length ? kinParts.join(" · ") : "AIS Track";
+        metaRow.appendChild(kinEl);
+
+        var cpaSecRaw = v.cpa_eta_s != null ? v.cpa_eta_s
+          : (v.eta_cpa_s != null ? v.eta_cpa_s
+            : (v.cpa_time_s != null ? v.cpa_time_s
+              : (v.cpa_s != null ? v.cpa_s
+                : (v.cpa_min != null ? Number(v.cpa_min) * 60 : null))));
+        var hearSecRaw = v.eta_to_hear_s != null ? v.eta_to_hear_s
+          : (v.hear_eta_s != null ? v.hear_eta_s
+            : (v.audible_eta_s != null ? v.audible_eta_s : v.eta_s));
+
+        var cpaFmt = cpaSecRaw != null ? formatShipEta(cpaSecRaw) : null;
+        var hearFmt = hearSecRaw != null ? formatShipEta(hearSecRaw) : null;
+
+        var etaText;
+        if (isAudible) {
+          etaText = (cpaFmt && cpaFmt !== "Now") ? ("AUDIBLE NOW · Peak in " + cpaFmt) : "AUDIBLE NOW · At CPA";
+        } else if (hearFmt && hearFmt !== "Now") {
+          etaText = "Expected in " + hearFmt;
+        } else if (cpaFmt && cpaFmt !== "Now") {
+          etaText = "CPA in " + cpaFmt;
+        } else if (isApproaching) {
+          etaText = "Approaching";
+        } else {
+          etaText = "Passing / Distant";
+        }
+
+        var etaEl = document.createElement("span");
+        etaEl.className = "eop-ship-eta";
+        etaEl.textContent = etaText;
+        metaRow.appendChild(etaEl);
+
+        var dbRaw = v.est_rl_db != null ? v.est_rl_db : (v.received_level_db != null ? v.received_level_db : (v.rl_db != null ? v.rl_db : v.est_db));
+        if (dbRaw != null && isFinite(Number(dbRaw))) {
+          var dbEl = document.createElement("span");
+          dbEl.className = "eop-ship-db";
+          dbEl.textContent = Math.round(Number(dbRaw)) + " dB";
+          metaRow.appendChild(dbEl);
+        }
+
+        row.appendChild(topRow);
+        row.appendChild(metaRow);
+        els.shipArrivalList.appendChild(row);
+      }
+    }
+
     // ---- Real-Time "All Previous Detections" Live Feed ----
     function getItemConfidence(item) {
       if (!item) return 0;
@@ -3123,10 +3320,11 @@
       rhythm.current = rememberRhythms(data);
       renderRhythmMatcher();
 
-      // Update Dark Bathymetric Ocean Map + Bottom Telemetry Chips + Drawer Badge
+      // Update Dark Bathymetric Ocean Map + Live Ship Arrivals + Bottom Telemetry Chips + Drawer Badge
       if (oceanMap && typeof oceanMap.setActivePreset === "function") {
         oceanMap.setActivePreset(state.preset, data);
       }
+      renderShipArrivals(data, station);
       updateColumnTelemetry(data, codas, station, loc);
       updateDrawerCountBadge();
 

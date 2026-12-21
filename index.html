@@ -93,6 +93,7 @@
         <span><i class="lg lg--cyan"></i>Whale 3D</span>
         <span><i class="lg lg--green"></i>Live Hydrophone</span>
         <span><i class="lg lg--amber"></i>Archive</span>
+        <span><i class="lg lg--amber"></i>Live Ship (AIS)</span>
         <span class="map-cursor-readout" id="mapCursorReadout">69.31°N 016.12°E</span>
       </div>
     </section>
@@ -207,6 +208,17 @@
               <ul class="eop-evidence-list" id="decoderBullets" aria-label="Acoustic evidence">
                 <li>Awaiting hydrophone inference payload from Modal GPU…</li>
               </ul>
+            </div>
+
+            <!-- Expected Ship Acoustic Arrivals (CPA Model) -->
+            <div class="eop-ship-panel" id="shipArrivalPanel" aria-label="Expected Ship Acoustic Arrivals CPA Model">
+              <div class="eop-ship-head">
+                <span class="eop-ship-title">Expected Ship Acoustic Arrivals (CPA Model)</span>
+                <span class="eop-ship-summary is-clear" id="shipArrivalSummary">Acoustic DEMON Active · Add free WSDOT/OpenWaters AIS key for live US ship tracks</span>
+              </div>
+              <div class="eop-ship-list" id="shipArrivalList" role="list">
+                <div class="eop-ship-empty">DEMON 2–25 Hz cavitation guard active — awaiting live AIS vessel tracks.</div>
+              </div>
             </div>
 
             <div class="eop-caveat-box" id="decoderCaveat">

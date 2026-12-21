@@ -465,6 +465,67 @@
       "  animation: eom-sofar-breathe 3.6s ease-in-out infinite;",
       "}",
 
+      /* Live AIS Ship Chevron Markers & Tooltips */
+      ".eom-ship-div-icon {",
+      "  background: transparent !important;",
+      "  border: none !important;",
+      "}",
+      ".eom-ship-marker {",
+      "  position: relative;",
+      "  width: 24px;",
+      "  height: 24px;",
+      "  display: flex;",
+      "  align-items: center;",
+      "  justify-content: center;",
+      "  cursor: pointer;",
+      "  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);",
+      "}",
+      ".eom-ship-marker:hover { transform: scale(1.22); }",
+      ".eom-ship-chevron {",
+      "  position: relative;",
+      "  z-index: 2;",
+      "  width: 16px;",
+      "  height: 16px;",
+      "  display: block;",
+      "  transform-origin: 50% 50%;",
+      "}",
+      ".eom-ship-marker--audible .eom-ship-chevron {",
+      "  color: #ff5c77;",
+      "  filter: drop-shadow(0 0 6px rgba(255, 92, 119, 0.95));",
+      "}",
+      ".eom-ship-marker--approaching .eom-ship-chevron {",
+      "  color: #fbbf24;",
+      "  filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.85));",
+      "}",
+      ".eom-ship-marker--distant .eom-ship-chevron {",
+      "  color: #94a3b8;",
+      "  filter: drop-shadow(0 0 3px rgba(148, 163, 184, 0.45));",
+      "}",
+      ".eom-ship-pulse {",
+      "  position: absolute;",
+      "  inset: 2px;",
+      "  border-radius: 50%;",
+      "  border: 1.5px solid rgba(255, 92, 119, 0.85);",
+      "  animation: eom-pulse-ring 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;",
+      "  pointer-events: none;",
+      "}",
+      ".eom-ship-tt-line {",
+      "  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);",
+      "  font-size: 10.5px;",
+      "  font-weight: 600;",
+      "  line-height: 1.35;",
+      "  color: #ecf5ff;",
+      "  white-space: nowrap;",
+      "  font-variant-numeric: tabular-nums;",
+      "}",
+      ".eom-ship-tt-tag {",
+      "  font-weight: 700;",
+      "  letter-spacing: 0.04em;",
+      "}",
+      ".eom-ship-tt-tag--audible { color: #ff7a90; }",
+      ".eom-ship-tt-tag--approaching { color: #fbbf24; }",
+      ".eom-ship-tt-tag--distant { color: #94a3b8; }",
+
       /* Palantir-style Compact Station Roster Rows */
       ".eom-roster-row {",
       "  width: 100%;",
@@ -613,7 +674,7 @@
       "  50% { opacity: 0.42; }",
       "}",
       "@media (prefers-reduced-motion: reduce) {",
-      "  .eom-marker-pulse, .eom-marker-lock, .eom-sofar-ring { animation: none !important; }",
+      "  .eom-marker-pulse, .eom-marker-lock, .eom-sofar-ring, .eom-ship-pulse { animation: none !important; }",
       "}"
     ].join("\n");
 
@@ -657,6 +718,159 @@
       '<div class="eom-tt-sub">' + escapeHtml(meta) + "</div>",
       '<div class="eom-tt-coords">' + escapeHtml(formatCoords(station.lat, station.lon)) + "</div>"
     ].join("");
+  }
+
+  /* ── Live AIS Ship Traffic Helpers ───────────────────────────────────────── */
+  function formatShipDuration(sec) {
+    var s = Number(sec);
+    if (!Number.isFinite(s)) return null;
+    if (s <= 0) return "Now";
+    var total = Math.round(s);
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var rem = total % 60;
+    if (h > 0) return h + "h " + (m < 10 ? "0" : "") + m + "m";
+    if (m > 0) return m + "m " + (rem < 10 ? "0" : "") + rem + "s";
+    return rem + "s";
+  }
+
+  function extractVesselsFromPayload(payload) {
+    if (!payload || typeof payload !== "object") return [];
+    var vc = payload.vessel_check && typeof payload.vessel_check === "object"
+      ? payload.vessel_check
+      : (payload.data && payload.data.vessel_check && typeof payload.data.vessel_check === "object"
+        ? payload.data.vessel_check
+        : null);
+    if (vc && Array.isArray(vc.nearby_vessels)) {
+      return vc.nearby_vessels;
+    }
+    return [];
+  }
+
+  function normalizeVessel(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var lat = Number(raw.lat != null ? raw.lat : raw.latitude);
+    var lon = Number(raw.lon != null ? raw.lon : (raw.lng != null ? raw.lng : raw.longitude));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+
+    var cogRaw = raw.cog_deg != null ? raw.cog_deg : (raw.cog != null ? raw.cog : (raw.heading_deg != null ? raw.heading_deg : raw.heading));
+    var cogDeg = Number.isFinite(Number(cogRaw)) ? ((Number(cogRaw) % 360) + 360) % 360 : 0;
+
+    var sogRaw = raw.sog_kt != null ? raw.sog_kt : (raw.sog != null ? raw.sog : (raw.speed_kt != null ? raw.speed_kt : (raw.speed_knots != null ? raw.speed_knots : raw.speed)));
+    var sogKt = Number.isFinite(Number(sogRaw)) ? Math.max(0, Number(sogRaw)) : 0;
+
+    var distRaw = raw.dist_km != null ? raw.dist_km : (raw.distance_km != null ? raw.distance_km : raw.range_km);
+    var distKm = Number.isFinite(Number(distRaw)) ? Math.max(0, Number(distRaw)) : null;
+
+    var cpaSecRaw = raw.cpa_eta_s != null ? raw.cpa_eta_s
+      : (raw.eta_cpa_s != null ? raw.eta_cpa_s
+        : (raw.cpa_time_s != null ? raw.cpa_time_s
+          : (raw.cpa_s != null ? raw.cpa_s
+            : (raw.cpa_min != null ? Number(raw.cpa_min) * 60
+              : (raw.eta_s != null ? raw.eta_s : null)))));
+    var cpaEtaS = (cpaSecRaw != null && Number.isFinite(Number(cpaSecRaw))) ? Number(cpaSecRaw) : null;
+
+    var dbRaw = raw.est_rl_db != null ? raw.est_rl_db : (raw.received_level_db != null ? raw.received_level_db : (raw.rl_db != null ? raw.rl_db : raw.est_db));
+    var estRlDb = (dbRaw != null && Number.isFinite(Number(dbRaw))) ? Number(dbRaw) : null;
+
+    var statusTag = raw.status_tag ? String(raw.status_tag).toLowerCase() : "";
+    var audibleNow = Boolean(raw.audible_now || statusTag === "audible_now" || statusTag === "audible");
+    var tier = audibleNow
+      ? "audible"
+      : (statusTag === "approaching" ? "approaching" : "distant");
+
+    var name = String(raw.name || raw.ship_name || raw.vessel_name || (raw.mmsi ? ("MMSI " + raw.mmsi) : "UNKNOWN VESSEL")).trim();
+
+    return {
+      name: name,
+      lat: lat,
+      lon: lon,
+      cogDeg: cogDeg,
+      sogKt: sogKt,
+      distKm: distKm,
+      cpaEtaS: cpaEtaS,
+      estRlDb: estRlDb,
+      audibleNow: audibleNow,
+      statusTag: statusTag || tier,
+      tier: tier
+    };
+  }
+
+  function projectPointKm(lat, lon, bearingDeg, distKm) {
+    var rad = (bearingDeg * Math.PI) / 180;
+    var dLat = (distKm * Math.cos(rad)) / 111.32;
+    var cosLat = Math.max(Math.abs(Math.cos((lat * Math.PI) / 180)), 0.12);
+    var dLon = (distKm * Math.sin(rad)) / (111.32 * cosLat);
+    return [lat + dLat, lon + dLon];
+  }
+
+  function buildShipMarkerHtml(v) {
+    var cls = "eom-ship-marker eom-ship-marker--" + v.tier;
+    var parts = ['<div class="' + cls + '">'];
+    if (v.audibleNow) {
+      parts.push('<span class="eom-ship-pulse"></span>');
+    }
+    parts.push(
+      '<svg class="eom-ship-chevron" viewBox="0 0 18 18" style="transform:rotate(' + v.cogDeg.toFixed(1) + 'deg)" aria-hidden="true">' +
+        '<path d="M9 1.5 L15 15.5 L9 12.2 L3 15.5 Z" fill="currentColor" stroke="#04080e" stroke-width="1.2" stroke-linejoin="round" />' +
+      "</svg>"
+    );
+    parts.push("</div>");
+    return parts.join("");
+  }
+
+  function buildShipTooltipHtml(v) {
+    var parts = [escapeHtml(v.name.toUpperCase())];
+    parts.push(v.sogKt.toFixed(1) + " kt");
+    if (v.distKm != null) {
+      parts.push(v.distKm.toFixed(1) + " km");
+    }
+    if (v.cpaEtaS != null) {
+      var durStr = formatShipDuration(v.cpaEtaS);
+      if (durStr) {
+        parts.push(durStr === "Now" ? "CPA Now" : ("CPA in " + durStr));
+      }
+    }
+    var dbSeg = v.estRlDb != null ? ("Est. " + Math.round(v.estRlDb) + " dB") : "";
+    var tagTxt = v.audibleNow
+      ? "AUDIBLE NOW"
+      : (v.tier === "approaching" ? "APPROACHING" : "DISTANT");
+    var tagHtml = '<span class="eom-ship-tt-tag eom-ship-tt-tag--' + v.tier + '">(' + tagTxt + ")</span>";
+    if (dbSeg) {
+      parts.push(dbSeg + " " + tagHtml);
+    } else {
+      parts.push(tagHtml);
+    }
+    return '<div class="eom-ship-tt-line">' + parts.join(" &middot; ") + "</div>";
+  }
+
+  function resolveStationCoords(activeStation, fallbackKey) {
+    if (activeStation && typeof activeStation === "object" && Number.isFinite(Number(activeStation.lat)) && Number.isFinite(Number(activeStation.lon))) {
+      return { lat: Number(activeStation.lat), lon: Number(activeStation.lon) };
+    }
+    if (typeof activeStation === "string" && STATIONS[activeStation]) {
+      return { lat: STATIONS[activeStation].lat, lon: STATIONS[activeStation].lon };
+    }
+    if (fallbackKey && STATIONS[fallbackKey]) {
+      return { lat: STATIONS[fallbackKey].lat, lon: STATIONS[fallbackKey].lon };
+    }
+    return null;
+  }
+
+  function ensureShipLegendItem(containerEl) {
+    if (typeof document === "undefined" || !containerEl) return;
+    var pane = containerEl.parentElement;
+    var legend = pane ? pane.querySelector(".map-legend") : document.querySelector(".map-legend");
+    if (!legend) return;
+    if (legend.textContent && legend.textContent.indexOf("Live Ship (AIS)") >= 0) return;
+    var item = document.createElement("span");
+    item.innerHTML = '<i class="lg lg--amber"></i>Live Ship (AIS)';
+    var cursorReadout = legend.querySelector(".map-cursor-readout");
+    if (cursorReadout) {
+      legend.insertBefore(item, cursorReadout);
+    } else {
+      legend.appendChild(item);
+    }
   }
 
   /* ── Roster Builder ──────────────────────────────────────────────────────── */
@@ -748,6 +962,8 @@
     var state = {
       activeKey: null,
       activePayload: null,
+      ships: [],
+      shipStation: null,
       centerLat: THEATERS.global.center[0],
       centerLon: THEATERS.global.center[1],
       zoom: THEATERS.global.zoom,
@@ -917,6 +1133,14 @@
           state.zoom = st.defaultZoom || 7;
           if (cursorEl) cursorEl.textContent = formatCoords(st.lat, st.lon);
         }
+        state.ships = extractVesselsFromPayload(payload);
+        state.shipStation = state.activeKey ? STATIONS[state.activeKey] : null;
+        render();
+      },
+      setShips: function (vessels, activeStation) {
+        if (state.destroyed) return;
+        state.ships = Array.isArray(vessels) ? vessels : [];
+        state.shipStation = activeStation || (state.activeKey ? STATIONS[state.activeKey] : null);
         render();
       },
       flyToTheater: function (theaterKey) {
@@ -959,11 +1183,14 @@
     if (!containerEl) {
       return {
         setActivePreset: function (presetKey) { rosterApi.setActive(presetKey); },
+        setShips: function () {},
         flyToTheater: function () {},
         invalidateSize: function () {},
         destroy: function () { rosterApi.destroy(); }
       };
     }
+
+    ensureShipLegendItem(containerEl);
 
     var L = root.L;
     if (!L || typeof L.map !== "function") {
@@ -1014,6 +1241,7 @@
 
     var markers = Object.create(null);
     var sofarLayer = L.layerGroup().addTo(map);
+    var shipLayer = L.layerGroup().addTo(map);
 
     function makeDivIcon(station, isActive) {
       return L.divIcon({
@@ -1080,6 +1308,69 @@
         fillOpacity: 0.03,
         interactive: false
       }).addTo(sofarLayer);
+    }
+
+    function updateShips(vessels, activeStation) {
+      shipLayer.clearLayers();
+      if (!Array.isArray(vessels) || !vessels.length) return;
+
+      var stCoords = resolveStationCoords(activeStation, state.activeKey);
+
+      for (var i = 0; i < vessels.length; i++) {
+        var v = normalizeVessel(vessels[i]);
+        if (!v) continue;
+
+        var strokeColor = v.audibleNow
+          ? "#ff5c77"
+          : (v.tier === "approaching" ? "#fbbf24" : "#94a3b8");
+
+        // 1. Projected 10-minute heading vector ahead of the ship in its cog_deg direction
+        if (v.sogKt > 0.2) {
+          var dist10MinKm = (v.sogKt * 1.852) / 6.0;
+          var endPt = projectPointKm(v.lat, v.lon, v.cogDeg, dist10MinKm);
+          L.polyline([[v.lat, v.lon], endPt], {
+            color: strokeColor,
+            weight: v.audibleNow ? 2.0 : 1.5,
+            opacity: v.audibleNow ? 0.85 : (v.tier === "approaching" ? 0.7 : 0.45),
+            interactive: false
+          }).addTo(shipLayer);
+        }
+
+        // 2. Dashed acoustic propagation line from ship to active hydrophone when audible or approaching
+        if (stCoords && (v.audibleNow || v.statusTag === "approaching")) {
+          L.polyline([[v.lat, v.lon], [stCoords.lat, stCoords.lon]], {
+            color: v.audibleNow ? "#ff5c77" : "#fbbf24",
+            weight: v.audibleNow ? 1.6 : 1.2,
+            opacity: v.audibleNow ? 0.72 : 0.48,
+            dashArray: "5 6",
+            interactive: false
+          }).addTo(shipLayer);
+        }
+
+        // 3. Oriented amber/coral ship chevron marker rotated to cog_deg
+        var shipIcon = L.divIcon({
+          className: "eom-ship-div-icon",
+          html: buildShipMarkerHtml(v),
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+
+        var shipMarker = L.marker([v.lat, v.lon], {
+          icon: shipIcon,
+          title: v.name,
+          zIndexOffset: v.audibleNow ? 850 : (v.tier === "approaching" ? 700 : 500),
+          riseOnHover: true
+        });
+
+        shipMarker.bindTooltip(buildShipTooltipHtml(v), {
+          direction: "top",
+          offset: [0, -12],
+          opacity: 0.98,
+          className: "eom-tooltip"
+        });
+
+        shipMarker.addTo(shipLayer);
+      }
     }
 
     function updateCursorForStation(key) {
@@ -1155,12 +1446,19 @@
             targetZoom = Math.min(targetZoom, 5);
           }
           smoothView([station.lat, station.lon], targetZoom);
+          updateShips(extractVesselsFromPayload(payload), station);
         } else {
           updateSofarRings(null, null);
+          updateShips(extractVesselsFromPayload(payload), null);
           updateCursorForStation(null);
         }
 
         rosterApi.setActive(nextKey);
+      },
+
+      setShips: function (vessels, activeStation) {
+        if (state.destroyed) return;
+        updateShips(vessels, activeStation);
       },
 
       flyToTheater: function (theaterKey) {
@@ -1184,6 +1482,7 @@
         map.off("mousemove", onMapMouseMove);
         map.off("mouseout", onMapMouseOut);
         sofarLayer.clearLayers();
+        shipLayer.clearLayers();
         map.remove();
         rosterApi.destroy();
         containerEl.classList.remove("eom-host", "eom-grid-fallback");
