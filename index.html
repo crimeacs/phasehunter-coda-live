@@ -53,13 +53,19 @@
     </div>
 
     <div class="eop-hero-actions">
-      <div class="ph-live-pill is-live" id="livePill" role="status" aria-live="polite">LIVE OCEAN NETWORK</div>
+      <div class="eop-status-pills">
+        <div class="ph-live-pill is-live" id="livePill" role="status" aria-live="polite">LIVE OCEAN NETWORK</div>
+        <span class="eop-onnx-badge" id="onnxBadge" role="status" aria-live="polite" hidden>⚡ On-Device ONNX · 0 ms server</span>
+      </div>
       <div class="eop-cta-group">
         <button type="button" id="listenLatestBtn" class="ph-btn ph-btn-primary eop-cta-listen">
           <span aria-hidden="true">&#9654;</span> Listen to Latest
         </button>
         <button type="button" id="goLiveBtn" class="ph-btn eop-cta-live" aria-pressed="false">
           <span class="eop-live-dot" aria-hidden="true"></span> GO LIVE
+        </button>
+        <button type="button" id="onnxToggleBtn" class="ph-btn eop-cta-onnx" aria-pressed="false" title="Run PhaseHunter-Coda v3 100% locally in your browser via ONNX Runtime WASM (zero server inference)">
+          <span aria-hidden="true">&#9889;</span> On-Device ONNX
         </button>
       </div>
     </div>
@@ -126,7 +132,7 @@
     <div class="ph-dropzone" id="dropzone" role="button" tabindex="0" aria-label="Upload custom hydrophone audio file">
       <input id="fileInput" class="ph-sr-only" type="file" accept="audio/*,.wav,.flac,.ogg,.m4a,.mp3" />
       <span id="dropzoneLabel"><strong>Drop hydrophone audio here</strong> or click to browse (WAV / FLAC / OGG)</span>
-      <span class="ph-pill">POST /detect_upload</span>
+      <span class="ph-pill" id="dropzonePill">POST /detect_upload</span>
     </div>
   </section>
 
@@ -619,6 +625,8 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")
 <script src="spectrogram.js"></script>
 <script src="coda_dna.js"></script>
 <script src="whale_audio.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
+<script src="onnx_browser.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

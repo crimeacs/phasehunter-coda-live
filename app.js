@@ -376,8 +376,10 @@
     var els = {
       modelBadge: $("modelBadge"),
       livePill: $("livePill"),
+      onnxBadge: $("onnxBadge"),
       listenLatestBtn: $("listenLatestBtn"),
       goLiveBtn: $("goLiveBtn"),
+      onnxToggleBtn: $("onnxToggleBtn"),
       presetPills: $("presetPills"),
       preset: $("preset"),
       offset: $("offset"),
@@ -386,6 +388,7 @@
       momentsBar: $("momentsBar"),
       dropzone: $("dropzone"),
       dropzoneLabel: $("dropzoneLabel"),
+      dropzonePill: $("dropzonePill"),
       fileInput: $("fileInput"),
       hudLocBadge: $("hudLocBadge"),
       utcClock: $("utcClock"),
@@ -508,6 +511,8 @@
       loopingCodaIdx: -1,
       toastTimer: null,
       liveMode: false,
+      onnxMode: false,
+      onnxBusy: false,
       feedPollTimer: null,
       feedFilter: "all",
       feedMinConf: 0,
@@ -551,6 +556,45 @@
       if (!els.livePill) return;
       els.livePill.textContent = text;
       els.livePill.className = "ph-live-pill " + (cls || "is-idle");
+    }
+
+    function syncOnnxUI(opts) {
+      opts = opts || {};
+      var active = Boolean(state.onnxMode);
+      var busy = Boolean(state.onnxBusy);
+      if (els.onnxToggleBtn) {
+        els.onnxToggleBtn.classList.toggle("is-active", active && !busy);
+        els.onnxToggleBtn.classList.toggle("is-loading", busy);
+        els.onnxToggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
+        els.onnxToggleBtn.disabled = busy;
+        if (opts.btnText) {
+          els.onnxToggleBtn.textContent = opts.btnText;
+        } else if (busy) {
+          els.onnxToggleBtn.textContent = "Loading 10.4 MB ONNX…";
+        } else if (active) {
+          els.onnxToggleBtn.textContent = "⚡ On-Device ONNX · Active";
+        } else {
+          els.onnxToggleBtn.textContent = "⚡ On-Device ONNX";
+        }
+      }
+      if (els.onnxBadge) {
+        if (opts.badgeText) {
+          els.onnxBadge.textContent = opts.badgeText;
+          els.onnxBadge.hidden = false;
+        } else if (active && state.data && state.data.inference_engine === "onnx_browser") {
+          var ms = typeof state.data.inference_ms === "number" ? Math.round(state.data.inference_ms) : 0;
+          els.onnxBadge.textContent = "⚡ On-Device ONNX · " + ms + " ms · 0 ms server";
+          els.onnxBadge.hidden = false;
+        } else if (active) {
+          els.onnxBadge.textContent = "⚡ On-Device ONNX · Active";
+          els.onnxBadge.hidden = false;
+        } else {
+          els.onnxBadge.hidden = true;
+        }
+      }
+      if (els.dropzonePill) {
+        els.dropzonePill.textContent = active ? "⚡ Zero-Server ONNX (Local)" : "POST /detect_upload";
+      }
     }
 
     // ---- Start UTC Clock ----
@@ -2714,9 +2758,14 @@
       var nClicks = Array.isArray(data.clicks) ? data.clicks.length : 0;
       var maxPct = typeof data.max_p_coda_present === "number" ? (data.max_p_coda_present * 100).toFixed(1) + "%" : "—";
       var srcLabel = data.source_label || data.title || presetId;
+      var isOnnx = data.inference_engine === "onnx_browser";
+      syncOnnxUI();
       setStatus(
-        srcLabel + " · " + codas.length + " codas · " + nClicks + " clicks · max P(coda) " + maxPct +
-          (typeof data.inference_ms === "number" ? (" · " + Math.round(data.inference_ms) + " ms") : ""),
+        (isOnnx ? "⚡ On-Device ONNX · " : "") +
+          srcLabel + " · " + codas.length + " codas · " + nClicks + " clicks · max P(coda) " + maxPct +
+          (typeof data.inference_ms === "number"
+            ? (" · " + Math.round(data.inference_ms) + " ms" + (isOnnx ? " · 0 ms server" : ""))
+            : ""),
         codas.length > 0 ? "ok" : ""
       );
     }
@@ -2772,6 +2821,15 @@
       try {
         var data = await fetchWindow(preset, off, ctrl ? ctrl.signal : undefined);
         if (reqId !== state.requestSeq) return false;
+        if (state.onnxMode && root.EarOnnxEngine && data && data.audio_wav_b64) {
+          setStatus("⚡ Scoring " + preset + " locally on-device with PhaseHunter-Coda v3 ONNX…", "");
+          try {
+            data = await root.EarOnnxEngine.rescoreLoadedAudio(data.audio_wav_b64, data);
+          } catch (onnxErr) {
+            showToast("On-device ONNX rescore skipped: " + (onnxErr && onnxErr.message ? onnxErr.message : String(onnxErr)), "error");
+          }
+          if (reqId !== state.requestSeq) return false;
+        }
         await applyPayload(data, { autoplay: Boolean(opts.autoplay) });
         if (radio.isActive()) {
           radio.setOffset(off);
@@ -2836,7 +2894,7 @@
         var reqOff = LIVE_PRESETS[state.preset] ? 0 : offsetS;
         return fetchWindow(state.preset, reqOff, signal);
       },
-      onWindowChange: function (payload, info) {
+      onWindowChange: async function (payload, info) {
         state.offsetS = LIVE_PRESETS[state.preset] ? 0 : info.offsetS;
         syncPresetUI(state.preset, state.offsetS);
         if (typeof root.writeUrlParams === "function") {
@@ -2846,7 +2904,13 @@
             radio: true
           });
         }
-        applyPayload(payload, { skipEngineLoad: true });
+        var finalPayload = payload;
+        if (state.onnxMode && root.EarOnnxEngine && payload && payload.audio_wav_b64) {
+          try {
+            finalPayload = await root.EarOnnxEngine.rescoreLoadedAudio(payload.audio_wav_b64, payload);
+          } catch (_) {}
+        }
+        applyPayload(finalPayload, { skipEngineLoad: true });
       },
       onPrefetchState: function (status, info) {
         if (status === "fetching") {
@@ -2926,6 +2990,59 @@
         radio.start(0, { useLoaded: true }).catch(function (err) {
           showToast("Live Radio: " + (err && err.message ? err.message : String(err)), "error");
         });
+      });
+    }
+
+    // ---- Hero CTA: "⚡ On-Device ONNX" Zero-Server Inference Toggle ----
+    if (els.onnxToggleBtn) {
+      els.onnxToggleBtn.addEventListener("click", async function () {
+        if (state.onnxBusy) return;
+        if (!root.EarOnnxEngine) {
+          showToast("On-device ONNX engine failed to load.", "error");
+          return;
+        }
+        if (state.onnxMode) {
+          state.onnxMode = false;
+          syncOnnxUI();
+          showToast("On-Device ONNX disabled — switched back to Modal GPU", "ok");
+          return;
+        }
+
+        state.onnxBusy = true;
+        syncOnnxUI({ btnText: "Loading 10.4 MB ONNX…" });
+        showToast("Loading PhaseHunter-Coda v3 (10.4 MB) into browser WASM…", "ok");
+        setStatus("Downloading PhaseHunter-Coda v3 ONNX (10.4 MB) for zero-server inference…", "");
+
+        try {
+          await root.EarOnnxEngine.ensureLoaded(function (prog) {
+            if (!prog) return;
+            if (prog.phase === "download" && typeof prog.pct === "number") {
+              syncOnnxUI({ btnText: "Loading ONNX… " + prog.pct + "%" });
+            } else if (prog.phase === "compile") {
+              syncOnnxUI({ btnText: "Compiling WASM…" });
+            }
+          });
+
+          state.onnxMode = true;
+          state.onnxBusy = false;
+          syncOnnxUI();
+
+          if (state.data && state.data.audio_wav_b64) {
+            setStatus("⚡ Running PhaseHunter-Coda v3 ONNX locally on current clip…", "");
+            var rescored = await root.EarOnnxEngine.rescoreLoadedAudio(state.data.audio_wav_b64, state.data);
+            await applyPayload(rescored, { skipEngineLoad: true, skipFeedRefresh: true });
+            showToast("⚡ On-Device ONNX active · " + Math.round(rescored.inference_ms) + " ms · 0 ms server", "ok");
+          } else {
+            showToast("⚡ On-Device ONNX ready — 0 ms server inference active", "ok");
+          }
+        } catch (err) {
+          state.onnxMode = false;
+          state.onnxBusy = false;
+          syncOnnxUI();
+          var msg = err && err.message ? err.message : String(err);
+          setStatus("On-Device ONNX error: " + msg, "error");
+          showToast("On-Device ONNX failed: " + msg, "error");
+        }
       });
     }
 
@@ -3255,8 +3372,76 @@
       renderSofarCanvas(state.sofarPlayheadS);
     });
 
-    // ---- Wire Drag-and-Drop WAV/FLAC Upload ----
+    // ---- Wire Drag-and-Drop WAV/FLAC Upload (Zero-Server ONNX when active, else Modal POST /detect_upload) ----
     if (els.dropzone && els.fileInput) {
+      var defaultDropHtml = "<strong>Drop hydrophone audio here</strong> or click to browse (WAV / FLAC / OGG)";
+      var dragDepth = 0;
+
+      async function handleLocalAudioFile(file) {
+        if (!file) return;
+        if (radio.isActive()) radio.stop({ pauseAudio: false });
+        setLiveModeState(false);
+
+        if (state.onnxMode && root.EarOnnxEngine) {
+          setLivePill("⚡ ON-DEVICE ONNX", "is-upload");
+          setStatus("⚡ Analyzing " + file.name + " 100% locally in browser (zero upload)…", "");
+          if (els.dropzoneLabel) {
+            els.dropzoneLabel.textContent = "⚡ Running On-Device ONNX on " + file.name + "…";
+          }
+          try {
+            var localData = await root.EarOnnxEngine.analyzeAudioFile(file, function (prog) {
+              if (prog && prog.message && els.dropzoneLabel) {
+                els.dropzoneLabel.textContent = "⚡ " + prog.message;
+              }
+            });
+            if (els.dropzoneLabel) els.dropzoneLabel.innerHTML = defaultDropHtml;
+            state.activeMomentKey = null;
+            await applyPayload(localData, { autoplay: false, skipFeedRefresh: true });
+            showToast(
+              "⚡ On-Device ONNX: " + file.name + " (" + state.codas.length + " codas · " + Math.round(localData.inference_ms) + " ms · 0 ms server)",
+              "ok"
+            );
+          } catch (err) {
+            if (els.dropzoneLabel) els.dropzoneLabel.innerHTML = defaultDropHtml;
+            setLivePill("ONNX ERROR", "is-error");
+            var errMsg = err && err.message ? err.message : String(err);
+            setStatus("On-Device ONNX error: " + errMsg, "error");
+            showToast("Local ONNX decode/inference failed: " + errMsg, "error");
+          }
+          return;
+        }
+
+        setLivePill("UPLOADING…", "is-upload");
+        setStatus("Uploading " + file.name + " to PhaseHunter-Coda GPU…", "");
+        if (els.dropzoneLabel) {
+          els.dropzoneLabel.textContent = "Uploading " + file.name + "…";
+        }
+        try {
+          var data = await root.uploadAudioFile(file, UPLOAD_API, {
+            onProgress: function (pct) {
+              setStatus("Uploading audio: " + pct + "%…", "");
+              if (els.dropzoneLabel) {
+                els.dropzoneLabel.textContent = "Uploading… " + pct + "%";
+              }
+            }
+          });
+          if (els.dropzoneLabel) els.dropzoneLabel.innerHTML = defaultDropHtml;
+          data.is_upload = true;
+          data.mode = "UPLOAD";
+          data.filename = data.filename || file.name;
+          data.source_label = data.source_label || file.name;
+          state.activeMomentKey = null;
+          await applyPayload(data, { autoplay: false, skipFeedRefresh: true });
+          showToast("Analyzed " + file.name + " (" + state.codas.length + " codas)", "ok");
+        } catch (err2) {
+          if (els.dropzoneLabel) els.dropzoneLabel.innerHTML = defaultDropHtml;
+          setLivePill("UPLOAD ERROR", "is-error");
+          var msg2 = err2 && err2.message ? err2.message : String(err2);
+          setStatus("Upload error: " + msg2, "error");
+          showToast("Upload failed: " + msg2, "error");
+        }
+      }
+
       els.dropzone.addEventListener("click", function (ev) {
         if (ev.target !== els.fileInput) {
           els.fileInput.click();
@@ -3268,49 +3453,36 @@
           els.fileInput.click();
         }
       });
-
-      if (typeof root.bindDropZone === "function") {
-        root.bindDropZone(els.dropzone, UPLOAD_API, {
-          fileInput: els.fileInput,
-          dragClass: "is-dragover",
-          onStart: function (file) {
-            if (radio.isActive()) radio.stop({ pauseAudio: false });
-            setLiveModeState(false);
-            setLivePill("UPLOADING…", "is-upload");
-            setStatus("Uploading " + file.name + " to PhaseHunter-Coda GPU…", "");
-            if (els.dropzoneLabel) {
-              els.dropzoneLabel.textContent = "Uploading " + file.name + "…";
-            }
-          },
-          onProgress: function (pct) {
-            setStatus("Uploading audio: " + pct + "%…", "");
-            if (els.dropzoneLabel) {
-              els.dropzoneLabel.textContent = "Uploading… " + pct + "%";
-            }
-          },
-          onSuccess: async function (data, file) {
-            if (els.dropzoneLabel) {
-              els.dropzoneLabel.textContent = "Drop hydrophone audio here or click to browse (WAV / FLAC / OGG)";
-            }
-            data.is_upload = true;
-            data.mode = "UPLOAD";
-            data.filename = data.filename || file.name;
-            data.source_label = data.source_label || file.name;
-            state.activeMomentKey = null;
-            await applyPayload(data, { autoplay: false, skipFeedRefresh: true });
-            showToast("Analyzed " + file.name + " (" + state.codas.length + " codas)", "ok");
-          },
-          onError: function (err) {
-            if (els.dropzoneLabel) {
-              els.dropzoneLabel.textContent = "Drop hydrophone audio here or click to browse (WAV / FLAC / OGG)";
-            }
-            setLivePill("UPLOAD ERROR", "is-error");
-            var msg = err && err.message ? err.message : String(err);
-            setStatus("Upload error: " + msg, "error");
-            showToast("Upload failed: " + msg, "error");
-          }
-        });
-      }
+      els.dropzone.addEventListener("dragenter", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        dragDepth++;
+        els.dropzone.classList.add("is-dragover");
+      });
+      els.dropzone.addEventListener("dragover", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
+      });
+      els.dropzone.addEventListener("dragleave", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) els.dropzone.classList.remove("is-dragover");
+      });
+      els.dropzone.addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        dragDepth = 0;
+        els.dropzone.classList.remove("is-dragover");
+        var file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+        if (file) handleLocalAudioFile(file);
+      });
+      els.fileInput.addEventListener("change", function (ev) {
+        var file = ev.target && ev.target.files && ev.target.files[0];
+        if (file) handleLocalAudioFile(file);
+        ev.target.value = "";
+      });
     }
 
     // ---- Wire Keyboard Shortcuts (Space, →, ←, S, F, R, P) ----
