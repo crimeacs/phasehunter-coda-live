@@ -3057,7 +3057,51 @@
         els.sphereModeBadge.className = "col-badge ph-sphere-mode-badge " + ((loc.is3D || isObs3C) ? "is-3d" : "is-omni");
       }
       if (els.columnScopeBadge) {
-        els.columnScopeBadge.textContent = isObs3C ? "3C OBS" : (loc.is3D ? "3D ARRAY" : "1-CH PROXY");
+        var isLiveRec = Boolean(LIVE_PRESETS[presetId] && !(data && data.is_upload));
+        var recText = "ARCHIVE";
+        var recCls = "col-scope is-archive-rec";
+        var rawUtc = (data && (data.utc_timestamp || data.timestamp_utc)) ? String(data.utc_timestamp || data.timestamp_utc) : "";
+        var parsedDate = rawUtc ? new Date(rawUtc) : null;
+        var hasValidDate = parsedDate && !isNaN(parsedDate.getTime());
+        var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        if (data && data.is_upload) {
+          recText = "UPLOAD · LOCAL AUDIO";
+        } else if (isLiveRec) {
+          recCls = "col-scope is-live-rec";
+          if (hasValidDate) {
+            var ageSec = Math.max(0, Math.round((Date.now() - parsedDate.getTime()) / 1000));
+            var ageStr = ageSec < 90 ? (ageSec + "s ago") : (Math.round(ageSec / 60) + "m ago");
+            var hh = String(parsedDate.getUTCHours()).padStart(2, "0");
+            var mm = String(parsedDate.getUTCMinutes()).padStart(2, "0");
+            recText = "● LIVE · " + ageStr + " (" + hh + ":" + mm + " UTC)";
+          } else {
+            recText = "● LIVE STREAM";
+          }
+        } else {
+          var fallbackDates = {
+            s09_norway_3d: "Dec 29, 2023 · 17:12 UTC",
+            mbari_2022_whales: "Nov 30, 2022 · 21:14 UTC",
+            mbari_2025_discovery: "Dec 1, 2025 · 12:30 UTC",
+            mbari_2022_quiet: "May 24, 2022 · Quiet Control"
+          };
+          if (hasValidDate && parsedDate.getUTCFullYear() < 2026) {
+            var mStr = months[parsedDate.getUTCMonth()];
+            var dNum = parsedDate.getUTCDate();
+            var yNum = parsedDate.getUTCFullYear();
+            var hStr = String(parsedDate.getUTCHours()).padStart(2, "0");
+            var minStr = String(parsedDate.getUTCMinutes()).padStart(2, "0");
+            recText = "ARCHIVE · " + mStr + " " + dNum + ", " + yNum + " " + hStr + ":" + minStr + " UTC";
+          } else if (fallbackDates[presetId]) {
+            recText = "ARCHIVE · " + fallbackDates[presetId];
+          } else if (hasValidDate) {
+            recText = "ARCHIVE · " + months[parsedDate.getUTCMonth()] + " " + parsedDate.getUTCDate() + ", " + parsedDate.getUTCFullYear();
+          }
+        }
+        els.columnScopeBadge.textContent = recText;
+        els.columnScopeBadge.className = recCls;
+        els.columnScopeBadge.title = isLiveRec
+          ? "Real-time public ocean stream (" + (rawUtc || "live") + ")"
+          : "Recorded historical encounter (" + recText + ") — click PACIFIC & OBS or SALISH SEA for live streams";
       }
       if (els.switch3DBtn) {
         els.switch3DBtn.hidden = Boolean(loc.is3D || isObs3C);

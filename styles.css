@@ -2472,3 +2472,19 @@ input[type="range"]::-webkit-slider-thumb {
     margin-left: 0;
   }
 }
+
+
+/* Provenance timestamp badges: unmistakable LIVE vs ARCHIVE clarity */
+.col-scope.is-live-rec {
+  border-color: rgba(18, 232, 138, 0.58);
+  background: rgba(18, 232, 138, 0.14);
+  color: var(--green);
+}
+.col-scope.is-archive-rec {
+  border-color: rgba(255, 176, 32, 0.48);
+  background: rgba(255, 176, 32, 0.11);
+  color: #ffd07a;
+}
+.ct-chip--note {
+  flex: 1.85 1 180px;
+}
