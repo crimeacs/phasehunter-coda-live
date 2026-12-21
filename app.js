@@ -42,6 +42,7 @@
     coastal_live: { label: "LIVE COASTAL", cls: "is-coastal" },
     echolocation_clicks: { label: "ECHOLOCATION", cls: "is-foraging" },
     sofar_infrasound: { label: "SOFAR INFRASOUND · 2,000 KM", cls: "is-sofar" },
+    whale_song: { label: "WHALE SONG · 120–1,500 HZ", cls: "is-song" },
     ambient_quiet: { label: "QUIET ABYSS", cls: "is-quiet" }
   };
 
@@ -202,6 +203,26 @@
       };
     }
 
+    var song = data && data.song_band && typeof data.song_band === "object" ? data.song_band : null;
+    var songTon = song && typeof song.peak_tonality_db === "number" && isFinite(song.peak_tonality_db) ? song.peak_tonality_db : 0;
+    var songUnits = song && Array.isArray(song.units) ? song.units.length : 0;
+    if (song && (song.song_status === "active_song" || (songUnits > 0 && songTon >= 18.0))) {
+      var domContour = (typeof song.dominant_contour === "string" && song.dominant_contour.trim()) ? song.dominant_contour.trim() : "Harmonic moan";
+      var songPkHz = typeof song.peak_hz === "number" && isFinite(song.peak_hz) ? song.peak_hz.toFixed(1) + " Hz" : "120–1,500 Hz";
+      return {
+        headline: "Harmonic Whale Song (" + domContour + ")",
+        category: "whale_song",
+        confidence_label: songTon >= 24.0 ? "High" : "Moderate",
+        summary: "Clear 120–1,500 Hz tonal contour detected (" + domContour + ", peak " + songPkHz + ", +" + songTon.toFixed(1) + " dB tonality), consistent with humpback or orca vocalizations propagating 20–150 km.",
+        evidence_bullets: [
+          "Dominant contour: " + domContour + " (peak " + songPkHz + ")",
+          "Peak tonality: +" + songTon.toFixed(1) + " dB across " + songUnits + " tonal unit(s)",
+          "Use 'Isolate 120–1,500 Hz Song' below the spectrogram to hear the isolated moan"
+        ],
+        caveat: caveat
+      };
+    }
+
     return {
       headline: "Quiet Ocean Window — No Whale Codas",
       category: "ambient_quiet",
@@ -297,6 +318,18 @@
           }
         }
         clone[k] = infraClone;
+      } else if (k === "song_band" && v && typeof v === "object") {
+        var songClone = {};
+        var sKeys = Object.keys(v);
+        for (var sj = 0; sj < sKeys.length; sj++) {
+          var sk = sKeys[sj];
+          if (sk === "audio_song_wav_b64" && typeof v[sk] === "string") {
+            songClone[sk] = "<base64 song WAV: " + v[sk].length + " chars>";
+          } else {
+            songClone[sk] = v[sk];
+          }
+        }
+        clone[k] = songClone;
       } else {
         clone[k] = v;
       }
@@ -383,6 +416,14 @@
       sourceModeBadge: $("sourceModeBadge"),
       plot: $("plot"),
       plotTooltip: $("plotTooltip"),
+      songStrip: $("songStrip"),
+      songStatusBadge: $("songStatusBadge"),
+      songCanvas: $("songCanvas"),
+      songPeakHz: $("songPeakHz"),
+      songTonalityDb: $("songTonalityDb"),
+      songContour: $("songContour"),
+      songPlayBtn: $("songPlayBtn"),
+      songNote: $("songNote"),
       sofarStrip: $("sofarStrip"),
       sofarStatusBadge: $("sofarStatusBadge"),
       sofarCanvas: $("sofarCanvas"),
@@ -433,7 +474,12 @@
       sofarAudioEl: null,
       sofarLoopCount: 0,
       sofarMaxLoops: 3,
-      sofarAudioB64: null
+      sofarAudioB64: null,
+      songBand: null,
+      songPlayheadS: 0,
+      songPlaying: false,
+      songAudioEl: null,
+      songAudioB64: null
     };
 
     // ---- Toast & Status Helpers ----
@@ -648,6 +694,8 @@
         CodaDNA.updatePlayhead(tS);
       }
       state.sofarPlayheadS = typeof tS === "number" && isFinite(tS) ? tS : 0;
+      state.songPlayheadS = state.sofarPlayheadS;
+      renderSongCanvas(state.songPlayheadS);
       renderSofarCanvas(state.sofarPlayheadS);
     }
 
@@ -720,6 +768,353 @@
 
     engine.onStateChange(syncAudioDeckUI);
 
+    // ---- Humpback & Orca Song Band (120–1,500 Hz · 20–150 km) ----
+    var DEFAULT_SONG_NOTE = "Mid-frequency tonal whale song (120–1,500 Hz) travels ~20–150 km; peak humpback/orca band.";
+
+    function updateSongPlayBtn() {
+      if (!els.songPlayBtn) return;
+      var hasAudio = Boolean(state.songAudioB64 && state.songAudioB64.length > 0);
+      els.songPlayBtn.disabled = !hasAudio;
+      els.songPlayBtn.classList.toggle("is-playing", Boolean(state.songPlaying));
+      els.songPlayBtn.setAttribute("aria-pressed", state.songPlaying ? "true" : "false");
+      if (state.songPlaying) {
+        els.songPlayBtn.textContent = "⏹ Playing Isolated Song";
+      } else {
+        els.songPlayBtn.textContent = "🎵 Isolate 120–1,500 Hz Song";
+      }
+    }
+
+    function stopSongAudio() {
+      if (state.songAudioEl) {
+        try {
+          state.songAudioEl.onended = null;
+          state.songAudioEl.onerror = null;
+          state.songAudioEl.pause();
+          state.songAudioEl.currentTime = 0;
+        } catch (_) {}
+        state.songAudioEl = null;
+      }
+      state.songPlaying = false;
+      updateSongPlayBtn();
+    }
+
+    function toggleSongAudio() {
+      if (state.songPlaying) {
+        stopSongAudio();
+        return;
+      }
+      if (!state.songAudioB64) {
+        showToast("No isolated 120–1,500 Hz song audio available for this slice.", "error");
+        return;
+      }
+      stopSongAudio();
+      stopSofarAudio();
+      try {
+        var audio = new Audio("data:audio/wav;base64," + state.songAudioB64);
+        audio.volume = els.volumeSlider ? Math.max(0, Math.min(1, Number(els.volumeSlider.value) || 0.85)) : 0.85;
+        state.songAudioEl = audio;
+        state.songPlaying = true;
+        updateSongPlayBtn();
+
+        audio.onended = function () {
+          if (state.songAudioEl === audio) {
+            stopSongAudio();
+          }
+        };
+
+        audio.onerror = function () {
+          stopSongAudio();
+          showToast("Could not decode isolated 120–1,500 Hz song WAV.", "error");
+        };
+
+        var p = audio.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(function (err) {
+            stopSongAudio();
+            showToast("Isolated song playback blocked: " + (err && err.message ? err.message : "click again"), "error");
+          });
+        }
+      } catch (err) {
+        stopSongAudio();
+        showToast("Isolated song audio error: " + (err && err.message ? err.message : String(err)), "error");
+      }
+    }
+
+    function renderSongCanvas(playheadS) {
+      var canvas = els.songCanvas;
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      var dpr = Math.max(1, Math.min(2, root.devicePixelRatio || 1));
+      var cssW = canvas.clientWidth || 900;
+      var cssH = canvas.clientHeight || 64;
+      var targetW = Math.round(cssW * dpr);
+      var targetH = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // Deep obsidian-violet backdrop
+      var bg = ctx.createLinearGradient(0, 0, 0, cssH);
+      bg.addColorStop(0, "#0a0618");
+      bg.addColorStop(1, "#04030c");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      // Subtle horizontal violet gridlines
+      ctx.strokeStyle = "rgba(192, 132, 252, 0.09)";
+      ctx.lineWidth = 1;
+      for (var g = 1; g <= 2; g++) {
+        var gy = Math.round((cssH * g) / 3) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(cssW, gy);
+        ctx.stroke();
+      }
+
+      var song = state.songBand;
+      var env = song && Array.isArray(song.envelope) ? song.envelope : [];
+      var freqTrack = song && Array.isArray(song.freq_track_hz) ? song.freq_track_hz : [];
+      var units = song && Array.isArray(song.units) ? song.units : [];
+      var dur = state.durationS > 0 ? state.durationS : 6.0;
+      var padTop = 10;
+      var padBot = 6;
+      var plotH = Math.max(8, cssH - padTop - padBot);
+
+      // Shaded brackets for each detected tonal song unit
+      for (var u = 0; u < units.length; u++) {
+        var unit = units[u];
+        if (!unit) continue;
+        var us = Number(unit.start_s);
+        var ue = Number(unit.end_s);
+        if (!isFinite(us) || !isFinite(ue) || ue <= us) continue;
+        var x0 = Math.max(0, Math.min(cssW, (us / dur) * cssW));
+        var x1 = Math.max(0, Math.min(cssW, (ue / dur) * cssW));
+        var bw = Math.max(2, x1 - x0);
+
+        ctx.save();
+        ctx.fillStyle = "rgba(217, 70, 239, 0.16)";
+        ctx.fillRect(x0, 2, bw, cssH - 4);
+
+        // Top & side bracket edges
+        ctx.strokeStyle = "rgba(232, 121, 249, 0.78)";
+        ctx.lineWidth = 1.25;
+        ctx.shadowColor = "rgba(217, 70, 239, 0.75)";
+        ctx.shadowBlur = 5;
+        ctx.beginPath();
+        ctx.moveTo(x0, 9);
+        ctx.lineTo(x0, 2.5);
+        ctx.lineTo(x0 + bw, 2.5);
+        ctx.lineTo(x0 + bw, 9);
+        ctx.stroke();
+        ctx.restore();
+
+        // Unit sweep label (e.g., "398→152 Hz")
+        var fStart = Number(unit.f_start_hz);
+        var fEnd = Number(unit.f_end_hz);
+        var fPeak = Number(unit.f_peak_hz);
+        var uLabel = "";
+        if (isFinite(fStart) && isFinite(fEnd) && fStart > 0 && fEnd > 0) {
+          uLabel = Math.abs(fEnd - fStart) >= 15
+            ? (Math.round(fStart) + "→" + Math.round(fEnd) + " Hz")
+            : ("~" + Math.round(isFinite(fPeak) && fPeak > 0 ? fPeak : fStart) + " Hz");
+        } else if (isFinite(fPeak) && fPeak > 0) {
+          uLabel = Math.round(fPeak) + " Hz";
+        }
+        if (uLabel) {
+          ctx.save();
+          ctx.font = '600 9.5px ui-monospace, "SF Mono", Menlo, monospace';
+          var tw = ctx.measureText(uLabel).width;
+          var lx = x0 + (bw - tw) / 2;
+          lx = Math.max(118, Math.min(cssW - tw - 6, lx));
+          ctx.fillStyle = "rgba(250, 232, 255, 0.92)";
+          ctx.shadowColor = "rgba(192, 38, 211, 0.9)";
+          ctx.shadowBlur = 4;
+          ctx.fillText(uLabel, lx, 13.5);
+          ctx.restore();
+        }
+      }
+
+      // 120-point glowing violet/magenta envelope waveform
+      if (env.length >= 2) {
+        var maxVal = 0;
+        for (var i = 0; i < env.length; i++) {
+          var v = Number(env[i]) || 0;
+          if (v > maxVal) maxVal = v;
+        }
+        var scale = maxVal > 1.05 ? maxVal : 1.0;
+
+        ctx.beginPath();
+        ctx.moveTo(0, cssH - padBot);
+        for (var j = 0; j < env.length; j++) {
+          var x = (j / (env.length - 1)) * cssW;
+          var norm = Math.max(0, Math.min(1, (Number(env[j]) || 0) / (scale || 1)));
+          var y = cssH - padBot - norm * plotH;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(cssW, cssH - padBot);
+        ctx.closePath();
+
+        var fillGrad = ctx.createLinearGradient(0, padTop, 0, cssH - padBot);
+        fillGrad.addColorStop(0, "rgba(217, 70, 239, 0.42)");
+        fillGrad.addColorStop(0.65, "rgba(168, 85, 247, 0.17)");
+        fillGrad.addColorStop(1, "rgba(168, 85, 247, 0.02)");
+        ctx.fillStyle = fillGrad;
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        for (var k = 0; k < env.length; k++) {
+          var sx = (k / (env.length - 1)) * cssW;
+          var snorm = Math.max(0, Math.min(1, (Number(env[k]) || 0) / (scale || 1)));
+          var sy = cssH - padBot - snorm * plotH;
+          if (k === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.strokeStyle = "#e879f9";
+        ctx.lineWidth = 1.8;
+        ctx.shadowColor = "rgba(217, 70, 239, 0.85)";
+        ctx.shadowBlur = 8;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = "rgba(192, 132, 252, 0.25)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, cssH - padBot - 2);
+        ctx.lineTo(cssW, cssH - padBot - 2);
+        ctx.stroke();
+      }
+
+      // Subtle glowing pitch contour line (freq_track_hz mapped log-scale 120..1500 Hz)
+      if (freqTrack.length >= 2) {
+        var logMin = Math.log(120.0);
+        var logSpan = Math.log(1500.0) - logMin;
+        ctx.save();
+        ctx.strokeStyle = "rgba(244, 114, 182, 0.62)";
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([3, 2]);
+        ctx.shadowColor = "rgba(244, 114, 182, 0.72)";
+        ctx.shadowBlur = 5;
+        ctx.beginPath();
+        var penDown = false;
+        for (var fi = 0; fi < freqTrack.length; fi++) {
+          var fHz = Number(freqTrack[fi]);
+          if (!isFinite(fHz) || fHz < 110) {
+            penDown = false;
+            continue;
+          }
+          var clampedF = Math.max(120, Math.min(1500, fHz));
+          var fNorm = (Math.log(clampedF) - logMin) / logSpan;
+          var fx = (fi / (freqTrack.length - 1)) * cssW;
+          var fy = cssH - padBot - fNorm * plotH;
+          if (!penDown) {
+            ctx.moveTo(fx, fy);
+            penDown = true;
+          } else {
+            ctx.lineTo(fx, fy);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Synced 60fps Playhead Cursor
+      var curT = typeof playheadS === "number" && isFinite(playheadS) ? playheadS : state.songPlayheadS;
+      if (curT > 0 && curT <= dur) {
+        var hx = (curT / dur) * cssW;
+        ctx.save();
+        ctx.strokeStyle = "rgba(253, 244, 255, 0.92)";
+        ctx.lineWidth = 1.5;
+        ctx.shadowColor = "rgba(232, 121, 249, 0.88)";
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.moveTo(hx, 0);
+        ctx.lineTo(hx, cssH);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Subtle band watermark
+      ctx.fillStyle = "rgba(245, 208, 254, 0.44)";
+      ctx.font = '600 10px ui-monospace, "SF Mono", Menlo, monospace';
+      ctx.fillText("120–1,500 Hz SONG", 8, 14);
+
+      ctx.restore();
+    }
+
+    function renderSongBand(data) {
+      stopSongAudio();
+      var song = data && data.song_band && typeof data.song_band === "object" ? data.song_band : null;
+      state.songBand = song;
+      state.songAudioB64 = song && typeof song.audio_song_wav_b64 === "string" && song.audio_song_wav_b64.length > 0
+        ? song.audio_song_wav_b64
+        : null;
+
+      var units = song && Array.isArray(song.units) ? song.units : [];
+      var nUnits = units.length || (song && typeof song.n_units === "number" ? song.n_units : 0);
+      var peakHz = song && typeof song.peak_hz === "number" && isFinite(song.peak_hz) && song.peak_hz > 0 ? song.peak_hz : null;
+      var tonalityDb = song && typeof song.peak_tonality_db === "number" && isFinite(song.peak_tonality_db) ? song.peak_tonality_db : null;
+      var contour = song && typeof song.dominant_contour === "string" && song.dominant_contour.trim()
+        ? song.dominant_contour.trim()
+        : null;
+
+      // Status badge: ACTIVE SONG / FAINT MOAN / QUIET BAND
+      if (els.songStatusBadge) {
+        var rawStatus = song && typeof song.song_status === "string" ? song.song_status.toLowerCase() : "";
+        var badgeLabel = "QUIET BAND";
+        var badgeCls = "is-quiet";
+        if (
+          rawStatus === "active_song" ||
+          rawStatus.indexOf("active") >= 0 ||
+          (nUnits >= 1 && tonalityDb !== null && tonalityDb >= 18.0)
+        ) {
+          badgeLabel = "ACTIVE SONG";
+          badgeCls = "is-active";
+        } else if (
+          rawStatus === "faint_moan" ||
+          rawStatus.indexOf("faint") >= 0 ||
+          (tonalityDb !== null && tonalityDb >= 14.0) ||
+          nUnits >= 1
+        ) {
+          badgeLabel = "FAINT MOAN";
+          badgeCls = "is-faint";
+        }
+        els.songStatusBadge.textContent = badgeLabel;
+        els.songStatusBadge.className = "eop-song-status " + badgeCls;
+      }
+
+      if (els.songPeakHz) {
+        els.songPeakHz.textContent = peakHz !== null ? (peakHz.toFixed(1) + " Hz") : "—";
+      }
+
+      if (els.songTonalityDb) {
+        if (tonalityDb !== null) {
+          els.songTonalityDb.textContent = (tonalityDb > 0 ? "+" : "") + tonalityDb.toFixed(1) + " dB";
+        } else {
+          els.songTonalityDb.textContent = "—";
+        }
+      }
+
+      if (els.songContour) {
+        els.songContour.textContent = contour || "—";
+      }
+
+      if (els.songNote) {
+        els.songNote.textContent = (song && typeof song.range_note === "string" && song.range_note.trim())
+          ? song.range_note.trim()
+          : DEFAULT_SONG_NOTE;
+      }
+
+      updateSongPlayBtn();
+      renderSongCanvas(state.songPlayheadS);
+    }
+
     // ---- SOFAR Infrasound Waveguide (10–120 Hz · up to 2,000 km) ----
     var DEFAULT_SOFAR_NOTE = "Sperm whale clicks (2–24 kHz) travel ~5–20 km, whereas 10–120 Hz infrasound traps in the SOFAR ocean thermal/pressure waveguide and propagates 1,000–2,000+ km.";
 
@@ -761,6 +1156,7 @@
         return;
       }
       stopSofarAudio();
+      stopSongAudio();
       try {
         var audio = new Audio("data:audio/wav;base64," + state.sofarAudioB64);
         audio.volume = els.volumeSlider ? Math.max(0, Math.min(1, Number(els.volumeSlider.value) || 0.85)) : 0.85;
@@ -1542,6 +1938,9 @@
         spectrogram.setData(data);
       }
 
+      // Update Humpback & Orca Song Band Monitor (120–1,500 Hz)
+      renderSongBand(data);
+
       // Update SOFAR Infrasound Waveguide Monitor (10–120 Hz)
       renderSofar(data);
 
@@ -2037,6 +2436,27 @@
         if (state.sofarAudioEl) {
           state.sofarAudioEl.volume = Math.max(0, Math.min(1, isFinite(vol) ? vol : 0.85));
         }
+        if (state.songAudioEl) {
+          state.songAudioEl.volume = Math.max(0, Math.min(1, isFinite(vol) ? vol : 0.85));
+        }
+      });
+    }
+
+    // ---- Wire Humpback & Orca Song Band Isolate Ear & Canvas Seek ----
+    if (els.songPlayBtn) {
+      els.songPlayBtn.addEventListener("click", function () {
+        toggleSongAudio();
+      });
+    }
+
+    if (els.songCanvas) {
+      els.songCanvas.addEventListener("click", function (ev) {
+        var rect = els.songCanvas.getBoundingClientRect();
+        if (!rect.width) return;
+        var frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+        var tS = frac * (state.durationS > 0 ? state.durationS : 6.0);
+        engine.seek(tS);
+        syncPlayhead(tS);
       });
     }
 
@@ -2059,6 +2479,7 @@
     }
 
     root.addEventListener("resize", function () {
+      renderSongCanvas(state.songPlayheadS);
       renderSofarCanvas(state.sofarPlayheadS);
     });
 

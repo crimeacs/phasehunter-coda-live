@@ -894,6 +894,13 @@ a:hover { color: var(--bio-aqua); text-decoration-color: currentColor; }
   box-shadow: 0 0 22px -4px rgba(251, 191, 36, 0.72);
 }
 
+.eop-cat-badge.is-song {
+  color: #fae8ff;
+  border-color: rgba(232, 121, 249, 0.74);
+  background: linear-gradient(135deg, rgba(102, 24, 124, 0.88), rgba(64, 16, 94, 0.92));
+  box-shadow: 0 0 22px -4px rgba(217, 70, 239, 0.76);
+}
+
 .eop-cat-badge.is-quiet {
   color: var(--text-secondary);
   border-color: rgba(148, 163, 184, 0.36);
@@ -1304,6 +1311,229 @@ a:hover { color: var(--bio-aqua); text-decoration-color: currentColor; }
 @media (max-width: 640px) {
   .eop-stat-tiles {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+ * Humpback & Orca Song Band Monitor (120–1,500 Hz · 20–150 km)
+ * ============================================================================ */
+
+.eop-song-strip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(217, 70, 239, 0.34);
+  background:
+    radial-gradient(ellipse 68% 60% at 15% 0%, rgba(217, 70, 239, 0.12), transparent 64%),
+    radial-gradient(ellipse 55% 60% at 90% 100%, rgba(168, 85, 247, 0.10), transparent 66%),
+    linear-gradient(180deg, rgba(18, 10, 30, 0.90) 0%, rgba(8, 6, 20, 0.95) 100%);
+  box-shadow: inset 0 1px 0 rgba(245, 208, 254, 0.15), 0 10px 26px -18px rgba(217, 70, 239, 0.42);
+}
+
+.eop-song-strip::before {
+  content: "";
+  position: absolute;
+  inset: 0 16px auto 16px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(232, 121, 249, 0.56) 50%, transparent 100%);
+  pointer-events: none;
+}
+
+.eop-song-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.eop-song-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.eop-song-title {
+  font: 700 0.76rem/1.2 var(--font-mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #f5d0fe;
+}
+
+.eop-song-info-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font: 500 0.7rem/1.2 var(--font-mono);
+  color: #e879f9;
+  background: rgba(217, 70, 239, 0.11);
+  border: 1px solid rgba(217, 70, 239, 0.28);
+  white-space: nowrap;
+}
+
+.eop-song-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font: 700 0.68rem/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid rgba(148, 163, 184, 0.30);
+  color: var(--text-secondary);
+  background: rgba(15, 23, 42, 0.74);
+}
+
+.eop-song-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex: none;
+}
+
+.eop-song-status.is-active {
+  color: #fae8ff;
+  border-color: rgba(232, 121, 249, 0.80);
+  background: rgba(102, 24, 124, 0.78);
+  box-shadow: 0 0 18px -4px rgba(217, 70, 239, 0.78);
+}
+
+.eop-song-status.is-active::before {
+  background: #e879f9;
+  box-shadow: 0 0 10px #e879f9;
+}
+
+.eop-song-status.is-faint {
+  color: #f5d0fe;
+  border-color: rgba(192, 132, 252, 0.54);
+  background: rgba(68, 28, 96, 0.68);
+}
+
+.eop-song-status.is-faint::before {
+  background: #c084fc;
+  box-shadow: 0 0 7px rgba(192, 132, 252, 0.85);
+}
+
+.eop-song-status.is-quiet {
+  color: var(--text-muted);
+  border-color: rgba(148, 163, 184, 0.28);
+  background: rgba(10, 18, 32, 0.72);
+}
+
+.eop-song-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 64px;
+  min-height: 64px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(217, 70, 239, 0.28);
+  background: #060410;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(4, 2, 10, 0.82), inset 0 12px 24px -16px rgba(0, 0, 0, 0.92);
+}
+
+.eop-song-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.eop-song-telemetry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.eop-song-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.eop-song-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(217, 70, 239, 0.20);
+  background: rgba(10, 6, 22, 0.74);
+}
+
+.eop-song-k {
+  font: 600 0.67rem/1.2 var(--font-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.eop-song-v {
+  font: 700 0.8rem/1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: #f5d0fe;
+  white-space: nowrap;
+}
+
+.ph-app .eop-song-play-btn {
+  min-height: 34px;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fae8ff;
+  border: 1px solid rgba(232, 121, 249, 0.62);
+  background: linear-gradient(135deg, rgba(112, 26, 117, 0.86), rgba(74, 18, 96, 0.92));
+  box-shadow: 0 6px 18px -8px rgba(217, 70, 239, 0.60);
+}
+
+.ph-app .eop-song-play-btn:hover:not(:disabled) {
+  color: #fdf4ff;
+  border-color: rgba(240, 171, 252, 0.88);
+  background: linear-gradient(135deg, rgba(134, 25, 143, 0.94), rgba(88, 28, 135, 0.96));
+  box-shadow: 0 8px 22px -8px rgba(217, 70, 239, 0.78);
+}
+
+.ph-app .eop-song-play-btn.is-playing,
+.ph-app .eop-song-play-btn[aria-pressed="true"] {
+  color: #1e0526;
+  border-color: #f5d0fe;
+  background: linear-gradient(135deg, #e879f9 0%, #c084fc 100%);
+  box-shadow: 0 0 0 1px rgba(232, 121, 249, 0.45), 0 0 22px -4px rgba(217, 70, 239, 0.86);
+}
+
+.eop-song-note {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.42;
+  color: #cbd5e1;
+}
+
+@media (max-width: 640px) {
+  .eop-song-strip {
+    padding: 10px 12px;
+  }
+  .eop-song-telemetry {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ph-app .eop-song-play-btn {
+    width: 100%;
   }
 }
 

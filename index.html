@@ -370,6 +370,45 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")
       <span><i class="ph-dot" style="background:var(--bio-amber);color:var(--bio-amber)"></i>Playhead / Threshold</span>
     </div>
 
+    <!-- Humpback & Orca Song Band (120–1,500 Hz · 20–150 km) -->
+    <div class="eop-song-strip" id="songStrip" aria-label="Humpback and Orca Song Band 120 to 1,500 Hz">
+      <div class="eop-song-head">
+        <div class="eop-song-title-group">
+          <span class="eop-song-title">HUMPBACK &amp; ORCA SONG BAND · 120–1,500 Hz</span>
+          <span class="eop-song-info-pill">Harmonic moans &amp; vocal sweeps · 20–150 km</span>
+        </div>
+        <span class="eop-song-status is-quiet" id="songStatusBadge">QUIET BAND</span>
+      </div>
+
+      <div class="eop-song-canvas-wrap">
+        <canvas id="songCanvas" width="1200" height="64" aria-label="Live humpback and orca 120 to 1,500 Hz harmonic song envelope and pitch contour"></canvas>
+      </div>
+
+      <div class="eop-song-telemetry">
+        <div class="eop-song-metrics">
+          <div class="eop-song-metric">
+            <span class="eop-song-k">Peak Pitch</span>
+            <span class="eop-song-v" id="songPeakHz">—</span>
+          </div>
+          <div class="eop-song-metric">
+            <span class="eop-song-k">Tonality</span>
+            <span class="eop-song-v" id="songTonalityDb">—</span>
+          </div>
+          <div class="eop-song-metric">
+            <span class="eop-song-k">Contour</span>
+            <span class="eop-song-v" id="songContour">—</span>
+          </div>
+        </div>
+        <button type="button" id="songPlayBtn" class="ph-btn eop-song-play-btn" aria-pressed="false" disabled>
+          &#127925; Isolate 120–1,500 Hz Song
+        </button>
+      </div>
+
+      <p class="eop-song-note" id="songNote">
+        Mid-frequency tonal whale song (120–1,500 Hz) travels ~20–150 km; peak humpback/orca band.
+      </p>
+    </div>
+
     <!-- SOFAR Infrasound Channel (10–120 Hz · up to 2,000 km) -->
     <div class="eop-sofar-strip" id="sofarStrip" aria-label="SOFAR Infrasound Waveguide 10 to 120 Hz">
       <div class="eop-sofar-head">
