@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="styles.css?v=sonar1" />
+  <link rel="stylesheet" href="styles.css?v=focus1" />
 </head>
 <body>
 <div class="cockpit" id="phApp">
@@ -164,7 +164,10 @@
       <h1 class="latest-whale-headline" id="latestWhaleHeadline">Latest whale candidate</h1>
       <p class="latest-whale-sub" id="latestWhaleSub"></p>
       <button type="button" class="ping-status" id="latestSonar" aria-controls="tabDecoder" hidden></button>
-      <canvas id="latestSpectrum" width="748" height="184" role="img" hidden></canvas>
+      <button type="button" id="latestJump" class="latest-jump" aria-controls="stagePanel" hidden>
+        <canvas id="latestSpectrum" width="748" height="184" role="img" hidden></canvas>
+        <span id="jumpCaption"></span>
+      </button>
       <p class="latest-whale-note" id="latestWhaleNote" hidden></p>
       <div class="latest-banner-actions">
         <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Listen</button>
@@ -595,6 +598,12 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
     <!-- Top 80px: Bioluminescent Waterfall + Probability Ribbon -->
     <div class="spec-area">
       <canvas id="plot" width="1200" height="80" aria-label="Bioluminescent acoustic waterfall spectrogram and onset probability ribbon"></canvas>
+      <div class="focus-bar" id="focusBar" hidden>
+        <button id="jumpDetection" type="button" aria-controls="plot"></button>
+        <span id="focusStation"></span>
+        <span id="focusClock"></span>
+        <button id="toggleFull" type="button" aria-controls="plot" hidden>Full spectrum</button>
+      </div>
       <div id="plotTooltip" class="ph-canvas-tooltip" hidden></div>
 
       <div id="status" class="spec-hud-left ph-status-bar" role="status" aria-live="polite">Initializing Ear of Poseidon hydrophone stream…</div>
@@ -667,16 +676,17 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
   <div id="toast" class="ph-toast" role="status" aria-live="polite" hidden></div>
 </div>
 
-<script src="evidence.js?v=sonar1"></script>
+<script src="evidence.js?v=focus1"></script>
 <script src="hud.js?v=latest1"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="sphere3d.js?v=latest1"></script>
-<script src="spectrogram.js?v=latest1"></script>
+<script src="spectrogram.js?v=focus1"></script>
 <script src="coda_dna.js?v=latest1"></script>
-<script src="whale_audio.js?v=latest1"></script>
+<script src="whale_audio.js?v=focus1"></script>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
 <script src="onnx_browser.js?v=latest1"></script>
-<script src="ocean_map.js?v=latest1"></script>
-<script src="app.js?v=sonar1"></script>
+<script src="ocean_map.js?v=focus1"></script>
+<script src="replay_focus.js?v=focus1"></script>
+<script src="app.js?v=focus1"></script>
 </body>
 </html>

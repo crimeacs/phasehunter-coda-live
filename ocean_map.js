@@ -162,6 +162,56 @@
     return key;
   }
 
+  // Keep the recording identity even when two presets share a map marker.
+  // The 3C station can use a different instrument from its default.
+  function activateStation(state, preset, payload) {
+    var key = mapKey(preset);
+    state.activePreset = preset;
+    state.activeKey = Object.hasOwn(STATIONS, key) ? key : null;
+    state.activePayload = payload || null;
+    var station = state.activeKey && STATIONS[key];
+    if (station && payload && payload.preset === preset &&
+        Number.isFinite(payload.lat) && Math.abs(payload.lat) <= 85 &&
+        Number.isFinite(payload.lon) && Math.abs(payload.lon) <= 180) {
+      station = Object.assign({}, station, {lat: payload.lat, lon: payload.lon});
+      if (key === "ooi_axial_obs_live") {
+        station.label = payload.station_name || station.label;
+        station.region = payload.region || station.region;
+        if (Number.isFinite(payload.depth_m)) {
+          station.depthM = payload.depth_m;
+          station.depthLabel = station.depthM + " m";
+        }
+      }
+    }
+    state.activeStation = station;
+  }
+
+  // Return a pixel offset from map center. A stacked mobile card outside the
+  // map needs no adjustment. Leave room for the marker halo and map legend.
+  function focusOffset(state, preset, container, card) {
+    if (state.destroyed || !state.activeStation || state.activePreset !== preset) return null;
+    var box = container.getBoundingClientRect();
+    if (!box.width || !box.height) return null;
+    var offset = {x: 0, y: 0};
+    if (!card || card.hidden) return offset;
+    var cover = card.getBoundingClientRect();
+    var x = box.left + box.width / 2, y = box.top + box.height / 2;
+    if (!cover.width || !cover.height || cover.bottom <= box.top || cover.top >= box.bottom ||
+        cover.right < x - 32 || cover.left > x + 32 || cover.bottom < y - 32 || cover.top > y + 32) return offset;
+    // The recording card is anchored at the upper left of the stage.
+    var right = box.right - cover.right;
+    var below = box.bottom - cover.bottom - 40;
+    if (right >= below && right >= 52) offset.x = (cover.right - box.left) / 2;
+    else if (below >= 52) offset.y = (cover.bottom - box.top - 40) / 2;
+    else if (cover.top - box.top >= 52) {
+      // On short laptop displays use the strip beside the collapsed roster.
+      offset.x = box.width / 4;
+      offset.y = (cover.top - box.bottom) / 2;
+    }
+    else return null;
+    return offset;
+  }
+
   /* ── Operational Theaters ────────────────────────────────────────────────── */
   var THEATERS = {
     global: {
@@ -1301,8 +1351,8 @@
         svg.appendChild(hLine);
       }
 
-      if (state.activeKey && STATIONS[state.activeKey] && isSofarActive(state.activePayload)) {
-        var st = STATIONS[state.activeKey];
+      if (state.activeStation && isSofarActive(state.activePayload)) {
+        var st = state.activeStation;
         var p = project(st.lat, st.lon);
         var cx = p.x * 10;
         var cy = p.y * 5;
@@ -1340,13 +1390,14 @@
       // Render clickable markers
       pinsLayer.innerHTML = "";
       STATION_KEYS.forEach(function (key) {
-        var station = STATIONS[key];
+        var station = key === state.activeKey ? state.activeStation : STATIONS[key];
         var pos = project(station.lat, station.lon);
         if (pos.x < -8 || pos.x > 108 || pos.y < -8 || pos.y > 108) return;
 
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "eom-fallback-pin";
+        if (key === state.activeKey) btn.style.zIndex = "1";
         btn.style.left = pos.x.toFixed(2) + "%";
         btn.style.top = pos.y.toFixed(2) + "%";
         btn.title = station.label + " · " + station.region + " (" + station.depthLabel + ")";
@@ -1370,7 +1421,7 @@
 
     function onMouseLeave() {
       if (!cursorEl) return;
-      var st = state.activeKey ? STATIONS[state.activeKey] : null;
+      var st = state.activeStation;
       cursorEl.textContent = st
         ? formatCoords(st.lat, st.lon)
         : formatCoords(state.centerLat, state.centerLon);
@@ -1386,26 +1437,36 @@
 
     return {
       setActivePreset: function (presetKey, payload) {
-        presetKey = mapKey(presetKey);
         if (state.destroyed) return;
-        state.activeKey = STATIONS[presetKey] ? presetKey : null;
-        state.activePayload = payload || null;
+        activateStation(state, presetKey, payload);
         rosterApi.setActive(state.activeKey);
-        if (state.activeKey) {
-          var st = STATIONS[state.activeKey];
+        if (state.activeStation) {
+          var st = state.activeStation;
           state.centerLat = st.lat;
           state.centerLon = st.lon;
           state.zoom = st.defaultZoom || 7;
           if (cursorEl) cursorEl.textContent = formatCoords(st.lat, st.lon);
         }
         state.ships = extractVesselsFromPayload(payload);
-        state.shipStation = state.activeKey ? STATIONS[state.activeKey] : null;
+        state.shipStation = state.activeStation;
         render();
+      },
+      focusStation: function (presetKey, card) {
+        var offset = focusOffset(state, presetKey, stage, card);
+        if (!offset) return false;
+        var st = state.activeStation;
+        state.zoom = st.defaultZoom || 7;
+        var bounds = getViewportBounds();
+        state.centerLat = st.lat + offset.y / stage.clientHeight * (bounds.maxLat - bounds.minLat);
+        state.centerLon = st.lon - offset.x / stage.clientWidth * (bounds.maxLon - bounds.minLon);
+        if (cursorEl) cursorEl.textContent = formatCoords(st.lat, st.lon);
+        render();
+        return true;
       },
       setShips: function (vessels, activeStation) {
         if (state.destroyed) return;
         state.ships = Array.isArray(vessels) ? vessels : [];
-        state.shipStation = activeStation || (state.activeKey ? STATIONS[state.activeKey] : null);
+        state.shipStation = activeStation || state.activeStation;
         render();
       },
       setCorridor: function (corroborateData) {
@@ -1452,7 +1513,8 @@
 
     if (!containerEl) {
       return {
-        setActivePreset: function (presetKey) { rosterApi.setActive(presetKey); },
+        setActivePreset: function (presetKey) { rosterApi.setActive(mapKey(presetKey)); },
+        focusStation: function () { return false; },
         setShips: function () {},
         setCorridor: function () {},
         flyToTheater: function () {},
@@ -1838,7 +1900,7 @@
 
     function updateCursorForStation(key) {
       if (!cursorEl) return;
-      var st = key && STATIONS[key] ? STATIONS[key] : null;
+      var st = key && key === state.activeKey ? state.activeStation : null;
       if (st) {
         cursorEl.textContent = formatCoords(st.lat, st.lon);
       } else {
@@ -1883,24 +1945,32 @@
       }
     }
 
+    function updateStationMarker(marker, station, active) {
+      marker.setLatLng([station.lat, station.lon]);
+      marker.setTooltipContent(buildTooltipHtml(station));
+      marker.setIcon(makeDivIcon(station, active));
+      marker.setZIndexOffset(active ? 1000 : 0);
+      var element = marker.getElement();
+      if (element) {
+        element.title = station.label;
+        element.setAttribute("aria-label", station.label);
+      }
+    }
+
     return {
       setActivePreset: function (presetKey, payload) {
-        presetKey = mapKey(presetKey);
         if (state.destroyed) return;
         var prevKey = state.activeKey;
-        var nextKey = STATIONS[presetKey] ? presetKey : null;
-        state.activeKey = nextKey;
-        state.activePayload = payload || null;
+        activateStation(state, presetKey, payload);
+        var nextKey = state.activeKey;
 
         if (prevKey && prevKey !== nextKey && markers[prevKey]) {
-          markers[prevKey].setIcon(makeDivIcon(STATIONS[prevKey], false));
-          markers[prevKey].setZIndexOffset(0);
+          updateStationMarker(markers[prevKey], STATIONS[prevKey], false);
         }
 
         if (nextKey && markers[nextKey]) {
-          var station = STATIONS[nextKey];
-          markers[nextKey].setIcon(makeDivIcon(station, true));
-          markers[nextKey].setZIndexOffset(1000);
+          var station = state.activeStation;
+          updateStationMarker(markers[nextKey], station, true);
           updateSofarRings(station, payload);
           updateCursorForStation(nextKey);
 
@@ -1920,6 +1990,20 @@
         }
 
         rosterApi.setActive(nextKey);
+      },
+
+      focusStation: function (presetKey, card) {
+        var offset = focusOffset(state, presetKey, containerEl, card);
+        if (!offset || !markers[state.activeKey]) return false;
+        var zoom = state.activeStation.defaultZoom || 7;
+        // Cancel the previous animated theater/ring framing before positioning
+        // this instrument. Only an explicit caller may recenter after a pan.
+        map.stop();
+        map.invalidateSize({animate: false, pan: false});
+        var point = map.project(markers[state.activeKey].getLatLng(), zoom);
+        map.setView(map.unproject(point.subtract([offset.x, offset.y]), zoom), zoom, {animate: false});
+        updateCursorForStation(state.activeKey);
+        return true;
       },
 
       setShips: function (vessels, activeStation) {
@@ -1966,6 +2050,7 @@
   root.EarOceanMap = {
     STATIONS: STATIONS,
     THEATERS: THEATERS,
+    mapKey: mapKey,
     createMap: createMap
   };
 })(typeof window !== "undefined" ? window : globalThis);

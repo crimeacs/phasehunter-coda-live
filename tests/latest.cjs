@@ -173,6 +173,88 @@ async function run(browser, name, query, latest, check, options = {}) {
           await page.locator('#playBtn[aria-pressed="true"]').waitFor();
         }, {viewport,feed:[{...call,id:"saved",timestamp_utc:utc}]});
     }
+    // A strong 22 Hz pulse and two later, weaker times. The save time, recording
+    // clock, source offset and acoustic cue must remain distinct.
+    const wave = Buffer.from(sample.infrasound.audio_10x_wav_b64, "base64");
+    const at = wave.indexOf("data") + 8;
+    for (let i=at; i<wave.length; i+=2) {
+      const t = (i-at)/800;
+      wave.writeInt16LE(Math.round(25000*Math.sin(2*Math.PI*22*t)*Math.exp(-100*(t-3.4)**2)), i);
+    }
+    const focused = {...callRow("fin",.999), preset:"ooi_slope_live", is_live:true,
+      sample_id:"ooi_slope_live_20261221T053457Z_60",station_name:"OOI Oregon Slope Base",
+      recording_utc:"2026-12-21T05:30:00Z", lat:44.5152,lon:-125.3895,
+      infrasound:{pulse_times_s:[5.42,3.4,5.79],audio_10x_wav_b64:wave.toString("base64")}};
+    const pinned = "?preset="+focused.preset+"&sample="+focused.sample_id;
+    for (const viewport of [{width:1350,height:872},{width:390,height:740}]) {
+      await run(browser,"same recording, instrument, band and playhead at "+viewport.width,
+        viewport.width===390?pinned:labUrl,focused,async ({page,banner,ids,streams}) => {
+          await banner.waitFor({state:"visible"});
+          assert.equal(await page.locator("#preset").inputValue(),focused.preset);
+          assert.match(await page.locator("#focusStation").textContent(),/Oregon Slope Base .*HYDBBA102 .*10–40 Hz/);
+          assert.match(await page.locator("#focusClock").textContent(),/05:30:03.4 UTC/);
+          assert.match(await page.locator("#jumpCaption").textContent(),/pulse peak ≈ 3.4 s/);
+          const cue = "03.40 / 06.00 s";
+          const plot=page.locator("#plot"), code=page.locator("#timecode");
+          assert.equal(await code.textContent(),cue);
+          assert.equal(await plot.getAttribute("aria-label"),await page.locator("#latestSpectrum").getAttribute("aria-label"));
+          const frame=await plot.boundingBox();
+          assert.ok(frame.y>=0 && frame.y+frame.height<=viewport.height);
+          const marker=page.locator('.eom-marker.is-active[data-station="ooi_slope_live"]');
+          assert.ok(await marker.isVisible());
+          const m=await marker.boundingBox(), card=await banner.boundingBox();
+          assert.ok(m.x>=card.x+card.width || m.y>=card.y+card.height || m.y+m.height<=card.y);
+          await plot.click({position:{x:100,y:80}});
+          assert.notEqual(await code.textContent(),cue);
+          await page.locator("#toggleFull").click();
+          assert.match(await plot.getAttribute("aria-label"),/ribbon/);
+          await page.locator("#latestJump").click();
+          assert.equal(await code.textContent(),cue);
+          assert.match(await plot.getAttribute("aria-label"),/10 to 40 Hz/);
+          await page.locator("#latestFastBtn").click();
+          await page.waitForFunction(t=>document.querySelector("#timecode").textContent!==t,cue);
+          await page.locator("#latestFastBtn").click();
+          assert.equal(await code.textContent(),cue);
+          await page.locator("#latestBannerPlayBtn").click();
+          await page.locator('#playBtn[aria-pressed="true"]').waitFor();
+          await page.locator("#latestBannerPlayBtn").click();
+          await page.locator("#jumpDetection").click();
+          assert.equal(await code.textContent(),cue);
+          assert.deepEqual(ids,[focused.sample_id]);
+          assert.deepEqual(streams,[]);
+          await page.locator("#goLiveBtn").click();
+          await page.waitForFunction(()=>!location.search.includes("sample=") && document.getElementById("focusBar").hidden);
+          assert.match(await plot.getAttribute("aria-label"),/ribbon/);
+        }, {viewport});
+    }
+    await run(browser, "accelerated OBS preview uses the source clock",labUrl,
+      {...focused,preset:"ooi_axial_obs_live",sample_id:"obs_0",station_name:"OBS",
+        audio_time_compression_x:10,audio_wav_b64:wave.toString("base64")},
+      async ({page,banner})=>{
+        await banner.waitFor({state:"visible"});
+        assert.equal(await page.locator("#timecode").textContent(),"03.40 / 06.00 s");
+        assert.ok(await page.locator("#latestFastBtn").isHidden());
+        await page.locator("#plot").click({position:{x:700,y:80}});
+        assert.match(await page.locator("#timecode").textContent(),/^03\.0\d /);
+      });
+    await run(browser, "a pinned recording never changes instruments on mismatch",pinned,archive,
+      async ({page,ids,streams})=>{
+        await page.waitForFunction(()=>document.getElementById("status").innerText.includes("did not match"));
+        assert.deepEqual(ids,[focused.sample_id]);
+        assert.deepEqual(streams,[]);
+        assert.ok(await page.locator("#focusBar").isHidden());
+      });
+    await run(browser, "library replay closes the drawer on the selected saved detection",labUrl,null,
+      async ({page,loaded,ids})=>{
+        await loaded(lab,0);
+        await page.locator("#drawerToggleBtn").click();
+        await page.locator(".eop-replay-btn").first().click();
+        await page.locator("#latestJump").waitFor({state:"visible"});
+        assert.equal(await page.locator("#inspectorDrawer").getAttribute("aria-hidden"),"true");
+        assert.match(await page.locator("#latestWhaleEyebrowText").innerText(),/SAVED DETECTION/);
+        assert.deepEqual(ids,[focused.sample_id]);
+        assert.equal(await page.locator("#preset").inputValue(),focused.preset);
+      },{replay:focused, feed:[{...focused,id:"saved",timestamp_utc:utc}]});
     const sonar = {version:"sonar-1",status:"flagged",score:.984,band_hz:[15500,22000],
       period_s:1.225,repetitions:5,span_s:4.9,blocked:["coda"]};
     const mixed = {...callRow("fin"),sonar};

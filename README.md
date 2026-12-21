@@ -14,6 +14,12 @@ The home page and live station links open the newest playable qualifying whale c
 
 While the page is visible, it checks once a minute for a newer candidate. **New candidate** opens the updated recording without interrupting playback when the alert first arrives. **Listen** plays the saved clip. **Hear 10×** speeds up a blue or fin candidate’s low-frequency band where available. **Go live** returns to the selected hydrophone. [Open Orcasound Lab live](https://crimeacs.github.io/phasehunter-coda-live/?preset=orcasound_lab_live&live=1) to bypass replay.
 
+## Replay a detection
+
+[Open the Oregon Slope Base example](https://crimeacs.github.io/phasehunter-coda-live/?preset=ooi_slope_live&sample=ooi_slope_live_20261221T053457Z_0). The saved recording opens on hydrophone HYDBBA102 at the low-frequency pulse near 3.4 seconds. The highlight and lower track share the same spectrogram. Select either the highlight or the active station marker to return to that moment after seeking. **Full spectrum** shows the higher-frequency context. Press **C** to copy a link that keeps the same station and saved recording even if the latest candidate changes.
+
+For a whale call the model scores a six-second window. The marker estimates the strongest sound in the displayed band within that window. For a low-frequency peak within 0.2 seconds of a recorded 14–35 Hz pulse, the marker uses that pulse time. The sound source and call onset remain unverified. A coda uses its first accepted click triplet. Recorded time, when available, comes from the source clock. **Listen** starts up to half a second before the marker. **Hear 10×** plays the entire available low-frequency excerpt with the cursor following the original recording time.
+
 ## Reading the detectors
 
 The **interference score** measures resemblance to sonar-like pings. Select it on the recording card or in the water column to inspect timing, frequency, waveform similarity and any affected detectors. The **Ping flags** filter in the Whale Library includes possible and stronger matches. A flag alone cannot identify the source. If the server withholds alerts for a particular detector, another whale call in a separate band can still qualify. The whale and interference scores are separate and uncalibrated.

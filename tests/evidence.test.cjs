@@ -318,3 +318,41 @@ test("sonar-like interference scores are distinct from missing or invalid screen
   }
   assert.doesNotMatch(review.sonar({sonar:{...pings,score:1.1,period_s:-1}}).detail,/score|Interval/);
 });
+
+require("../replay_focus.js");
+const focus = globalThis.ReplayFocus;
+test("coda jump uses the first accepted triplet, including a zero start", () => {
+  const clip = {duration_s:6, codas:[
+    {click_times_s:[3,3.1,3.2]},
+    {click_times_s:[.1,1,1.2,1.4], accepted_starts_s:[1]},
+    {click_times_s:[.25,.5,.7], multi_whale_overlap:true}
+  ]};
+  assert.equal(review.firstCodaStart(clip),1);
+  clip.codas.push({click_times_s:[0,.14,.3]});
+  assert.equal(review.firstCodaStart(clip),0);
+  assert.equal(review.firstCodaStart({duration_s:1,codas:[group]}),null);
+});
+test("acoustic cue window follows the reviewed call offset and rejects a different window", () => {
+  const a = {...callClip(), duration_s:12, offset_s:90};
+  const b = structuredClone(a);
+  const hit = review.detection(a);
+  assert.equal(focus.windowStart(a,hit),null);
+  a.whale_calls.verification.blue.offset_s = 3;
+  b.whale_calls.verification.blue.offset_s = 6;
+  assert.equal(focus.windowStart(a,hit),3);
+  assert.equal(review.sameDetection(a,b),false);
+  b.whale_calls.verification.blue.offset_s = 7;
+  assert.equal(focus.windowStart(b,hit),null);
+  b.whale_calls.humpback_extension = {offset_s:6};
+  assert.equal(focus.windowStart(b,{version:"humpback-1"}),6);
+});
+test("fast track sample rate and duration must match the physical clock", () => {
+  const audio = require("../boot_s09.json").infrasound.audio_10x_wav_b64;
+  assert.equal(focus.lowSamples(audio,6).length,2400);
+  assert.equal(focus.lowSamples(audio,5),null);
+  assert.equal(focus.lowSamples(audio.substring(0,6000),6),null);
+  assert.equal(focus.lowSamples("bad",6),null);
+  const changed = Buffer.from(audio,"base64");
+  changed.writeUInt32LE(8000,24);
+  assert.equal(focus.lowSamples(changed.toString("base64"),6),null);
+});

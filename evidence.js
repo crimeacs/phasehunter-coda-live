@@ -97,20 +97,30 @@
       alert:alert || blocked.length > 0, blocked:blocked};
   }
 
-  function validGroup(group) {
-    if (!group || group.multi_whale_overlap) return false;
+  function groupStart(group) {
+    if (!group || group.multi_whale_overlap) return;
     var times = group.click_times_s || (group.clicks || []).map(function (c) { return c.t; });
-    if (!Array.isArray(times) || times.length < 3) return false;
+    if (!Array.isArray(times) || times.length < 3) return;
     // The server may validate a triplet inside a longer group with echoes.
     // Keep the group if any accepted start has two valid successive gaps.
     var starts = group.accepted_starts_s;
     function validGap(dt) { return dt >= 0.012 - 1e-8 && dt <= 0.650 + 1e-8; }
-    return times.some(function (t, i) {
+    return times.find(function (t, i) {
       if (i + 2 >= times.length || !times.slice(i, i + 3).every(Number.isFinite) || t < 0) return false;
       if (starts !== undefined && (!Array.isArray(starts) ||
           !starts.some(function (s) { return Number.isFinite(s) && Math.abs(s - t) <= 0.0001; }))) return false;
       return validGap(times[i + 1] - t) && validGap(times[i + 2] - times[i + 1]);
     });
+  }
+
+  function validGroup(group) {
+    return Number.isFinite(groupStart(group));
+  }
+  function firstCodaStart(item) {
+    var starts = (item.codas || []).map(groupStart).filter(function (t) {
+      return Number.isFinite(t) && t < item.duration_s;
+    });
+    return starts.length ? Math.min.apply(null, starts) : null;
   }
 
   // The local ONNX preview has no server-side second stage. Show only aligned
@@ -244,7 +254,10 @@
       var x = a.whale_calls.humpback_extension, y = b.whale_calls.humpback_extension;
       return x.vote === y.vote && x.offset_s === y.offset_s && x.guard_score === y.guard_score;
     }
-    return first.kind !== "call" || verifiedVote(a, first.species) === verifiedVote(b, first.species);
+    if (first.kind !== "call") return true;
+    var left = a.whale_calls.verification[first.species];
+    var right = b.whale_calls.verification[first.species];
+    return left.vote === right.vote && (left.offset_s == null || left.offset_s === right.offset_s);
   }
   function recordingUtc(item) {
     if (!item || !Number.isFinite(Date.parse(item.recording_utc))) return "";
@@ -329,7 +342,7 @@
       (!item.recording_utc || !data.recording_utc || Date.parse(data.recording_utc) === Date.parse(item.recording_utc)) &&
       (item.offset_s == null || data.offset_s === item.offset_s));
   }
-  root.WhaleReview = {scores: scores, format: format, vessel: vessel, sonar: sonar,
+  root.WhaleReview = {firstCodaStart: firstCodaStart, scores: scores, format: format, vessel: vessel, sonar: sonar,
     blockedBySonar: blockedBySonar, mergeSonar: mergeSonar, isCandidate: isCandidate,
     headline: headline, interpret: interpret, prepare: prepare, localGroups: localGroups,
     excluded: excluded, detection: detection, sameDetection: sameDetection, callNotes: callNotes, recordingUtc: recordingUtc,
