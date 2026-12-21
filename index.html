@@ -223,6 +223,16 @@
               </div>
             </div>
 
+            <!-- Salish Sea Multi-Node Corroborator -->
+            <div class="eop-corroborate-card" id="corroborateCard" aria-label="Salish Sea Multi-Node Acoustic Corroborator" hidden>
+              <div class="eop-corr-head">
+                <span class="eop-corr-title">Salish Sea Multi-Node Corroborator</span>
+                <span class="eop-corr-badge is-idle" id="corroborateBadge">SCANNING</span>
+              </div>
+              <div class="eop-corr-summary" id="corroborateSummary">Checking Bush Point &harr; Port Townsend &harr; Orcasound Lab corridor&hellip;</div>
+              <div class="eop-corr-meta" id="corroborateMeta"></div>
+            </div>
+
             <div class="eop-caveat-box" id="decoderCaveat">
               <span class="eop-caveat-icon" aria-hidden="true">?</span>
               <span>Acoustic pattern match from cetacean bioacoustics literature — not a literal translation.</span>
@@ -518,14 +528,15 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
             </div>
 
             <div class="ph-preset-pills" id="presetPills" role="group" aria-label="Global hydrophone station switcher">
-              <button type="button" class="ph-preset-pill is-3d-pill is-active" data-preset="s09_norway_3d" aria-pressed="true"><span class="ph-dot"></span>Norway 3D</button>
-              <button type="button" class="ph-preset-pill is-3d-pill is-live-pill" data-preset="ooi_axial_obs_live" aria-pressed="false"><span class="ph-dot"></span>Axial 3C OBS</button>
-              <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_lab_live" aria-pressed="false"><span class="ph-dot"></span>Orcasound Lab</button>
-              <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_bush_point_live" aria-pressed="false"><span class="ph-dot"></span>Bush Point</button>
-              <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_port_townsend_live" aria-pressed="false"><span class="ph-dot"></span>Port Townsend</button>
-              <button type="button" class="ph-preset-pill is-live-pill" data-preset="ooi_axial_live" aria-pressed="false"><span class="ph-dot"></span>OOI Axial 64k</button>
-              <button type="button" class="ph-preset-pill" data-preset="mbari_2022_whales" aria-pressed="false">MBARI 3-Whale</button>
-              <button type="button" class="ph-preset-pill" data-preset="mbari_2025_discovery" aria-pressed="false">MBARI 2025</button>
+              <button type="button" class="ph-preset-pill is-3d-pill is-active" data-preset="s09_norway_3d" aria-pressed="true"><span class="ph-dot"></span>Norway 4-Ch (Dec 29)</button>
+              <button type="button" class="ph-preset-pill is-3d-pill" data-preset="s09_norway_dec01_3d" aria-pressed="false"><span class="ph-dot"></span>Norway 4-Ch (Dec 01)</button>
+              <button type="button" class="ph-preset-pill is-3d-pill" data-preset="s08_hiceas_hawaii_6ch" aria-pressed="false"><span class="ph-dot"></span>Hawaii 6-Ch (S08)</button>
+              <button type="button" class="ph-preset-pill is-3d-pill" data-preset="s06_dominica_vertical_4ch" aria-pressed="false"><span class="ph-dot"></span>Dominica 4-Ch (S06)</button>
+              <button type="button" class="ph-preset-pill is-3d-pill is-live-pill" data-preset="ooi_axial_obs_live" aria-pressed="false"><span class="ph-dot"></span>Axial 3C OBS (Confounder)</button>
+              <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_lab_live" aria-pressed="false"><span class="ph-dot"></span>Orcasound Lab (1-Ch Scout)</button>
+              <button type="button" class="ph-preset-pill is-live-pill" data-preset="ooi_axial_live" aria-pressed="false"><span class="ph-dot"></span>OOI Axial 64k (1-Ch Scout)</button>
+              <button type="button" class="ph-preset-pill" data-preset="mbari_2022_whales" aria-pressed="false">MBARI 3-Whale (1-Ch Scout)</button>
+              <button type="button" class="ph-preset-pill" data-preset="mbari_2025_discovery" aria-pressed="false">MBARI 2025 (1-Ch Scout)</button>
             </div>
 
             <div class="lab-offset-row">
@@ -564,15 +575,15 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
               <summary>Raw JSON Payload &amp; Scientific Caveats</summary>
               <div class="raw-caveat-copy">
                 <p><strong>Scientific caveat:</strong> Click/coda detections, inter-click intervals, and behavioral descriptions are descriptive bioacoustic measurements — not literal whale translation, syntax, or intent.</p>
-                <p><strong>Sources:</strong> Live Orcasound 48 kHz HLS (CC BY-NC-SA 4.0), NSF/OOI 64 kHz &amp; 3C OBS MiniSEED, MBARI MARS 256 kHz (CC-BY-4.0), ETH WhaleSonic S09 100 kHz (CC-BY-4.0).</p>
-                <p><strong>Localization honesty:</strong> Single-hydrophone streams display an Omnidirectional Range Proxy. Only the 4-channel tetrahedral S09 array provides true 3D TDOA bearings.</p>
+                <p><strong>Sources:</strong> ETH WhaleSonic S09 4-Ch 100 kHz (CC-BY-4.0), NOAA HICEAS S08 6-Ch 500 kHz (10.25921/e12p-gj65), Jacobs et al. S06 Dominica 4-Ch 288 kHz Vertical Array (CC-BY-4.0), MBARI MARS 256 kHz (CC-BY-4.0, 1-ch scout), NSF/OOI 64 kHz &amp; 200 Hz OBS confounder, Orcasound 48 kHz HLS (CC BY-NC-SA 4.0, 1-ch scout).</p>
+                <p><strong>Physics honesty:</strong> Unreliable spherical-spreading <code>dist_m</code> proxy removed; multi-hydrophone arrays report unit-sphere bearing-sweep kinematics (°/s) and TDOA residuals (ms) keyed by stable <code>cluster_id</code>. Acoustic size requires ≥20 on-axis clicks with stable ensemble IPI IQR ≤ 0.50 ms.</p>
               </div>
               <pre id="jsonOut" class="ph-json-pre">{}</pre>
             </details>
           </div>
 
           <div class="drawer-credits">
-            <a href="https://huggingface.co/crimeacs/PhaseHunter-Coda" target="_blank" rel="noopener noreferrer">PhaseHunter-Coda v3</a> ·
+            <a href="https://huggingface.co/crimeacs/PhaseHunter-Coda" target="_blank" rel="noopener noreferrer">PhaseHunter-Coda v4 (Hybrid TKEO)</a> ·
             <a href="https://github.com/DenisSergeevitch/whales2human/pull/296" target="_blank" rel="noopener noreferrer">whales2human PR #296</a>
           </div>
         </section>
@@ -625,16 +636,19 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
       <button type="button" id="radioBtn" class="tbtn" aria-pressed="false" title="Continuous Ocean Radio (R)">Radio</button>
 
       <select id="preset" class="feed-select" aria-label="Active hydrophone stream">
-        <option value="s09_norway_3d" selected>Norway 16-Ch 3D Array — S09 100 kHz</option>
-        <option value="ooi_axial_obs_live">LIVE OOI Axial 3C OBS 200 Hz (2,608 m)</option>
-        <option value="orcasound_lab_live">LIVE Orcasound Lab — Haro Strait (~12 m)</option>
-        <option value="orcasound_bush_point_live">LIVE Bush Point — Puget Sound (~15 m)</option>
-        <option value="orcasound_port_townsend_live">LIVE Port Townsend — WA (~10 m)</option>
-        <option value="ooi_axial_live">LIVE OOI Axial Seamount 64 kHz (2,608 m)</option>
-        <option value="ooi_slope_live">LIVE OOI Oregon Slope 64 kHz (2,908 m)</option>
-        <option value="mbari_2022_whales">MBARI Monterey Canyon — 3-Whale Coda</option>
-        <option value="mbari_2025_discovery">MBARI 2025 Discovery — 256 kHz Candidate</option>
-        <option value="mbari_2022_quiet">MBARI MARS 256 kHz — Quiet Control</option>
+        <option value="s09_norway_3d" selected>Norway 4-Ch 3D Array — S09 Dec 29 (100 kHz)</option>
+        <option value="s09_norway_dec01_3d">Norway 4-Ch 3D Array — S09 Dec 01 (100 kHz)</option>
+        <option value="s08_hiceas_hawaii_6ch">Hawaii 6-Ch Towed Array — S08 HICEAS (500→100 kHz)</option>
+        <option value="s06_dominica_vertical_4ch">Dominica 4-Ch Vertical Array — S06 80 m (288→72 kHz)</option>
+        <option value="ooi_axial_obs_live">LIVE OOI Axial 3C OBS 200 Hz Confounder (2,608 m)</option>
+        <option value="orcasound_lab_live">LIVE Orcasound Lab — 1-Ch Presence Scout (~12 m)</option>
+        <option value="orcasound_bush_point_live">LIVE Bush Point — 1-Ch Presence Scout (~15 m)</option>
+        <option value="orcasound_port_townsend_live">LIVE Port Townsend — 1-Ch Presence Scout (~10 m)</option>
+        <option value="ooi_axial_live">LIVE OOI Axial Seamount 64 kHz — 1-Ch Scout (2,608 m)</option>
+        <option value="ooi_slope_live">LIVE OOI Oregon Slope 64 kHz — 1-Ch Scout (2,908 m)</option>
+        <option value="mbari_2022_whales">MBARI Monterey Canyon — 1-Ch Presence Scout (256 kHz)</option>
+        <option value="mbari_2025_discovery">MBARI 2025 Discovery — 1-Ch Presence Scout (256 kHz)</option>
+        <option value="mbari_2022_quiet">MBARI MARS 256 kHz — Quiet Control (1-Ch)</option>
       </select>
 
       <label class="vol-wrap" for="volumeSlider" title="Playback volume">

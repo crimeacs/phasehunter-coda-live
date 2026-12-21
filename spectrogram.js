@@ -2261,9 +2261,8 @@
           var elStr = isFiniteNum(nck.el_deg) ? (nck.el_deg.toFixed(1) + '°') : '—';
           rows.push(['az / el', azStr + ' / ' + elStr, '#38bdf8']);
         }
-        if (isFiniteNum(nck.dist_m)) {
-          var distLabel = info.localizationMode === 'omnidirectional_range_proxy' ? 'range (proxy)' : 'range';
-          rows.push([distLabel, Math.round(nck.dist_m) + ' m', '#a78bfa']);
+        if (isFiniteNum(nck.tdoa_resid_ms)) {
+          rows.push(['TDOA resid', nck.tdoa_resid_ms.toFixed(3) + ' ms', '#a78bfa']);
         }
         if (isFiniteNum(nck.mag_db)) {
           rows.push(['level', nck.mag_db.toFixed(1) + ' dB', '#fb7185']);

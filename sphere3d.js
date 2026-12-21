@@ -193,7 +193,8 @@
         azStart: first ? first.dir.az : null, azEnd: first ? last.dir.az : null, azSweep: sweep,
         angSpeed: span >= 0.05 ? Math.abs(sweep) / span : null,
         elMedian: median(located.map(function (c) { return c.dir.el; })),
-        distMedian: median(g.clicks.map(function (c) { return c.dist_m; }).filter(isNum))
+        tdoaResidMed: median(g.clicks.map(function (c) { return c.tdoa_resid_ms; }).filter(isNum)),
+        distMedian: null
       };
     }
     function ipiStats(g) {
@@ -209,14 +210,15 @@
         var id = getClusterKey(w);
         var ipi = ipiStats(groups[id]);
         return {
-          clusterId: id, label: String(w.whale_id || 'W' + i),
+          clusterId: id, label: 'W' + String(id),
           nClicks: firstNum(w.n_clicks, groups[id] ? groups[id].clicks.length : 0),
           azStart: numOrNull(w.az_start_deg), azEnd: numOrNull(w.az_end_deg), azSweep: numOrNull(w.az_sweep_deg),
-          angSpeed: w.n_clicks > 1 ? numOrNull(w.ang_speed_deg_s) : null,
-          elMedian: numOrNull(w.el_median_deg), distMedian: numOrNull(w.dist_median_m),
+          angSpeed: w.n_clicks > 1 ? numOrNull(w.bearing_sweep_deg_s !== undefined ? w.bearing_sweep_deg_s : w.ang_speed_deg_s) : null,
+          elMedian: numOrNull(w.el_median_deg), distMedian: null,
+          tdoaResidMed: numOrNull(w.tdoa_resid_median_ms),
           ipiMs: numOrNull(w.ipi_ms), ipiN: firstNum(w.ipi_n_valid, ipi.n), ipiLo: ipi.lo, ipiHi: ipi.hi,
           ipiIqrMs: numOrNull(w.ipi_iqr_ms), ipiQuality: typeof w.ipi_quality === 'string' ? w.ipi_quality : null,
-          lengthM: numOrNull(w.est_length_m)
+          lengthM: w.ipi_quality === 'locked' ? numOrNull(w.est_length_m) : null
         };
       });
     } else {
@@ -452,9 +454,9 @@
       var colorIdx = clusterColorIdx(key);
       var magDb = isNum(c.mag_db) ? c.mag_db : null;
       var magNorm = magDb === null ? p : clamp((magDb - magLo) / (magHi - magLo), 0, 1);
-      var distM = isNum(c.dist_m) && c.dist_m > 0 ? c.dist_m : null;
+      var distM = null;
       var dir = model.mode === MODE_3D ? clickDirection(c) : null;
-      var r = distM === null ? 1.0 : rangeToRadius(distM, model.distScaleMax);
+      var r = 1.0;
       maxT = Math.max(maxT, t);
 
       if (!byKey[keyStr]) {

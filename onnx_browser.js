@@ -13,7 +13,7 @@
 (function (root) {
   "use strict";
 
-  var ONNX_URL = "https://huggingface.co/crimeacs/PhaseHunter-Coda/resolve/main/phasehunter_coda_v3.onnx";
+  var ONNX_URL = "https://huggingface.co/crimeacs/PhaseHunter-Coda/resolve/main/phasehunter_coda_v4.onnx";
   var WASM_PATHS = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
   var MODEL_SIZE_BYTES = 10862056;
   var MODEL_VERSION = "PhaseHunter-Coda v3 (ONNX in-browser)";
