@@ -1,6 +1,6 @@
 /* Ear of Poseidon — Dark Bathymetric Ocean Map (Palantir Gaia-inspired)
- * Powered by Leaflet (window.L) with CartoDB Dark Matter tiles and a resilient
- * #04080e tactical ocean-grid fallback when tiles fail or Leaflet is unavailable.
+ * Powered by Leaflet (window.L) with zero-API-key Esri World Ocean Base
+ * seafloor bathymetry tiles (dark-inverted) and a resilient #04080e ocean-grid fallback.
  *
  * Zero build tools. Exports: window.EarOceanMap = { STATIONS, THEATERS, createMap }
  */
@@ -8,7 +8,7 @@
   "use strict";
 
   var STYLE_TAG_ID = "ear-ocean-map-styles";
-  var TILE_URL = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+  var TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}";
   var DEFAULT_OCEAN_BG = "#04080e";
 
   /* ── 9 Verified Hydrophone & 3C OBS Stations ─────────────────────────────── */
@@ -267,7 +267,7 @@
       "  color: var(--text-primary, #ecf5ff);",
       "}",
       ".eom-host .leaflet-tile-pane {",
-      "  filter: brightness(0.84) contrast(1.12) saturate(0.72) hue-rotate(4deg);",
+      "  filter: invert(1) hue-rotate(192deg) brightness(0.68) contrast(1.20) saturate(1.15);",
       "}",
       /* Subtle bathymetric grid overlay (always faint; intensifies on tile fallback) */
       ".eom-host::after {",
@@ -985,8 +985,8 @@
 
     var tileErrorCount = 0;
     var tileLayer = L.tileLayer(TILE_URL, {
-      subdomains: "abcd",
-      maxZoom: 19,
+      maxNativeZoom: 13,
+      maxZoom: 18,
       crossOrigin: true
     });
 
