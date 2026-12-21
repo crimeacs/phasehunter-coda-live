@@ -66,6 +66,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .live-head{position:absolute;left:var(--edge);top:clamp(32px,5vw,64px);width:min(420px,28vw);z-index:1;pointer-events:none}
 .live-head h2{font-size:clamp(32px,3.7vw,58px)}
 .live-head p{margin-top:18px;max-width:38ch}
+.live-head .now{display:flex;gap:12px;font-size:17px;line-height:1.4;font-variant-numeric:tabular-nums}
+.now i{flex:none;width:12px;height:12px;margin-top:6px;border-radius:50%;background:var(--mist)}
+.now b{font-weight:700}
+.now[data-live=yes] i{background:var(--buoy);animation:beat 2s ease-out infinite}
+.now[data-live=yes] b{color:var(--buoy)}
+#stations button.fresh{animation:beat 1.4s ease-out}
+#stations span span{font-variant-numeric:tabular-nums}
+@keyframes beat{0%{box-shadow:0 0 0 0 rgba(255,208,46,.75)}70%,100%{box-shadow:0 0 0 14px rgba(255,208,46,0)}}
+@media (prefers-reduced-motion:reduce){.now i,#stations button.fresh{animation:none!important}}
 #stations button{position:absolute;left:0;top:0;display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 16px 4px 4px;border-radius:99px;background:var(--water);text-align:left;line-height:1.2;white-space:nowrap;will-change:transform}
 #stations button[hidden],.place-name[hidden]{display:none}
 #stations i{flex:none;width:36px;height:36px;border-radius:50%;background:var(--buoy);color:var(--ink);display:grid;place-items:center}
@@ -142,7 +151,7 @@ footer b{color:var(--ink);font-weight:650}
   .scene{position:relative;inset:auto;height:480px}
   .sea-tools{position:static;padding:0 var(--edge);flex-direction:column;align-items:center;gap:8px}
   .switch{width:100%;max-width:360px}.switch button{flex:1;padding:9px 6px;font-size:15px}
-  #stations b{font-size:15px}#stations span span{display:none}
+  #stations b{font-size:15px}#stations span span{font-size:13px}
   .water{height:92px}
   .flag{grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
   .flag canvas,.flag .share{grid-column:1/-1;width:100%}

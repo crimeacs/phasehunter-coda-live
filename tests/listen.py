@@ -53,6 +53,7 @@ def flag(pg, url):
 def offline(pg, url):
     pg.route("**/*amazonaws.com/**", lambda r: r.abort()); pg.route("**/*modal.run/**", lambda r: r.abort())
     pg.goto(url + "#live"); pg.wait_for_function("document.querySelectorAll('#stations button:disabled').length === 8")
+    assert pg.get_attribute("#now", "data-live") == "no"
     pg.click("[data-v=norway]"); pg.click("#stations button:has-text(\"Play the clicks\")"); pg.wait_for_function("level() > 0.02")  # saved with the page
     assert pg.is_hidden("#flag"); pg.click("#play"); pg.wait_for_selector("#play.on")
 CLASH = '''(() => { const r = e => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -69,15 +70,22 @@ def sea(pg, url):
     pg.set_viewport_size({"width": 1440, "height": 900}); pg.click("[data-v=pacific]")
     pg.locator("#stations button:enabled:visible").first.click(); pg.wait_for_function("/, recorded/.test(document.getElementById('live-status').textContent)", timeout=30000); pg.wait_for_function("level() > 0.0002")
     pg.click("[data-v=norway]"); pg.click("#stations button:has-text(\"Play the clicks\")"); pg.wait_for_function("/Norway/.test(document.getElementById('live-status').textContent)"); pg.wait_for_function("level() > 0.02")
+def proof(pg, url):  # the live claim has to follow the stream, not the page
+    pg.goto(url + "#live"); pg.wait_for_selector("#now[data-live=yes]", timeout=20000)
+    a = pg.inner_text("#now-time"); pg.wait_for_timeout(2100); assert a != pg.inner_text("#now-time"), "clock is not ticking"
+    ages = pg.evaluate("[...document.querySelectorAll('#stations button:enabled')].map(b => +(b.textContent.match(/from (\\d+) s ago/) || [])[1]).filter(Boolean)"); assert ages and max(ages) < 185, ages
+    seen = pg.evaluate("new Promise(r => { const t = setTimeout(() => r(false), 40000); new MutationObserver(m => { if (m.some(x => x.target.classList.contains('fresh'))) { clearTimeout(t); r(true); } }).observe(document.getElementById('stations'), { subtree: true, attributeFilter: ['class'] }); })"); assert seen, "no new sound arrived in 40 s"
+    for place, word in (("pacific", "Not live"), ("norway", "2023")): pg.click(f"[data-v={place}]"); assert "Not live" in pg.inner_text("#now") and word in pg.inner_text("#now")
 def nowebgl(pg, url):
     pg.add_init_script("const G = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : G.call(this, k, ...a); }")
     pg.goto(url + "#live"); pg.wait_for_selector(".flat #stations button:enabled"); assert pg.locator("#stations button:visible").count() > 2
 def layout(pg, url):
+    import re; names = re.findall(r"^(?:async )?function (\w+)", (ROOT / "listen.js").read_text(), re.M); assert len(names) == len(set(names)), "a function name is used twice"
     for w, h in ((320, 640), (390, 844), (768, 1024), (1024, 700), (1440, 900), (1920, 1080)):
         pg.set_viewport_size({"width": w, "height": h}); pg.goto(url); pg.wait_for_timeout(300)
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
         assert pg.evaluate("document.getElementById('play').getBoundingClientRect().bottom <= innerHeight"), f"play button below the fold at {w}x{h}"
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, nowebgl, layout)}
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, proof, nowebgl, layout)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()

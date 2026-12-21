@@ -228,11 +228,35 @@ for (const s of [...STATIONS, ...DEEP, ARRAY]) {
   b.onclick = () => s.depth || s.file ? playDeep(s) : playLive(s); b.disabled = !s.file; s.place = s.file ? "norway" : s.depth ? "pacific" : "salish"; $("stations").append(b);
   window.Sea.pin({ ...s, el: b });
 }
+/* Proof that it is live: when did each microphone last send sound? The stream's own timestamps answer that. */
+let skew = 0;                                                            // visitor clocks can be wrong, so borrow the server's
+fetch("favicon.svg", { method: "HEAD", cache: "no-store" }).then(r => { const d = Date.parse(r.headers.get("Date")); if (d) skew = d - Date.now(); }).catch(() => {});
+const now = () => Date.now() + skew;
+async function heard(s) {
+  const r = await fetch(s.stream, { method: "HEAD", cache: "no-store" }), at = Date.parse(r.headers.get("Last-Modified"));
+  if (!r.ok || !at) throw 0;
+  if (s.at && at > s.at) { s.button.classList.remove("fresh"); void s.button.offsetWidth; s.button.classList.add("fresh"); }   // new sound just arrived
+  s.at = at; return now() - at < 180000;
+}
+const TITLES = { salish: "Now listen to the ocean, live.", pacific: "Listen from the deep sea floor.", norway: "See where each click came from." };
+function showLive() {
+  const place = sea.dataset.place, on = STATIONS.filter(s => !s.button.disabled), box = $("now");
+  for (const s of on) if (s.at) s.sub.textContent = `Live, sound from ${Math.max(1, Math.round((now() - s.at) / 1000))} s ago`;
+  if (place === "salish") {
+    box.dataset.live = !asked ? "wait" : on.length ? "yes" : "no";
+    $("now-state").textContent = !asked ? "Checking the microphones" : on.length ? "Live now" : "No microphone is streaming right now";
+    $("now-time").textContent = on.length ? `${new Date(now()).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles" }).toLowerCase()} in Seattle. ${on.length} microphone${on.length > 1 ? "s" : ""} streaming${ships.length ? `, ${ships.length} ship${ships.length > 1 ? "s" : ""} moving` : ""}.` : "";
+  } else {
+    box.dataset.live = "no"; $("now-state").textContent = "Not live.";
+    const t = DEEP.map(s => s.item && Date.parse(s.item.recording_utc || s.item.timestamp_utc)).filter(Boolean);
+    $("now-time").textContent = place === "norway" ? "Recorded 29 December 2023." : t.length ? `Newest recording: ${ago(new Date(Math.max(...t)).toISOString())}.` : "Saved every hour.";
+  }
+}
+let asked = false;
 async function checkStations() {
   await Promise.all([...STATIONS.map(async s => {
     let on = false;
-    try { const r = await fetch(await latest(s.id), { method: "HEAD", cache: "no-store" }); on = r.ok && Date.now() - Date.parse(r.headers.get("Last-Modified")) < 180000; }
-    catch { on = false; }
+    try { s.stream = await latest(s.id); on = await heard(s); } catch { on = false; }
     if (live?.node === s.id) return;
     s.button.disabled = !on; s.sub.textContent = on ? s.note : "Offline right now";
   }), (async () => {
@@ -244,8 +268,13 @@ async function checkStations() {
       s.sub.textContent = `${s.depth.toLocaleString("en-US")} m down` + (s.item ? `, ${ago(when(s.item))}` : ", no recording right now");
     }
   })()]);
-  window.Sea.refresh();
+  asked = true; showLive(); window.Sea.refresh();
 }
+/* While the sea is on screen, ask every 5 seconds and count in between. */
+let watching = false;
+new IntersectionObserver(e => { watching = e[e.length - 1].isIntersecting; }).observe($("sea"));
+setInterval(() => { if (watching && !document.hidden) showLive(); }, 1000);
+setInterval(() => { if (watching && !document.hidden) for (const s of STATIONS) if (!s.button.disabled) heard(s).catch(() => {}); }, 5000);
 
 /* Ships. Only ferries and working vessels are named; private boats are left out. */
 const KINDS = { ferry: "ferry", passenger: "passenger ship", cargo: "cargo ship", tanker: "tanker", tug: "tug" };
@@ -269,7 +298,7 @@ const sea = $("sea"), press = (group, v) => { for (const b of $(group).children)
 let solid = window.Sea.init($("scene")), map = false;
 function flatten() { solid = false; sea.classList.add("flat"); for (const s of [...STATIONS, ...DEEP, ARRAY]) s.button.hidden = s.place !== sea.dataset.place; }
 async function goTo(place, intro) {
-  sea.dataset.place = place; press("sea-place", place); $("sea-about").textContent = ABOUT[place];
+  sea.dataset.place = place; press("sea-place", place); $("sea-about").textContent = ABOUT[place]; $("live-title").textContent = TITLES[place]; showLive();
   if (!solid) return flatten();
   try { await window.Sea.show(place, map, intro); } catch { flatten(); }
 }
