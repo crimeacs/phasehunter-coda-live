@@ -82,6 +82,9 @@
       <button type="button" class="ph-preset-pill is-3d-pill is-active" data-preset="s09_norway_3d" aria-pressed="true">
         <span class="ph-dot" aria-hidden="true"></span>Norway 16-Ch 3D Array
       </button>
+      <button type="button" class="ph-preset-pill is-3d-pill is-live-pill" data-preset="ooi_axial_obs_live" aria-pressed="false">
+        <span class="ph-dot" aria-hidden="true"></span>LIVE 3C OBS Polarization (200 Hz)
+      </button>
       <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_lab_live" aria-pressed="false">
         <span class="ph-dot" aria-hidden="true"></span>LIVE Orcasound Lab — Salish Sea
       </button>
@@ -102,11 +105,16 @@
       </button>
     </div>
 
+    <p class="eop-quiet-hint" id="quietHintBar" role="note">
+      Listening to live seafloor hydrophones &amp; 3-component seismometers. If the last minutes were quiet, pick a confirmed whale encounter above or click any event in <strong>All Previous Detections</strong> to zoom in.
+    </p>
+
     <div class="ph-controls-grid">
       <div class="ph-field">
         <label for="preset">Active Hydrophone Stream</label>
         <select id="preset" class="ph-select">
           <option value="s09_norway_3d" selected>Norway 16-Ch 3D Array — S09 WhaleSonic 100 kHz (2023-12-29)</option>
+          <option value="ooi_axial_obs_live">LIVE OOI Axial Base 3C OBS 200 Hz — Polarized 14–35 Hz SOFAR (OO.AXBA1 · 2,608 m)</option>
           <option value="orcasound_lab_live">LIVE Orcasound Lab — Haro Strait, Salish Sea (~12 m)</option>
           <option value="orcasound_bush_point_live">LIVE Bush Point — Admiralty Inlet, Puget Sound (~15 m)</option>
           <option value="orcasound_port_townsend_live">LIVE Port Townsend — Marine Science Center, WA (~10 m)</option>

@@ -554,6 +554,30 @@ a:hover { color: var(--bio-aqua); text-decoration-color: currentColor; }
   margin-right: 0;
 }
 
+.ph-preset-pill.is-3d-pill.is-live-pill .ph-dot {
+  background: var(--bio-emerald);
+  color: var(--bio-emerald);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+}
+
+/* Editorial 1-line live-status note (phasehunter-live inspired) */
+.eop-quiet-hint {
+  margin: 0;
+  padding: 6px 12px;
+  border-left: 2px solid rgba(94, 234, 212, 0.45);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(5, 16, 32, 0.55);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  letter-spacing: 0.005em;
+}
+
+.eop-quiet-hint strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 /* Dropzone alias for whale_audio.js default dragClass */
 .ph-dropzone.drag-over {
   color: #ecfeff;
@@ -2537,6 +2561,7 @@ button.eop-rhythm-row { cursor: pointer; }
 button.eop-rhythm-row:hover { border-color: var(--border-strong); border-radius: var(--radius-sm); background: rgba(12, 36, 62, 0.6); }
 .eop-rhythm-row.is-source { color: var(--text-primary); }
 .eop-rhythm-row b { font-weight: 600; }
+.eop-rhythm-whale { display: inline-block; padding: 1px 6px; border-radius: 999px; font: 600 0.68rem/1.3 var(--font-mono); color: #f0f9ff; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4); vertical-align: middle; }
 .eop-rhythm-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .eop-rhythm-ticks { position: relative; height: 18px; margin: 0 2px; background: linear-gradient(var(--border-subtle), var(--border-subtle)) center / 100% 1px no-repeat; }
 .eop-rhythm-ticks i { position: absolute; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--bio-aqua); }

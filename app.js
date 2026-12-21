@@ -38,6 +38,7 @@
     orcasound_bush_point_live: true,
     orcasound_port_townsend_live: true,
     ooi_axial_live: true,
+    ooi_axial_obs_live: true,
     ooi_slope_live: true
   };
 
@@ -817,8 +818,14 @@
         if (cd.multi_whale_overlap || !Array.isArray(gaps) || gaps.length < 2 || gaps.length > 11) return null;
         var total = gaps.reduce(function (a, b) { return a + b; }, 0);
         if (!(total > 0)) return null;
-        return { startS: Number(cd.start_s) || 0, durS: total / 1000, code: String(cd.rhythm_code || ""), n: gaps.length + 1,
-          gaps: gaps.map(function (g) { return g / total; }) };
+        return {
+          startS: Number(cd.start_s !== undefined ? cd.start_s : cd.t_start) || 0,
+          durS: total / 1000,
+          code: String(cd.rhythm_code || ""),
+          n: gaps.length + 1,
+          whaleId: cd.whale_id ? String(cd.whale_id) : (cd.cluster_id !== undefined && cd.cluster_id !== null && cd.cluster_id !== "" ? String(cd.cluster_id) : ""),
+          gaps: gaps.map(function (g) { return g / total; })
+        };
       }).filter(Boolean);
     }
 
@@ -859,6 +866,13 @@
         }
         var place = cell("");
         place.appendChild(document.createElement("b")).textContent = win.site;
+        if (coda.whaleId) {
+          var wb = document.createElement("span");
+          wb.className = "eop-rhythm-whale";
+          wb.textContent = coda.whaleId;
+          place.appendChild(document.createTextNode(" "));
+          place.appendChild(wb);
+        }
         place.appendChild(document.createTextNode(" +" + (Math.round((win.offset + coda.startS) * 10) / 10) + " s"));
         var ticks = cell("eop-rhythm-ticks");
         var at = 0;
@@ -2741,15 +2755,16 @@
       }
 
       // Update 3D Underwater Column & Honest Mode Badge
+      var isObs3C = data.localization_mode === "obs_3c_polarization" || (loc && loc.mode === "obs_3c_polarization");
       if (els.sphereModeBadge) {
-        els.sphereModeBadge.textContent = loc.label;
-        els.sphereModeBadge.className = loc.is3D ? "ph-sphere-mode-badge is-3d" : "ph-sphere-mode-badge is-omni";
+        els.sphereModeBadge.textContent = isObs3C ? "3C OBS POLARIZATION · 200 HZ" : loc.label;
+        els.sphereModeBadge.className = (loc.is3D || isObs3C) ? "ph-sphere-mode-badge is-3d" : "ph-sphere-mode-badge is-omni";
       }
       if (els.columnScopeBadge) {
-        els.columnScopeBadge.textContent = "OPEN WATER COLUMN · " + (loc.is3D ? "3D ARRAY" : "SINGLE HYDROPHONE");
+        els.columnScopeBadge.textContent = "OPEN WATER COLUMN · " + (isObs3C ? "3C OBS POLARIZATION" : (loc.is3D ? "3D ARRAY" : "SINGLE HYDROPHONE"));
       }
       if (els.switch3DBtn) {
-        els.switch3DBtn.hidden = Boolean(loc.is3D);
+        els.switch3DBtn.hidden = Boolean(loc.is3D || isObs3C);
       }
       if (sphere) {
         sphere.setData(data);

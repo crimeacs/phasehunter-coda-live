@@ -157,6 +157,29 @@
       sourceNote: "Manually audited absent date (yn_audit=0); ocean noise control",
       defaultMoments: []
     },
+    ooi_axial_obs_live: {
+      id: "ooi_axial_obs_live",
+      mode: "LIVE",
+      modeClass: "is-live",
+      title: "OO.AXBA1 Axial Base 3C OBS · 200 Hz",
+      shortTitle: "OO.AXBA1 · 3C OBS 200 Hz",
+      subtitle: "OO.AXBA1 Axial Base 3C OBS · 2,608 m · EarthScope Live · 200 Hz · Jurkevics 3C Polarization",
+      region: "Axial Seamount Base (OO.AXBA1 · EarthScope Live)",
+      refDes: "OO.AXBA1..HHZ/HH1/HH2",
+      depthM: 2608,
+      depthLabel: "2,608 m seafloor",
+      contour: "seamount",
+      sampleRateHz: 200,
+      defaultOffsetS: null,
+      filename: "OO.AXBA1 · 200 Hz 3C OBS",
+      candidateId: null,
+      dataOffsetBytes: null,
+      localizationMode: "obs_3c_polarization",
+      localizationLabel: "3C OBS POLARIZATION · 200 HZ",
+      license: "NSF/OOI · EarthScope open",
+      sourceNote: "OO.AXBA1 Axial Base 3C OBS · 2,608 m · EarthScope Live · 200 Hz · Jurkevics 3C Polarization",
+      defaultMoments: []
+    },
     ooi_axial_live: {
       id: "ooi_axial_live",
       mode: "LIVE",
@@ -417,6 +440,9 @@
         return STATIONS[presetOrInfo];
       }
       var low = presetOrInfo.toLowerCase();
+      if (low.indexOf("axba1") !== -1 || low.indexOf("axial_obs") !== -1 || low.indexOf("3c_obs") !== -1 || low.indexOf("obs_3c") !== -1) {
+        return STATIONS.ooi_axial_obs_live;
+      }
       if (low.indexOf("hydbba302") !== -1 || low.indexOf("axial") !== -1) return STATIONS.ooi_axial_live;
       if (low.indexOf("hydbba102") !== -1 || low.indexOf("slope") !== -1) return STATIONS.ooi_slope_live;
       if (low.indexOf("whalesonic") !== -1 || low.indexOf("s09") !== -1 || low.indexOf("norway") !== -1) {
@@ -541,6 +567,21 @@
     var s = station && typeof station === "object" ? station : null;
     var rawMode = String(d.localization_mode || d.array_mode || d.tracking_mode || "").toLowerCase();
     var ch = toFiniteNum(d.channels || d.n_channels || d.num_channels);
+    var isObs3C = (
+      rawMode === "obs_3c_polarization" ||
+      rawMode.indexOf("obs_3c") !== -1 ||
+      (s && s.localizationMode === "obs_3c_polarization" && rawMode !== "proxy") ||
+      String(d.preset || "").toLowerCase() === "ooi_axial_obs_live"
+    );
+    if (isObs3C) {
+      return {
+        mode: "obs_3c_polarization",
+        is3D: true,
+        label: "3C OBS POLARIZATION · 200 HZ",
+        badgeText: "3C OBS POLARIZATION · 200 HZ",
+        shortText: "Jurkevics 3C polarization bearings (200 Hz)"
+      };
+    }
     var has3dArray = (
       rawMode.indexOf("3d") !== -1 ||
       rawMode.indexOf("tetra") !== -1 ||
@@ -975,7 +1016,7 @@
       x: 444,
       y: 207,
       "text-anchor": "end",
-      fill: st.localizationMode === "3d_array" ? COLORS.aqua : COLORS.textMuted,
+      fill: (st.localizationMode === "3d_array" || st.localizationMode === "obs_3c_polarization") ? COLORS.aqua : COLORS.textMuted,
       "font-size": 8.8,
       "font-weight": 600,
       "font-family": "ui-monospace, SFMono-Regular, Menlo, monospace"

@@ -193,6 +193,12 @@
     return CLUSTER_PALETTE[idx % CLUSTER_PALETTE.length];
   }
 
+  function formatClusterLabel(cluster) {
+    var s = String(cluster === null || cluster === undefined ? '' : cluster).trim();
+    if (/^W\d+$/i.test(s)) return s.toUpperCase();
+    return 'Cluster ' + s;
+  }
+
   function formatSec(s, alwaysSign) {
     if (!isFiniteNum(s)) return '—';
     var sign = alwaysSign && s >= 0 ? '+' : (s < 0 ? '-' : '');
@@ -1700,7 +1706,7 @@
           coda.source === 'api' ? 'API decoded' : 'derived from picks'
         ];
         if (coda.cluster !== null) {
-          titleParts.push('Cluster ' + coda.cluster + ' (no identity implied)');
+          titleParts.push(formatClusterLabel(coda.cluster) + ' (no identity implied)');
         }
         addSvgTitle(g, titleParts.join(' · '));
 
@@ -1933,7 +1939,7 @@
         var dot = el('span', 'ph-tl-chip-dot');
         dot.style.background = clusterEntries[li].color;
         chip.appendChild(dot);
-        chip.appendChild(document.createTextNode('Cluster ' + clusterEntries[li].name));
+        chip.appendChild(document.createTextNode(formatClusterLabel(clusterEntries[li].name)));
         legend.appendChild(chip);
       }
     } else if (safeCodas.length > 0) {
@@ -2409,7 +2415,7 @@
         headLeft.appendChild(rhythmBadge);
 
         if (coda.cluster !== null) {
-          var clusterBadge = el('span', 'ph-badge ph-badge-cluster', 'Cluster ' + coda.cluster);
+          var clusterBadge = el('span', 'ph-badge ph-badge-cluster', formatClusterLabel(coda.cluster));
           clusterBadge.title = 'Backend-supplied acoustic cluster label (does not confirm individual whale identity).';
           headRight.appendChild(clusterBadge);
         }
