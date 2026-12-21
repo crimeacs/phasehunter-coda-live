@@ -84,3 +84,17 @@ test("accepted aligned triplets survive short adjacent echoes and exact 12 and 6
   const blocked = {...candidate,detection_review:{...metadata,status:"vessel_review",vessel_flag:true}};
   assert.match(review.prepare(blocked).interpretation.headline, /withheld/);
 });
+
+test("only strong saved candidates can lead the page", () => {
+  const row = {...candidate, sample_id:"station_abc_0",preset:"station", max_p_coda:1};
+  assert.ok(review.featured(row));
+  for(const value of [null,0.89999,NaN,1.1]) {
+    assert.ok(!review.featured({...row,detection_review:{...metadata,model_score:value}}));
+  }
+  assert.ok(!review.featured(row,.95));
+  assert.ok(!review.featured({...row,human_label:"false_positive"}));
+  assert.ok(!review.featured({...row,is_vessel:true}));
+  assert.ok(!review.featured({...row,sample_id:null}));
+  assert.ok(!review.featured({...row,codas:[]}));
+  assert.ok(!review.featured({...row,detection_review:{...metadata,vessel_flag:true}}));
+});

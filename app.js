@@ -385,6 +385,7 @@
       latestWhaleAge: $("latestWhaleAge"),
       latestWhaleHeadline: $("latestWhaleHeadline"),
       latestWhaleSub: $("latestWhaleSub"),
+      latestWhaleNote: $("latestWhaleNote"),
       latestBannerPlayBtn: $("latestBannerPlayBtn"),
       latestBannerArchiveBtn: $("latestBannerArchiveBtn"),
       columnStationTitle: $("columnStationTitle"),
@@ -446,7 +447,7 @@
       latestWhale: null,
       latestWhaleSampleId: null,
       latestWhaleBusy: false,
-      latestBannerDismissed: false
+      preferredLivePreset: null
     };
 
     // ---- Toast & Status Helpers ----
@@ -1321,6 +1322,9 @@
         els.playBtn.setAttribute("aria-pressed", st.playing ? "true" : "false");
       }
 
+      if (els.latestBannerPlayBtn && state.latestWhaleSampleId) {
+        els.latestBannerPlayBtn.textContent = st.playing ? "❚❚ Pause" : "▶ Listen";
+      }
       if (els.listenLatestBtn) {
         els.listenLatestBtn.innerHTML = st.playing && state.latestWhaleSampleId
           ? '<span class="listen-glyph" aria-hidden="true">&#10074;&#10074;</span> LISTENING'
@@ -2993,8 +2997,10 @@
       if (!Review.matchesReplay(item, payload)) {
         throw new Error("Saved clip did not match this entry. Playback canceled.");
       }
-      if (latest && !Review.isCandidate(payload)) {
-        throw new Error("The saved clip has no reviewed coda candidate.");
+      if (latest && (!Review.featured(payload, state.latestWhale && state.latestWhale.featured_min_score) ||
+          Boolean(item.is_live) !== Boolean(payload.is_live) ||
+          Review.scores(item).model !== Review.scores(payload).model)) {
+        throw new Error("The saved clip did not match the featured detection.");
       }
       state.activeMomentKey = null;
       state.preset = payload.preset;
@@ -3003,6 +3009,7 @@
       syncPresetUI(state.preset, state.offsetS);
       syncTheaterTabs(state.preset);
       await applyPayload(payload, { autoplay: autoplay, skipFeedRefresh: true });
+      if (latest && reqId === state.requestSeq) renderLatestWhaleBanner(item);
     }
 
     async function replayFeedItem(item) {
@@ -3171,6 +3178,10 @@
       opts = opts || {};
       var rawPayload = data;
       data = Review.prepare(data);
+      if (!data.replayed_sample || !state.latestWhaleSampleId || data.sample_id !== state.latestWhaleSampleId) {
+        state.latestWhaleSampleId = null;
+        dismissLatestBanner();
+      }
       state.data = data;
       state.durationS = (typeof data.duration_s === "number" && isFinite(data.duration_s) && data.duration_s > 0)
         ? data.duration_s
@@ -3251,7 +3262,9 @@
         if (data && data.is_upload) {
           recText = "UPLOAD · LOCAL AUDIO";
         } else if (data.replayed_sample) {
-          recText = "REPLAY · " + (hasValidDate ? parsedDate.toISOString().slice(0,19).replace("T", " ") + " UTC" : "Saved clip");
+          recText = data.is_live
+            ? "REPLAY · " + (hasValidDate ? parsedDate.toISOString().slice(0,19).replace("T", " ") + " UTC" : "Saved clip")
+            : "ARCHIVE · " + (data.archive_date || "Saved recording");
         } else if (isLiveRec) {
           recCls = "col-scope is-live-rec";
           if (hasValidDate) {
@@ -3289,7 +3302,7 @@
         }
         els.columnScopeBadge.textContent = recText;
         els.columnScopeBadge.className = recCls;
-        els.columnScopeBadge.title = isLiveRec
+        els.columnScopeBadge.title = data.replayed_sample ? recText : isLiveRec
           ? "Real-time public ocean stream (" + (rawUtc || "live") + ")"
           : "Recorded historical encounter (" + recText + ") — click PACIFIC & OBS or SALISH SEA for live streams";
       }
@@ -3547,6 +3560,8 @@
       state.preset = preset;
       state.offsetS = off;
       state.latestWhaleSampleId = null;
+      dismissLatestBanner();
+      if (isLive) state.preferredLivePreset = preset;
       syncPresetUI(preset, off);
 
       if (HUD && !state.data) {
@@ -3816,85 +3831,104 @@
     }
 
     function latestCandidate(info) {
-      var sample = info && (info.latest_candidate || info.latest_clean_live);
-      return Review.isCandidate(sample) && Review.replayId(sample) && LIVE_PRESETS[sample.preset] ? sample : null;
+      if (!info) return null;
+      var sample = Object.prototype.hasOwnProperty.call(info, "latest_candidate")
+        ? info.latest_candidate : info.latest_clean_live;
+      return Review.featured(sample, info.featured_min_score) ? sample : null;
     }
 
-    function renderLatestWhaleBanner(payload) {
-      var sample = latestCandidate(payload);
-      if (els.latestWhaleEyebrowText) els.latestWhaleEyebrowText.textContent = "SAVED AUDIO ·";
-      if (els.latestWhaleAge) els.latestWhaleAge.textContent = sample ? formatLatestAge(sample.age_s, sample.utc_timestamp) : "No match";
-      if (els.latestWhaleHeadline) els.latestWhaleHeadline.textContent = sample ?
-        "Coda candidate · " + (sample.station_name || sample.preset) : "No saved coda candidate available";
-      if (els.latestWhaleSub) els.latestWhaleSub.textContent = sample ?
-        "Species unverified · " + Review.vessel(sample) + " · Coda score " + Review.format(Review.scores(sample).presence) :
-        "Use Go Live for current hydrophone audio or choose an archive clip.";
-      if (els.latestBannerPlayBtn) els.latestBannerPlayBtn.disabled = !sample;
+    function archiveDate(day) {
+      var date = new Date(day + "T00:00:00Z");
+      return isNaN(date.getTime()) ? "Saved recording" :
+        date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    }
+
+    function renderLatestWhaleBanner(sample, message) {
+      if (!els.latestWhaleBanner) return;
+      var archived = sample && !sample.is_live;
+      els.latestWhaleBanner.classList.toggle("is-archive", Boolean(archived));
+      els.latestWhaleEyebrowText.textContent = !sample ? "NETWORK" :
+        archived ? "ARCHIVE" : "LATEST LIVE DETECTION";
+      els.latestWhaleAge.textContent = !sample ? "" : archived ? archiveDate(sample.archive_date)
+        : formatLatestAge(sample.age_s, sample.utc_timestamp);
+      els.latestWhaleHeadline.textContent = sample ?
+        "High-scoring coda candidate" : "No saved coda candidate available";
+      els.latestWhaleSub.textContent = sample ?
+        (sample.station_name || sample.preset) + " · Score " + Review.format(Review.scores(sample).model) : message;
+      els.latestWhaleNote.textContent = archived ?
+        "No live match at the 0.90 cutoff. Species unverified." :
+        "Saved hydrophone audio. Species unverified.";
+      els.latestWhaleNote.hidden = !sample;
+      els.latestBannerPlayBtn.hidden = !sample;
+      els.latestBannerPlayBtn.disabled = !sample;
+      els.latestBannerPlayBtn.textContent = engine.isPlaying() ? "❚❚ Pause" : "▶ Listen";
+      els.latestBannerArchiveBtn.textContent = "Go live";
+      els.latestWhaleBanner.hidden = false;
     }
 
     function dismissLatestBanner() {
-      state.latestBannerDismissed = true;
-      if (els.latestWhaleBanner) {
-        els.latestWhaleBanner.hidden = true;
-      }
+      if (els.latestWhaleBanner) els.latestWhaleBanner.hidden = true;
     }
 
     async function fetchLatestWhale() {
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, 15000);
       try {
-        var res = await fetch(LATEST_WHALE_API, { cache: "no-store" });
+        var res = await fetch(LATEST_WHALE_API, { cache: "no-store", signal: controller.signal });
         if (!res.ok) return null;
         var data = await res.json();
-        if (!data || data.ok === false) return null;
-        state.latestWhale = data;
-        renderLatestWhaleBanner(data);
-        return data;
+        return data && data.ok !== false ? data : null;
       } catch (_) {
         return null;
+      } finally {
+        clearTimeout(timer);
       }
     }
 
-    async function playLatestLiveWhale() {
+    // Resolve the same exact sample for boot and Listen Latest. A pending lookup
+    // must never switch stations after a visitor navigates away.
+    async function showLatest(autoplay, fallbackPreset) {
       if (state.latestWhaleBusy) return;
       state.latestWhaleBusy = true;
       var seq = state.requestSeq;
       try {
         var info = await fetchLatestWhale();
         if (seq !== state.requestSeq) return;
+        state.latestWhale = info;
         var sample = latestCandidate(info);
-        if (!sample) {
-          showToast(info ? "No saved coda candidate available. Go Live opens the current stream." :
-            "Saved clip index unavailable.", "error");
+        var message = info ? "No recording passed the high-score and vessel checks." :
+          "The saved recording index is temporarily unavailable.";
+        if (sample) {
+          try {
+            await openReplay(sample, autoplay, true);
+            return;
+          } catch (err) {
+            if (state.requestSeq !== seq + 1) return;
+            message = err.message || "Saved clip unavailable.";
+          }
+        }
+        if (!fallbackPreset) {
+          showToast(message, "error");
           return;
         }
-        dismissLatestBanner();
-        await openReplay(sample, true, true);
-      } catch (err) {
-        showToast(err.message || "Saved clip unavailable", "error");
+        var expected = state.requestSeq + 1;
+        await loadStream(fallbackPreset, 0, { autoplay: false });
+        if (expected === state.requestSeq) renderLatestWhaleBanner(null, message);
       } finally {
         state.latestWhaleBusy = false;
       }
     }
 
-    if (els.latestBannerClose) {
-      els.latestBannerClose.addEventListener("click", function () {
-        dismissLatestBanner();
-      });
-    }
-
+    if (els.latestBannerClose) els.latestBannerClose.addEventListener("click", dismissLatestBanner);
     if (els.latestBannerPlayBtn) {
       els.latestBannerPlayBtn.addEventListener("click", function () {
-        playLatestLiveWhale();
+        if (!state.latestWhaleSampleId) return;
+        engine.toggle().catch(function () { showToast("Unable to play the saved recording.", "error"); });
       });
     }
-
     if (els.latestBannerArchiveBtn) {
       els.latestBannerArchiveBtn.addEventListener("click", function () {
-        dismissLatestBanner();
-        if (state.preset !== DEFAULT_PRESET) {
-          selectPreset(DEFAULT_PRESET, 0, { autoplay: true });
-        } else {
-          engine.play().catch(function () {});
-        }
+        if (els.goLiveBtn) els.goLiveBtn.click();
       });
     }
 
@@ -3905,7 +3939,7 @@
           engine.pause();
           return;
         }
-        playLatestLiveWhale();
+        showLatest(true);
       });
     }
 
@@ -3919,8 +3953,9 @@
         }
 
         setLiveModeState(true);
-        var targetPresets = LIVE_PRESETS[state.preset]
-          ? [state.preset].concat(LIVE_FALLBACK_ORDER.filter(function (p) { return p !== state.preset; }))
+        var livePreset = state.preferredLivePreset || state.preset;
+        var targetPresets = LIVE_PRESETS[livePreset]
+          ? [livePreset].concat(LIVE_FALLBACK_ORDER.filter(function (p) { return p !== livePreset; }))
           : LIVE_FALLBACK_ORDER.slice();
 
         showToast("Connecting to Live Ocean Hydrophone Network…", "ok");
@@ -4560,35 +4595,27 @@
     fetchFeed({ silent: false });
     refreshDatasetStats();
 
-    var hasExplicitPreset = Boolean(params.preset && els.preset && els.preset.querySelector('option[value="' + params.preset + '"]'));
-    if (hasExplicitPreset) {
+    var liveOnly = new URLSearchParams(root.location.search).get("live") === "1";
+    var requestedLive = LIVE_PRESETS[bootPreset] ? bootPreset : LIVE_FALLBACK_ORDER[0];
+    state.preferredLivePreset = requestedLive;
+    // Bare links and unpinned live stations lead with the most recent strong detection.
+    // Explicit archive links, offsets and stream controls retain their original meaning.
+    var preferLatest = (!params.preset || LIVE_PRESETS[bootPreset]) &&
+      params.offset === null && !params.radio && !liveOnly;
+    if (preferLatest) {
+      setLivePill("CHECKING RECORDINGS…", "is-idle");
+      setStatus("Looking for the latest high-scoring coda…", "");
+      showLatest(false, requestedLive);
+    } else {
+      if (liveOnly && !params.preset) bootPreset = requestedLive;
       syncTheaterTabs(bootPreset);
       if (oceanMap && typeof oceanMap.setActivePreset === "function") {
         oceanMap.setActivePreset(bootPreset, null);
       }
-      fetchLatestWhale();
-      loadStream(bootPreset, bootOffset, { autoplay: false }).then(function () {
-        if (params.radio === true) {
+      loadStream(bootPreset, bootOffset, { autoplay: false }).then(function (ok) {
+        if (ok && params.radio === true) {
           radio.start(state.offsetS, { useLoaded: true }).catch(function () {});
         }
-      });
-    } else {
-      var bootSeq = state.requestSeq;
-      setStatus("Checking for a saved coda candidate…", "");
-      fetchLatestWhale().then(async function (info) {
-        if (bootSeq !== state.requestSeq) return;
-        var sample = latestCandidate(info);
-        if (sample) {
-          try {
-            await openReplay(sample, false, true);
-            return;
-          } catch (err) {
-            if (state.requestSeq !== bootSeq + 1) return;
-            showToast("Saved candidate unavailable. Opening archive.", "error");
-          }
-        }
-        syncTheaterTabs(bootPreset);
-        await loadStream(bootPreset, bootOffset, { autoplay: false });
       });
     }
   }

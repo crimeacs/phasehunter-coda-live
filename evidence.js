@@ -90,6 +90,13 @@
       item.inference_engine !== "onnx_browser" &&
       (Array.isArray(item.codas) ? item.codas.some(validGroup) : item.n_codas > 0 && item.n_clicks >= 3));
   }
+  // Featured audio has a stricter display cutoff than the general review queue.
+  function featured(item, minimum) {
+    if (!item || !isCandidate(item) || !replayId(item) || item.is_vessel ||
+        item.human_label === "false_positive" || vessel(item) === "Vessel flagged") return false;
+    var value = scores(item).model;
+    return value !== null && value >= Math.max(.90, score(minimum) || 0);
+  }
   function headline(item) {
     if (isCandidate(item)) return "Coda candidate";
     if (item.inference_engine === "onnx_browser" && (item.codas || []).length) return "Local rhythm preview";
@@ -135,7 +142,8 @@
       data.codas = isCandidate(data) && Array.isArray(data.codas) ? data.codas.filter(validGroup) : [];
     }
     if (data.replayed_sample) {
-      data.source_label = "Saved clip · " + (data.station_name || data.preset || "") + " · " + (data.utc_timestamp || "");
+      data.source_label = (data.is_live ? "Saved clip · " : "Archive · ") +
+        (data.station_name || data.preset || "") + " · " + (data.is_live ? data.utc_timestamp : data.archive_date || "");
     }
     data.interpretation = interpret(data);
     return data;
@@ -159,5 +167,5 @@
   }
   root.WhaleReview = {scores: scores, format: format, vessel: vessel, isCandidate: isCandidate,
     headline: headline, interpret: interpret, prepare: prepare, localGroups: localGroups,
-    replayId: replayId, matchesReplay: matchesReplay};
+    replayId: replayId, matchesReplay: matchesReplay, featured: featured};
 })(typeof window === "undefined" ? globalThis : window);

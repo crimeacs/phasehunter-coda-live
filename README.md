@@ -8,6 +8,12 @@
 
 **Ear of Poseidon** is an open, real-time ocean bioacoustics observatory and active-learning pipeline powered by **PhaseHunter-Coda**. It samples public hydrophones, flags possible vessel interference and queues coda candidates for listening. Saved clips and historical headlines are unverified observations.
 
+## What opens first
+
+The home page and live station links load the newest saved detection from a live hydrophone with a review score of at least 0.90, a decoded coda candidate and no vessel or reviewer exclusion. This search includes saved recordings older than 24 hours. When none qualifies, a dated archive clip that passes the same checks appears instead. The score helps prioritize listening. It is uncalibrated.
+
+**Listen** plays the displayed recording. **Go Live** opens the requested hydrophone. For a direct stream link, use [Orcasound Lab live](https://crimeacs.github.io/phasehunter-coda-live/?preset=orcasound_lab_live&live=1). Links to a specific archive or offset still open that recording.
+
 ## Reading the detectors
 
 The server runs v4 seed 137 with the coda-review-1 policy. A coda candidate requires a presence score and start score of at least 0.50, a decoded rhythm with three model clicks scoring at least 0.45, and an acoustic review score of at least 0.50. The first click must be within 45 ms of a start. Consecutive gaps must be 12–650 ms. Possible vessel interference keeps a clip out of the latest candidate list.
@@ -53,7 +59,7 @@ Base URL: `https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.m
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
-| `/latest_whale` | `GET` | Saved coda candidates from the last 24 hours without vessel warnings |
+| `/latest_whale` | `GET` | Featured recording in `latest_candidate`, its `featured_source` and the separate 24-hour live list |
 | `/dataset.jsonl` | `GET` | Streaming JSONL of harvested observatory windows |
 | `/feed` | `GET` | Saved events with separate scores and review status |
 | `/ships?preset=<preset>` | `GET` | Real-time AIS vessels + acoustic arrival model near a station |

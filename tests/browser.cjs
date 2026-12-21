@@ -6,7 +6,7 @@ const sample = require(process.env.EVIDENCE_CLIP || "../boot_s09.json");
 const preset = "orcasound_lab_live", utc = "2026-12-21T17:30:24Z";
 const sampleId = preset + "_20261221T173024Z_0";
 const fakeLegacy = {
-  ...sample, preset, mode: "LIVE", n_channels: 1, is_3d:false, array_geometry:null,
+  ...sample, preset, mode: "LIVE", is_live:true, n_channels: 1, is_3d:false, array_geometry:null,
   localization_mode:"omnidirectional", station_name:"Orcasound Lab", offset_s:0, utc_timestamp:utc,
   max_p_coda_present:.15, clicks:[{t:1.772,p:.5},{t:4.775,p:.5}], codas:[],
   coda_starts:[.75,2.8,4.25,5.95].map(t=>({t,p:.82})), detection_review:null,
@@ -18,7 +18,7 @@ const row = {id:"example", preset, is_live:true, timestamp_utc:utc, n_clicks:2, 
 const review = {status:"candidate", coda_candidate:true, click_score:.8, coda_presence:.77, start_peak:.68, model_score:.91};
 const qualified = {...row, sample_id:sampleId, n_clicks:3, n_codas:1, detection_review:review};
 const times = [1.772,1.973,2.212];
-const candidate = {...fakeLegacy, clicks:times.map(t=>({t,p:.8})), detection_review:review,
+const candidate = {...fakeLegacy, vessel_check:{status:"clear"}, is_vessel:false, clicks:times.map(t=>({t,p:.8})), detection_review:review,
   codas:[{start_s:times[0],end_s:times[2],click_times_s:times,n_clicks:3,icis_ms:[201,239]}]};
 (async () => {
   const browser = await chromium.launch({headless:true, args:["--disable-webgl"], executablePath:process.env.CHROME_PATH || undefined});

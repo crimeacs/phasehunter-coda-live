@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="styles.css?v=review2" />
+  <link rel="stylesheet" href="styles.css?v=latest1" />
 </head>
 <body>
 <div class="cockpit" id="phApp">
@@ -68,7 +68,7 @@
         <span class="eop-live-dot" aria-hidden="true"></span> GO LIVE
       </button>
 
-      <button type="button" id="listenLatestBtn" class="btn-listen-latest" title="Listen to the latest saved coda candidate">
+      <button type="button" id="listenLatestBtn" class="btn-listen-latest" title="Play the latest high-scoring coda candidate">
         <span class="listen-glyph" aria-hidden="true">((&bull;))</span> LISTEN: LATEST
       </button>
     </div>
@@ -153,20 +153,19 @@
       </div>
     </section>
 
-    <!-- Saved candidate preview -->
-    <section class="latest-whale-banner" id="latestWhaleBanner" role="region" aria-label="Latest saved coda candidate" hidden>
-      <button type="button" class="latest-banner-close" id="latestBannerClose" aria-label="Dismiss latest live whale banner" title="Dismiss">&times;</button>
-      <p class="latest-whale-intro" style="margin:0 24px 8px 0;font-size:12px;line-height:1.4;color:#9cc2dc;"><strong>Ear of Poseidon</strong> — Review acoustic candidates from public hydrophones and seismometers.</p>
+    <!-- The replay card only appears after the recording and its scores match. -->
+    <section class="latest-whale-banner" id="latestWhaleBanner" aria-label="Latest high-scoring coda candidate" aria-live="polite" hidden>
+      <button type="button" class="latest-banner-close" id="latestBannerClose" aria-label="Dismiss recording card">&times;</button>
       <div class="latest-banner-eyebrow">
-        <span class="dot-live" aria-hidden="true"></span>
-        <span id="latestWhaleEyebrowText">SAVED CANDIDATE &middot;</span>
-        <span class="latest-whale-age" id="latestWhaleAge">Checking live network&hellip;</span>
+        <span id="latestWhaleEyebrowText">SAVED DETECTION</span>
+        <span class="latest-whale-age" id="latestWhaleAge"></span>
       </div>
-      <h1 class="latest-whale-headline" id="latestWhaleHeadline">Checking for saved coda candidates</h1>
-      <p class="latest-whale-sub" id="latestWhaleSub">Species unverified</p>
+      <h1 class="latest-whale-headline" id="latestWhaleHeadline">Latest coda candidate</h1>
+      <p class="latest-whale-sub" id="latestWhaleSub"></p>
+      <p class="latest-whale-note" id="latestWhaleNote" hidden></p>
       <div class="latest-banner-actions">
-        <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Hear saved candidate</button>
-        <button type="button" class="latest-btn-secondary" id="latestBannerArchiveBtn">&#9654; Hear Norway array archive</button>
+        <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Listen</button>
+        <button type="button" class="latest-btn-secondary" id="latestBannerArchiveBtn">Go live</button>
       </div>
     </section>
 
@@ -663,16 +662,16 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
   <div id="toast" class="ph-toast" role="status" aria-live="polite" hidden></div>
 </div>
 
-<script src="evidence.js?v=review2"></script>
-<script src="hud.js?v=review2"></script>
+<script src="evidence.js?v=latest1"></script>
+<script src="hud.js?v=latest1"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-<script src="sphere3d.js?v=review2"></script>
-<script src="spectrogram.js?v=review2"></script>
-<script src="coda_dna.js?v=review2"></script>
-<script src="whale_audio.js?v=review2"></script>
+<script src="sphere3d.js?v=latest1"></script>
+<script src="spectrogram.js?v=latest1"></script>
+<script src="coda_dna.js?v=latest1"></script>
+<script src="whale_audio.js?v=latest1"></script>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
-<script src="onnx_browser.js?v=review2"></script>
-<script src="ocean_map.js?v=review2"></script>
-<script src="app.js?v=review2"></script>
+<script src="onnx_browser.js?v=latest1"></script>
+<script src="ocean_map.js?v=latest1"></script>
+<script src="app.js?v=latest1"></script>
 </body>
 </html>
