@@ -32,8 +32,8 @@
       </div>
       <span class="sep" aria-hidden="true"></span>
       <span class="clock" id="utcClock" aria-label="Live UTC clock">--:--:-- UTC</span>
-      <span class="live-pill ph-live-pill is-live" id="livePill" role="status" aria-live="polite">
-        <span class="dot-live" aria-hidden="true"></span>LIVE NETWORK
+      <span class="live-pill ph-live-pill is-live" id="livePill" role="status" aria-live="polite" title="24/7 automated monitoring across 9 public ocean hydrophones &amp; seafloor seismometers">
+        <span class="dot-live" aria-hidden="true"></span>MONITORING LIVE &middot; 9
       </span>
       <span class="topbar-meta-badge" id="modelBadge">v3 · 2.67M</span>
       <span class="topbar-onnx-badge" id="onnxBadge" role="status" aria-live="polite" hidden>⚡ ONNX WASM</span>
@@ -47,8 +47,8 @@
         <button type="button" class="ttab" data-theater="monterey" role="tab" aria-selected="false">MONTEREY</button>
       </nav>
 
-      <button type="button" id="drawerToggleBtn" class="btn-inspector" aria-expanded="false" aria-controls="inspectorDrawer" title="Toggle analysis &amp; telemetry inspector drawer">
-        <span>INSPECTOR</span>
+      <button type="button" id="drawerToggleBtn" class="btn-inspector" aria-expanded="false" aria-controls="inspectorDrawer" title="Browse library of past whale detections, 3-band decoder, and open dataset">
+        <span>WHALE LIBRARY</span>
         <span class="inspector-badge" id="drawerCountBadge">0</span>
       </button>
     </div>
@@ -153,8 +153,8 @@
       </div>
     </section>
 
-    <!-- CALM "LATEST CLEAN LIVE WHALE" HERO BANNER (floating top-center of stage, dismissible) -->
-    <section class="latest-whale-banner" id="latestWhaleBanner" role="region" aria-label="Latest clean live whale detection">
+    <!-- CALM "LATEST CLEAN LIVE WHALE" HERO BANNER (hidden on auto-boot; app opens directly on latest high-conf whale) -->
+    <section class="latest-whale-banner" id="latestWhaleBanner" role="region" aria-label="Latest clean live whale detection" hidden>
       <button type="button" class="latest-banner-close" id="latestBannerClose" aria-label="Dismiss latest live whale banner" title="Dismiss">&times;</button>
       <p class="latest-whale-intro" style="margin:0 24px 8px 0;font-size:12px;line-height:1.4;color:#9cc2dc;"><strong>Ear of Poseidon</strong> — AI listening 24/7 to public deep-ocean hydrophones &amp; seismometers, separating real whale calls from ship traffic.</p>
       <div class="latest-banner-eyebrow">
@@ -173,9 +173,9 @@
     <!-- SLIDE-OVER INSPECTOR DRAWER (closed by default on boot, 480px wide) -->
     <aside class="inspector-drawer" id="inspectorDrawer" aria-label="Acoustic analysis inspector" aria-hidden="true">
       <div class="drawer-header">
-        <div class="drawer-tabs" id="inspectorTabs" role="tablist" aria-label="Inspector sections">
-          <button type="button" class="dtab is-active" data-tab="decoder" role="tab" aria-selected="true" aria-controls="tabDecoder">Decoder &amp; 3-Band</button>
-          <button type="button" class="dtab" data-tab="detections" role="tab" aria-selected="false" aria-controls="tabDetections">Detections &amp; P–R</button>
+        <div class="drawer-tabs" id="inspectorTabs" role="tablist" aria-label="Whale library and analysis sections">
+          <button type="button" class="dtab is-active" data-tab="detections" role="tab" aria-selected="true" aria-controls="tabDetections">Whale Library</button>
+          <button type="button" class="dtab" data-tab="decoder" role="tab" aria-selected="false" aria-controls="tabDecoder">Decoder &amp; 3-Band</button>
           <button type="button" class="dtab" data-tab="whales" role="tab" aria-selected="false" aria-controls="tabWhales">Whales &amp; Lanes</button>
           <button type="button" class="dtab" data-tab="dataset" role="tab" aria-selected="false" aria-controls="tabDataset">Dataset &amp; Lab</button>
         </div>

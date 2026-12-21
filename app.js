@@ -5073,18 +5073,67 @@
     }
 
     syncAudioDeckUI(engine.getState());
-    syncTheaterTabs(bootPreset);
-    if (oceanMap && typeof oceanMap.setActivePreset === "function") {
-      oceanMap.setActivePreset(bootPreset, null);
-    }
+    setDrawerTab("detections");
     fetchFeed({ silent: false });
-    fetchLatestWhale();
     refreshDatasetStats();
-    loadStream(bootPreset, bootOffset, { autoplay: false }).then(function () {
-      if (params.radio === true) {
-        radio.start(state.offsetS, { useLoaded: true }).catch(function () {});
+
+    var hasExplicitPreset = Boolean(params.preset && els.preset && els.preset.querySelector('option[value="' + params.preset + '"]'));
+    if (hasExplicitPreset) {
+      syncTheaterTabs(bootPreset);
+      if (oceanMap && typeof oceanMap.setActivePreset === "function") {
+        oceanMap.setActivePreset(bootPreset, null);
       }
-    });
+      fetchLatestWhale();
+      loadStream(bootPreset, bootOffset, { autoplay: false }).then(function () {
+        if (params.radio === true) {
+          radio.start(state.offsetS, { useLoaded: true }).catch(function () {});
+        }
+      });
+    } else {
+      // Default visitor journey: open directly on the last caught high-confidence live whale!
+      setLivePill("MONITORING LIVE · 9", "is-live");
+      setStatus("Loading latest high-confidence whale detection…", "");
+      fetchLatestWhale().then(async function (info) {
+        var sample = info && info.latest_clean_live;
+        if (sample && !info.live_ocean_quiet && (sample.replay_api_url || sample.sample_id)) {
+          try {
+            var replayUrl = sample.replay_api_url
+              ? (sample.replay_api_url.indexOf("http") === 0 ? sample.replay_api_url : (DETECT_API + sample.replay_api_url))
+              : (DATASET_REPLAY_API + encodeURIComponent(sample.sample_id));
+            var res = await fetch(replayUrl);
+            if (res.ok) {
+              var payload = await res.json();
+              if (payload && payload.ok !== false) {
+                var targetPreset = payload.preset || sample.preset || DEFAULT_PRESET;
+                state.preset = targetPreset;
+                state.offsetS = 0;
+                state.latestWhaleSampleId = sample.sample_id || payload.sample_id || null;
+                syncPresetUI(targetPreset, 0);
+                syncTheaterTabs(targetPreset);
+                if (oceanMap && typeof oceanMap.setActivePreset === "function") {
+                  oceanMap.setActivePreset(targetPreset, payload);
+                }
+                await applyPayload(payload, { autoplay: false, skipFeedRefresh: true });
+                var pctTxt = typeof sample.whale_quality_pct === "number" ? (sample.whale_quality_pct + "% conf") : "high conf";
+                var ageTxt = formatAgeLabel(sample.age_s, sample.utc_timestamp);
+                setLivePill("MONITORING LIVE · 9", "is-live");
+                setStatus("Latest caught whale (" + pctTxt + " · " + ageTxt + ") — press ▶ LISTEN or open WHALE LIBRARY", "ok");
+                scheduleBackgroundPrefetch();
+                return;
+              }
+            }
+          } catch (_) {
+            // Fall through cleanly to instant CDN boot_s09.json
+          }
+        }
+        syncTheaterTabs(bootPreset);
+        if (oceanMap && typeof oceanMap.setActivePreset === "function") {
+          oceanMap.setActivePreset(bootPreset, null);
+        }
+        await loadStream(bootPreset, bootOffset, { autoplay: false });
+        setLivePill("MONITORING LIVE · 9", "is-live");
+      });
+    }
   }
 
   if (document.readyState === "loading") {
