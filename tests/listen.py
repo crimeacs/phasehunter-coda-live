@@ -1,0 +1,75 @@
+"""Browser checks for the listening page. Run: python3 tests/listen.py [group ...]
+Uses the real API and Orcasound streams, because playing them is the point. Groups run in parallel."""
+import functools, http.server, subprocess, sys, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+ROOT = Path(__file__).resolve().parents[1]
+SPY = """(() => { const C = AudioNode.prototype.connect; window.taps = [];
+AudioNode.prototype.connect = function (d, ...a) { if (d === this.context.destination && this.context instanceof AudioContext) { const t = this.context.createAnalyser(); C.call(this, t); taps.push(t); } return C.call(this, d, ...a); };
+window.level = () => Math.max(0, ...taps.map(t => { const b = new Float32Array(t.fftSize); t.getFloatTimeDomainData(b); return Math.max(...b.map(Math.abs)); })); })()"""
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):  # GitHub Pages serves byte ranges and audio seeking needs them; http.server does not
+        span, path = self.headers.get("Range"), Path(self.translate_path(self.path))
+        if not span or not path.is_file(): return super().do_GET()
+        data = path.read_bytes(); a, b = span.split("=")[1].split("-"); a = int(a); b = min(int(b or len(data) - 1), len(data) - 1)
+        self.send_response(206); self.send_header("Content-Type", self.guess_type(str(path))); self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", f"bytes {a}-{b}/{len(data)}"); self.send_header("Content-Length", str(b - a + 1)); self.end_headers()
+        try: self.wfile.write(data[a:b + 1])
+        except (BrokenPipeError, ConnectionResetError): pass
+def recorded(pg, url):
+    pg.goto(url)
+    for whale in ("blue", "fin", "right", "humpback", "sperm"):
+        pg.click(f"#voices [data-id={whale}]")
+        pg.wait_for_function("parseFloat(document.getElementById('print').style.getPropertyValue('--at')) > 1.5")
+        assert pg.get_attribute(f"#voices [data-id={whale}]", "aria-pressed") == "true"
+    assert pg.get_attribute("#play", "aria-label") == "Pause Sperm whale"
+    pg.click("#play"); pg.wait_for_function("!document.getElementById('play').classList.contains('on')")
+    pg.focus("#seek"); pg.keyboard.press("End"); assert pg.evaluate("+document.getElementById('seek').value") > 900
+def share(pg, url):
+    pg.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    pg.goto(url); pg.click("#share"); pg.wait_for_selector(".toast.show")
+    link = pg.evaluate("navigator.clipboard.readText()"); assert link == url + "listen/humpback/", link
+    pg.goto(url + "listen/fin/"); pg.wait_for_url("**/?whale=fin"); assert pg.inner_text("#what") == "Fin whale"
+    for q in ("?preset=ooi_slope_live", "?live=1"):
+        pg.goto(url + q, wait_until="commit"); pg.wait_for_url(lambda u: "/observatory.html" in u, wait_until="commit")
+def live(pg, url):
+    pg.goto(url + "#live"); pg.wait_for_selector("#stations button:disabled, #flag:not([hidden])")
+    pg.wait_for_timeout(1500); b = pg.locator("#stations button:enabled").first; assert b.count(), "no live station"
+    b.click(); pg.wait_for_function("/, live/.test(document.getElementById('live-status').textContent)", timeout=30000)
+    pg.wait_for_function("level() > 0.0002", timeout=15000)
+    pg.wait_for_timeout(6000)
+    lit = pg.evaluate("(() => { const c = document.getElementById('water'), d = c.getContext('2d').getImageData(c.width - 200, 0, 200, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 30) n++; return n; })()")
+    assert lit > 100, f"live picture is blank ({lit})"
+    pg.click("#play"); pg.wait_for_function("!document.querySelector('#stations .on')")  # one sound at a time
+def flag(pg, url):
+    pg.goto(url + "#live"); pg.wait_for_selector("#flag:not([hidden])", timeout=30000)
+    pg.click("#flag-play"); pg.wait_for_selector("#flag-play.on", timeout=20000); pg.wait_for_function("level() > 0.05")
+    drawn = pg.evaluate("document.getElementById('flag-print').getContext('2d').getImageData(0, 0, 600, 160).data.some((v, i) => i % 4 === 3 && v > 200)"); assert drawn
+    pg.goto(url + "?clip=ooi_slope_live_20261221T013456Z_0"); pg.wait_for_selector("#flag:not([hidden])", timeout=30000)
+    assert "possible" in pg.inner_text("#flag-title").lower(), pg.inner_text("#flag-title")
+def offline(pg, url):
+    pg.route("**/*amazonaws.com/**", lambda r: r.abort()); pg.route("**/*modal.run/**", lambda r: r.abort())
+    pg.goto(url + "#live"); pg.wait_for_function("document.querySelectorAll('#stations button:disabled').length === 6")
+    assert pg.is_hidden("#flag"); pg.click("#play"); pg.wait_for_selector("#play.on")
+def layout(pg, url):
+    for w, h in ((320, 640), (390, 844), (768, 1024), (1024, 700), (1440, 900), (1920, 1080)):
+        pg.set_viewport_size({"width": w, "height": h}); pg.goto(url); pg.wait_for_timeout(300)
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
+        assert pg.evaluate("document.getElementById('play').getBoundingClientRect().bottom <= innerHeight"), f"play button below the fold at {w}x{h}"
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, layout)}
+def main(name):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome"); pg = browser.new_page(); pg.set_default_timeout(12000); pg.add_init_script(SPY)
+        errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+        GROUPS[name](pg, f"http://localhost:{server.server_port}/"); own = [e for e in errors if e]; browser.close()
+    assert not own, own
+if __name__ == "__main__":
+    if len(sys.argv) == 2: main(sys.argv[1]); print("ok", sys.argv[1]); sys.exit()
+    names = sys.argv[1:] or list(GROUPS); jobs = {n: subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for n in names}
+    bad = 0
+    for n, j in jobs.items():
+        out = j.communicate(timeout=120)[0]; bad += j.returncode != 0; print(out.strip() if j.returncode == 0 else f"FAIL {n}\n{out[-900:]}")
+    sys.exit(bad > 0)

@@ -8,9 +8,17 @@
 
 **Ear of Poseidon** is an open, real-time ocean bioacoustics observatory and active-learning pipeline powered by **PhaseHunter-Coda**. It samples public hydrophones, flags possible vessel interference and queues whale calls and coda candidates for listening. Saved clips and historical headlines are unverified observations.
 
-## What opens first
+## The listening page
 
-The home page and live station links open the newest playable qualifying whale call or coda across the network. The server compares recording dates across the full saved history. A source clock takes priority over the time of capture. A dated archive uses its original recording date. A reviewer exclusion or a vessel warning on the recording or an identical copy at the station prevents promotion.
+`index.html` is for someone hearing about this for the first time. It plays five recordings labelled or recorded by researchers, streams Orcasound hydrophones continuously, shows the latest software flag as "possible", and reports the detector's test results. Paper backgrounds mean recorded, dark water means live, and yellow means you can hear it. Sources are in [assets/sounds/SOURCES.md](assets/sounds/SOURCES.md).
+
+`observatory.html` is the research view described below. Older `?preset=` and `?live=1` links are sent there.
+
+Run the checks with `python3 tests/listen.py` (needs Playwright for Python and Google Chrome). After changing a clip, rebuild the share pages with `python3 tools/share_pages.py`.
+
+## What the research view opens first
+
+The research view and live station links open the newest playable qualifying whale call or coda across the network. The server compares recording dates across the full saved history. A source clock takes priority over the time of capture. A dated archive uses its original recording date. A reviewer exclusion or a vessel warning on the recording or an identical copy at the station prevents promotion.
 
 While the page is visible, it checks once a minute for a newer candidate. **New candidate** opens the updated recording without interrupting playback when the alert first arrives. **Listen** plays the saved clip. **Hear 10×** speeds up a blue or fin candidate’s low-frequency band where available. **Go live** returns to the selected hydrophone. [Open Orcasound Lab live](https://crimeacs.github.io/phasehunter-coda-live/?preset=orcasound_lab_live&live=1) to bypass replay.
 

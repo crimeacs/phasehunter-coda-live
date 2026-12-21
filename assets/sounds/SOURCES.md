@@ -1,0 +1,13 @@
+# Sounds on the listening page
+
+Each clip was trimmed, band-limited, level-adjusted and encoded as AAC. The `.webp` files are spectrograms of the same clips, with background and isolated specks reduced for display.
+
+| File | Source and labels | Excerpt | Change | Terms |
+|---|---|---|---|---|
+| blue | IWC-SORP annotated library, Miller et al. 2020, [10.26179/5e6056035c01b](https://doi.org/10.26179/5e6056035c01b), via the [BioDCASE set](https://doi.org/10.5281/zenodo.18832958) | casey2014, 2014-04-21T01-00-00, 1100 s for 300 s. Five blue Z calls marked | 14–60 Hz, 20× speed | CC BY 4.0 |
+| fin | Same library | kerguelen2014, 2014-05-31T18-00-00, 2140.877 s for 200 s. Fifteen fin pulses marked, no blue calls marked | 13–45 Hz, 20× speed | CC BY 4.0 |
+| right | NOAA NEFSC, DCLDE 2013, [10.25921/zaea-1s39](https://doi.org/10.25921/zaea-1s39). Labels by Nicole Pegg and Alexandra Carroll | NOPP6_EST_20090329_130000_CH10, 476 s for 22 s. Fin whale calls are also marked; the filter removes their 20 Hz band | above 65 Hz, 2× speed | Public NOAA archive, no separate licence stated |
+| humpback | Emily Vierling with Val and Scott Veirs, [Orcasound catalogue](https://www.orcasound.net/portfolio/humpback-catalogue/) | OS_10_28_2021_18_54_00, 1182.4 s for 35 s | above 180 Hz | CC BY-NC-SA 4.0. The clip, its picture and its share card carry the same licence |
+| sperm | Jacobs, Gero et al. 2024, [10.17632/msvscjgtfp.2](https://doi.org/10.17632/msvscjgtfp.2) | mergedwav_master_1610883135_deployment1_file010__20180413_190642, 0.3 s for 12 s, one hydrophone. Species from the study, not a per-click label | above 1.5 kHz | CC BY 4.0 |
+
+Live audio streams directly from [Orcasound](https://www.orcasound.net/). Typeface: Mona Sans, SIL Open Font License. Player: hls.js 1.7.5, Apache 2.0.

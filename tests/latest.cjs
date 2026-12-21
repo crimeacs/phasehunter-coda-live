@@ -61,7 +61,7 @@ async function run(browser, name, query, latest, check, options = {}) {
   await page.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.origin === site) {
-      const file = u.pathname === "/" ? "index.html" : path.basename(u.pathname);
+      const file = u.pathname === "/" ? "observatory.html" : path.basename(u.pathname);
       if (!/^[\w.-]+\.(html|css|js|svg|json)$/.test(file)) return route.abort();
       return route.fulfill({path:path.join(__dirname, "..", file)});
     }
