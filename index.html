@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="styles.css?v=calls1" />
+  <link rel="stylesheet" href="styles.css?v=calls2" />
 </head>
 <body>
 <div class="cockpit" id="phApp">
@@ -162,6 +162,7 @@
       </div>
       <h1 class="latest-whale-headline" id="latestWhaleHeadline">Latest whale candidate</h1>
       <p class="latest-whale-sub" id="latestWhaleSub"></p>
+      <canvas id="latestSpectrum" width="748" height="184" role="img" hidden></canvas>
       <p class="latest-whale-note" id="latestWhaleNote" hidden></p>
       <div class="latest-banner-actions">
         <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Listen</button>
@@ -663,7 +664,7 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
   <div id="toast" class="ph-toast" role="status" aria-live="polite" hidden></div>
 </div>
 
-<script src="evidence.js?v=calls1"></script>
+<script src="evidence.js?v=calls2"></script>
 <script src="hud.js?v=latest1"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="sphere3d.js?v=latest1"></script>
@@ -673,6 +674,6 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
 <script src="onnx_browser.js?v=latest1"></script>
 <script src="ocean_map.js?v=latest1"></script>
-<script src="app.js?v=calls1"></script>
+<script src="app.js?v=calls2"></script>
 </body>
 </html>

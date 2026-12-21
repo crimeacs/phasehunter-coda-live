@@ -3043,3 +3043,6 @@ input[type="range"]::-webkit-slider-thumb {
 
 .latest-banner-actions button[hidden] { display: none; }
 #latestFastBtn[aria-pressed="true"] { color: var(--cyan); border-color: currentColor; }
+
+#latestSpectrum { width: 100%; height: 92px; margin: 3px 0 0; }
+#latestSpectrum[hidden] { display: none; }

@@ -3882,6 +3882,82 @@
         date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     }
 
+    // The saved 10× PCM track contains physical 400 Hz samples stamped at 4 kHz.
+    // Use its physical clock so the low sweep is visible alongside the 2–24 kHz panel.
+    function renderLatestSpectrum(hit) {
+      var canvas = $("latestSpectrum");
+      canvas.hidden = true;
+      if (!hit || !["blue","fin"].includes(hit.species) || !state.sofarAudioB64) return;
+      var raw;
+      try { raw = atob(state.sofarAudioB64); } catch (_) { return; }
+      if (raw.length < 364 || raw.slice(0,4) !== "RIFF" || raw.slice(8,12) !== "WAVE") return;
+      var bytes = Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+      var data = new DataView(bytes.buffer);
+      if (data.getUint16(20,true) !== 1 || data.getUint16(22,true) !== 1 ||
+          data.getUint32(24,true) !== 4000 || data.getUint16(34,true) !== 16) return;
+      var at = 12;
+      while (at + 8 <= raw.length && raw.slice(at,at+4) !== "data") {
+        var size = data.getUint32(at+4,true);
+        at += 8 + size + (size % 2);
+      }
+      if (at + 8 > raw.length) return;
+      var count = Math.floor(Math.min(raw.length-at-8,data.getUint32(at+4,true))/2);
+      if (count < 160 || count > 24000) return;
+      var pcm = new Float32Array(count);
+      for (var i = 0; i < count; i++) pcm[i] = data.getInt16(at+8+2*i,true)/32768;
+      var top = hit.species === "fin" ? 40 : 90;
+      var cols = 288, rows = 64, n = 160, peak = 0;
+      var power = new Float32Array(cols*rows);
+      var real = new Float32Array(n), imag = new Float32Array(n);
+      for (var r = 0; r < rows; r++) {
+        var hz = top - (top-10)*r/(rows-1);
+        for (var j = 0; j < n; j++) {
+          var w = .5 - .5*Math.cos(2*Math.PI*j/(n-1));
+          real[j] = w*Math.cos(2*Math.PI*hz*j/400);
+          imag[j] = w*Math.sin(2*Math.PI*hz*j/400);
+        }
+        for (var col = 0; col < cols; col++) {
+          var start = Math.round(col*(count-1)/(cols-1)) - n/2;
+          var a=0, b=0;
+          for (var k=Math.max(0,-start); k<Math.min(n,count-start); k++) {
+            a += pcm[start+k]*real[k];
+            b += pcm[start+k]*imag[k];
+          }
+          power[r*cols+col] = a*a+b*b;
+          peak = Math.max(peak,a*a+b*b);
+        }
+      }
+      if (!peak) return;
+      var tile = document.createElement("canvas");
+      tile.width = cols;
+      tile.height = rows;
+      var ctx = tile.getContext("2d"), out = canvas.getContext("2d");
+      if (!ctx || !out) return;
+      var pixels = ctx.createImageData(cols,rows);
+      for (var h=0; h<power.length; h++) {
+        var v = Math.max(0,1+Math.log10(Math.max(1e-9,power[h]/peak))/3.4);
+        pixels.data[4*h]   = 4 + 250*Math.pow(v,4);
+        pixels.data[4*h+1] = 14 + 242*Math.pow(v,1.65);
+        pixels.data[4*h+2] = 35 + 196*v;
+        pixels.data[4*h+3] = 255;
+      }
+      ctx.putImageData(pixels,0,0);
+      out.clearRect(0,0,748,184);
+      out.drawImage(tile,86,0,660,146);
+      out.fillStyle = "#bcd1df";
+      out.font = "21px monospace";
+      out.textAlign = "right";
+      out.fillText(top+" Hz",76,19);
+      out.fillText("10 Hz",76,144);
+      out.fillText((count/400).toFixed(1)+" s",744,174);
+      out.textAlign = "left";
+      out.fillText("0 s",86,174);
+      out.textAlign = "center";
+      out.fillText((count/800).toFixed(1)+" s",416,174);
+      canvas.setAttribute("aria-label","Spectrogram of this recording from 10 to "+top+" Hz over "+(count/400).toFixed(1)+" seconds. Brighter colors indicate stronger sound.");
+      canvas.hidden = false;
+    }
+
     function renderLatestWhaleBanner(sample, message) {
       if (!els.latestWhaleBanner) return;
       var archived = sample && !sample.is_live;
@@ -3899,6 +3975,7 @@
       var cutoff = Math.max(.90, Number.isFinite(minimum) ? minimum : 0, hit && hit.threshold || 0);
       els.latestWhaleNote.textContent = "Cutoff " + Review.format(cutoff) + " · Uncalibrated score · Species unverified";
       els.latestWhaleNote.hidden = !sample;
+      renderLatestSpectrum(hit);
       els.latestFastBtn.hidden = !(hit && ["blue","fin"].includes(hit.species) && state.sofarAudioB64 &&
         sample.preset !== "ooi_axial_obs_live");
       els.latestBannerPlayBtn.hidden = !sample;
