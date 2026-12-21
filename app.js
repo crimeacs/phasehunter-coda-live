@@ -29,9 +29,18 @@
     { threshold: 0.92, precision: 0.99, recall: 0.24, f1: 0.386 }
   ];
   var DEFAULT_PRESET = "s09_norway_3d";
+  var BOOT_SNAPSHOT_URL = "boot_s09.json";
   var WINDOW_STEP_S = 6;
   var MAX_ARCHIVE_OFFSET_S = 594;
   var LIVE_FEED_POLL_MS = 20000;
+  var LIVE_CACHE_FRESH_MS = 30000;
+  var LIVE_CACHE_STALE_MS = 90000;
+  var MAX_CACHE_ENTRIES = 24;
+  var PREFETCH_PRESETS = [
+    "ooi_axial_obs_live",
+    "orcasound_lab_live",
+    "mbari_2022_whales"
+  ];
 
   var LIVE_PRESETS = {
     orcasound_lab_live: true,
@@ -3193,7 +3202,114 @@
       );
     }
 
-    // ---- Fetch from Modal Live GET API ----
+    // ---- Client-Side LRU Cache, AbortController & Idle Background Prefetcher ----
+    var responseCache = new Map();
+    var activeFetchController = null;
+    var bgRevalidateController = null;
+    var prefetchScheduled = false;
+
+    function getCacheKey(preset, offsetS) {
+      var off = LIVE_PRESETS[preset] ? 0 : Math.max(0, Number(offsetS) || 0);
+      return String(preset || DEFAULT_PRESET) + "@" + off.toFixed(1);
+    }
+
+    function cacheGet(key) {
+      if (!responseCache.has(key)) return null;
+      var entry = responseCache.get(key);
+      // Refresh LRU recency
+      responseCache.delete(key);
+      responseCache.set(key, entry);
+      return entry;
+    }
+
+    function cacheSet(key, data, isLive) {
+      if (!data || typeof data !== "object") return;
+      if (responseCache.has(key)) {
+        responseCache.delete(key);
+      }
+      responseCache.set(key, {
+        data: data,
+        ts: Date.now(),
+        isLive: Boolean(isLive)
+      });
+      while (responseCache.size > MAX_CACHE_ENTRIES) {
+        var oldestKey = responseCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        responseCache.delete(oldestKey);
+      }
+    }
+
+    function getCacheFreshness(entry) {
+      if (!entry) return "miss";
+      if (!entry.isLive) return "fresh"; // Archive presets: Infinity TTL for full session
+      var age = Date.now() - entry.ts;
+      if (age <= LIVE_CACHE_FRESH_MS) return "fresh";
+      if (age <= LIVE_CACHE_STALE_MS) return "stale";
+      return "expired";
+    }
+
+    function waitIdle(ms) {
+      return new Promise(function (resolve) {
+        setTimeout(function () {
+          if (typeof root.requestIdleCallback === "function") {
+            root.requestIdleCallback(function () { resolve(); }, { timeout: 1200 });
+          } else {
+            resolve();
+          }
+        }, ms);
+      });
+    }
+
+    function scheduleBackgroundPrefetch() {
+      if (prefetchScheduled) return;
+      prefetchScheduled = true;
+      setTimeout(function () {
+        var runPrefetch = async function () {
+          for (var i = 0; i < PREFETCH_PRESETS.length; i++) {
+            var p = PREFETCH_PRESETS[i];
+            var key = getCacheKey(p, 0);
+            if (getCacheFreshness(cacheGet(key)) === "fresh") continue;
+
+            // Pause while user is actively loading a stream
+            var waits = 0;
+            while (state.loading && waits < 30) {
+              await new Promise(function (r) { setTimeout(r, 400); });
+              waits++;
+            }
+            if (state.loading) continue;
+
+            try {
+              var payload = await fetchWindow(p, 0, undefined);
+              if (payload && payload.ok !== false) {
+                cacheSet(key, payload, Boolean(LIVE_PRESETS[p]));
+              }
+            } catch (_) {
+              // Silent background prefetch failure — never toast or log error
+            }
+            await waitIdle(350);
+          }
+        };
+        if (typeof root.requestIdleCallback === "function") {
+          root.requestIdleCallback(function () { runPrefetch(); }, { timeout: 2500 });
+        } else {
+          runPrefetch();
+        }
+      }, 1500);
+    }
+
+    // ---- Fetch from Modal Live GET API (or Pre-Baked Cold-Boot Snapshot) ----
+    async function fetchBootSnapshot(signal) {
+      var res = await fetch(BOOT_SNAPSHOT_URL, { signal: signal });
+      if (!res.ok) {
+        throw new Error("Boot snapshot HTTP " + res.status);
+      }
+      var data = await res.json();
+      if (!data || typeof data !== "object" || data.ok === false) {
+        throw new Error("Invalid boot snapshot JSON");
+      }
+      return data;
+    }
+
     async function fetchWindow(preset, offsetS, signal) {
       var url = DETECT_API + "?preset=" + encodeURIComponent(preset) + "&offset_s=" + encodeURIComponent(offsetS);
       var res = await fetch(url, { signal: signal });
@@ -3211,24 +3327,40 @@
       return data;
     }
 
+    async function maybeRescoreOnnx(data, preset, reqId) {
+      if (state.onnxMode && root.EarOnnxEngine && data && data.audio_wav_b64) {
+        setStatus("⚡ Scoring " + preset + " locally on-device with PhaseHunter-Coda v3 ONNX…", "");
+        try {
+          data = await root.EarOnnxEngine.rescoreLoadedAudio(data.audio_wav_b64, data);
+        } catch (onnxErr) {
+          showToast("On-device ONNX rescore skipped: " + (onnxErr && onnxErr.message ? onnxErr.message : String(onnxErr)), "error");
+        }
+        if (reqId !== state.requestSeq) return null;
+      }
+      return data;
+    }
+
     async function loadStream(preset, offsetS, opts) {
       opts = opts || {};
       var reqId = ++state.requestSeq;
-      if (state.abortCtrl) {
-        try { state.abortCtrl.abort(); } catch (_) {}
+      if (activeFetchController) {
+        try { activeFetchController.abort(); } catch (_) {}
+        activeFetchController = null;
+      }
+      if (bgRevalidateController) {
+        try { bgRevalidateController.abort(); } catch (_) {}
+        bgRevalidateController = null;
       }
       var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      activeFetchController = ctrl;
       state.abortCtrl = ctrl;
-      state.loading = true;
 
-      var off = LIVE_PRESETS[preset] ? 0 : Math.max(0, Number(offsetS) || 0);
+      var isLive = Boolean(LIVE_PRESETS[preset]);
+      var off = isLive ? 0 : Math.max(0, Number(offsetS) || 0);
+      var key = getCacheKey(preset, off);
       state.preset = preset;
       state.offsetS = off;
       syncPresetUI(preset, off);
-
-      if (els.runBtn) els.runBtn.disabled = true;
-      setLivePill("STREAMING…", "is-idle");
-      setStatus("Streaming " + preset + (LIVE_PRESETS[preset] ? " (live hydrophone)" : (" @ +" + off + "s")) + " from Modal GPU…", "");
 
       if (HUD && !state.data) {
         HUD.renderBathymetry(els.bathymetry, preset);
@@ -3237,26 +3369,85 @@
       if (typeof root.writeUrlParams === "function") {
         root.writeUrlParams({
           preset: preset,
-          offset: LIVE_PRESETS[preset] ? null : off
+          offset: isLive ? null : off
         });
       }
 
-      try {
-        var data = await fetchWindow(preset, off, ctrl ? ctrl.signal : undefined);
-        if (reqId !== state.requestSeq) return false;
-        if (state.onnxMode && root.EarOnnxEngine && data && data.audio_wav_b64) {
-          setStatus("⚡ Scoring " + preset + " locally on-device with PhaseHunter-Coda v3 ONNX…", "");
+      // 1. Instant LRU Cache Hit (Archive = Infinity TTL; Live = 30s fresh, 90s stale-while-revalidate)
+      if (!opts.forceNetwork) {
+        var cached = cacheGet(key);
+        var freshness = getCacheFreshness(cached);
+        if (freshness === "fresh" || freshness === "stale") {
           try {
-            data = await root.EarOnnxEngine.rescoreLoadedAudio(data.audio_wav_b64, data);
-          } catch (onnxErr) {
-            showToast("On-device ONNX rescore skipped: " + (onnxErr && onnxErr.message ? onnxErr.message : String(onnxErr)), "error");
+            var cachedData = await maybeRescoreOnnx(cached.data, preset, reqId);
+            if (!cachedData || reqId !== state.requestSeq) return false;
+            await applyPayload(cachedData, { autoplay: Boolean(opts.autoplay), skipFeedRefresh: true });
+            if (radio.isActive()) {
+              radio.setOffset(off);
+            }
+            scheduleBackgroundPrefetch();
+
+            // Stale-while-revalidate for live presets (30s–90s old): quietly refresh in background
+            if (freshness === "stale" && isLive) {
+              var bgCtrl = typeof AbortController === "function" ? new AbortController() : null;
+              bgRevalidateController = bgCtrl;
+              fetchWindow(preset, off, bgCtrl ? bgCtrl.signal : undefined)
+                .then(async function (freshData) {
+                  cacheSet(key, freshData, true);
+                  if (reqId !== state.requestSeq || state.preset !== preset) return;
+                  var finalFresh = await maybeRescoreOnnx(freshData, preset, reqId);
+                  if (!finalFresh || reqId !== state.requestSeq || state.preset !== preset) return;
+                  await applyPayload(finalFresh, {
+                    autoplay: false,
+                    skipEngineLoad: engine.isPlaying(),
+                    skipFeedRefresh: true
+                  });
+                })
+                .catch(function () {
+                  // Ignore AbortError or transient background refresh errors silently
+                });
+            }
+            return true;
+          } catch (cacheErr) {
+            if (cacheErr && cacheErr.name === "AbortError") return false;
+            // Fall through to network fetch if cached render failed
           }
-          if (reqId !== state.requestSeq) return false;
         }
+      }
+
+      state.loading = true;
+      if (els.runBtn) els.runBtn.disabled = true;
+      setLivePill("STREAMING…", "is-idle");
+      setStatus("Streaming " + preset + (isLive ? " (live hydrophone)" : (" @ +" + off + "s")) + " from Modal GPU…", "");
+
+      try {
+        var data = null;
+
+        // 2. Pre-Baked Static Cold-Boot Snapshot (boot_s09.json) for instant <150ms first paint
+        if (!opts.forceNetwork && preset === "s09_norway_3d" && off === 0) {
+          try {
+            data = await fetchBootSnapshot(ctrl ? ctrl.signal : undefined);
+          } catch (bootErr) {
+            if (bootErr && bootErr.name === "AbortError") return false;
+            data = null; // Fallback cleanly to Modal API
+          }
+        }
+
+        if (!data) {
+          data = await fetchWindow(preset, off, ctrl ? ctrl.signal : undefined);
+        }
+        if (reqId !== state.requestSeq) return false;
+
+        cacheSet(key, data, isLive);
+
+        data = await maybeRescoreOnnx(data, preset, reqId);
+        if (!data || reqId !== state.requestSeq) return false;
+
         await applyPayload(data, { autoplay: Boolean(opts.autoplay) });
         if (radio.isActive()) {
           radio.setOffset(off);
         }
+        scheduleBackgroundPrefetch();
         return true;
       } catch (err) {
         if (err && err.name === "AbortError") return false;
@@ -3269,6 +3460,10 @@
       } finally {
         if (reqId === state.requestSeq) {
           state.loading = false;
+          if (activeFetchController === ctrl) {
+            activeFetchController = null;
+            state.abortCtrl = null;
+          }
           if (els.runBtn) els.runBtn.disabled = false;
         }
       }
@@ -3299,7 +3494,7 @@
       }
       state.activeMomentKey = null;
       if (LIVE_PRESETS[state.preset]) {
-        loadStream(state.preset, 0, { autoplay: engine.isPlaying() });
+        loadStream(state.preset, 0, { autoplay: engine.isPlaying(), forceNetwork: true });
         return;
       }
       var nextOff = state.offsetS + deltaS;
@@ -3715,8 +3910,9 @@
       els.runBtn.addEventListener("click", function () {
         if (radio.isActive()) radio.stop({ pauseAudio: false });
         state.activeMomentKey = null;
+        var targetPreset = els.preset ? els.preset.value : state.preset;
         var off = els.offset ? Number(els.offset.value) || 0 : 0;
-        loadStream(els.preset ? els.preset.value : state.preset, off, { autoplay: false });
+        loadStream(targetPreset, off, { autoplay: false, forceNetwork: Boolean(LIVE_PRESETS[targetPreset]) });
       });
     }
 

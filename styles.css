@@ -2128,18 +2128,22 @@ a:hover {
 
 .spec-hud-left {
   position: absolute;
-  top: 5px;
-  left: 10px;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 10;
   font-family: var(--font-mono);
   font-size: 9px;
   color: #8ab4d8;
   background: rgba(4, 9, 15, 0.84);
   border: 1px solid var(--border);
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
+  padding: 2px 9px;
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   pointer-events: none;
-  max-width: 55%;
+  max-width: 44%;
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2492,7 +2496,7 @@ input[type="range"]::-webkit-slider-thumb {
 
 /* Generous acoustic-bar Play button & zero overlap on 3D canvas HUD */
 .column-canvas-wrap .ph-s3d-hud {
-  padding-bottom: 58px !important;
+  padding-bottom: 68px !important;
 }
 #playBtn.tbtn {
   min-width: 96px;
