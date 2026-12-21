@@ -347,6 +347,10 @@
       sphereResetBtn: $("sphereResetBtn"),
       switch3DBtn: $("switch3DBtn"),
       sphereCanvas: $("sphereCanvas"),
+      whaleRosterCount: $("whaleRosterCount"),
+      whaleRosterClear: $("whaleRosterClear"),
+      whaleRosterList: $("whaleRosterList"),
+      whaleRosterNote: $("whaleRosterNote"),
       decoderPanel: $("decoderPanel"),
       decoderHelpTip: $("decoderHelpTip"),
       decoderCategoryBadge: $("decoderCategoryBadge"),
@@ -483,6 +487,7 @@
         onSwitchTo3D: function (targetPreset) {
           selectPreset(targetPreset || "s09_norway_3d", 0);
         },
+        onSelectWhale: syncWhaleRoster,
         onSelectClick: function (clickRaw) {
           if (clickRaw && typeof clickRaw.t === "number" && isFinite(clickRaw.t)) {
             engine.seek(clickRaw.t);
@@ -493,6 +498,112 @@
       });
       sphere.setPlayheadGetter(function () {
         return engine.getCurrentTime();
+      });
+    }
+
+    // ---- Whale Diarization & 3D Trajectory Roster ----
+    // The sphere owns the selection; cards and the sphere legend both go through setSelectedWhale().
+    function syncWhaleRoster(clusterId) {
+      var selected = clusterId === null || clusterId === undefined ? null : String(clusterId);
+      if (els.whaleRosterClear) els.whaleRosterClear.hidden = selected === null;
+      if (!els.whaleRosterList) return;
+      els.whaleRosterList.classList.toggle("has-selection", selected !== null);
+      els.whaleRosterList.querySelectorAll(".eop-whale-card").forEach(function (card) {
+        card.setAttribute("aria-pressed", card.dataset.cluster === selected ? "true" : "false");
+      });
+    }
+
+    function makeWhaleCard(whale, is3D) {
+      function make(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+      function deg(v) { return (Math.round(v) % 360) + "°"; }
+      function row(label, value, sub, warn) {
+        var r = make("span", "eop-whale-row");
+        r.appendChild(make("span", "eop-whale-k", label));
+        r.appendChild(make("span", "eop-whale-v", value));
+        r.appendChild(make("span", "eop-whale-sub" + (warn ? " is-warn" : ""), sub || ""));
+        return r;
+      }
+
+      var card = make("button", "eop-whale-card");
+      card.type = "button";
+      card.dataset.cluster = String(whale.clusterId);
+      card.setAttribute("aria-pressed", "false");
+      card.style.setProperty("--whale", Sphere3D.CLUSTER_PALETTE[whale.colorIdx].hex);
+      card.title = whale.label + " is acoustic cluster " + whale.clusterId + " (grouped by sound, not a confirmed individual)";
+
+      var head = make("span", "eop-whale-head");
+      head.appendChild(make("span", "eop-whale-badge", whale.label));
+      head.appendChild(make("span", "eop-whale-clicks", whale.nClicks + (whale.nClicks === 1 ? " click" : " clicks")));
+      card.appendChild(head);
+
+      if (is3D && whale.azStart !== null) {
+        var moved = whale.nClicks > 1 && whale.azEnd !== null;
+        card.appendChild(row("Azimuth",
+          deg(whale.azStart) + (moved ? " → " + deg(whale.azEnd) : ""),
+          !moved ? "single click" : (whale.angSpeed !== null ? whale.angSpeed.toFixed(1) + "°/s" : "")));
+        var el = whale.elMedian;
+        // The backend caps its received-level range proxy at 2,500 m, so a median there is a floor.
+        var dist = whale.distMedian;
+        card.appendChild(row("Elevation",
+          el === null ? "—" : (el < 0 ? "−" : "+") + Math.abs(el).toFixed(1) + "°",
+          dist === null ? "no range" : (dist >= 2500 ? "≥2.5 km" : "~" + (dist / 1000).toFixed(1) + " km") + " proxy"));
+      } else {
+        card.appendChild(row("Bearing", "Unavailable", "one hydrophone"));
+      }
+
+      if (whale.lengthM !== null && whale.ipiMs !== null) {
+        var hasSpread = whale.ipiLo !== null && whale.ipiHi !== null;
+        // One whale's IPI is nearly constant, so a wide middle-half spread means the length is not dependable.
+        var scattered = hasSpread && (whale.ipiHi - whale.ipiLo) / whale.ipiMs > 0.25;
+        card.appendChild(row("Body length", "~" + whale.lengthM.toFixed(1) + " m",
+          "IPI " + whale.ipiMs.toFixed(1) + " ms" + (scattered ? " · scattered" : ""), scattered));
+        if (hasSpread) {
+          card.title += ". IPI middle half " + whale.ipiLo.toFixed(1) + "–" + whale.ipiHi.toFixed(1) + " ms over " + whale.ipiN + " clicks";
+        }
+      } else {
+        card.appendChild(row("Body length", "—", "too few clear IPIs"));
+      }
+
+      card.addEventListener("click", function () {
+        if (!sphere) return;
+        var isSolo = card.getAttribute("aria-pressed") === "true";
+        sphere.setSelectedWhale(isSolo ? null : whale.clusterId);
+      });
+      return card;
+    }
+
+    function renderWhaleRoster(data, is3D) {
+      if (!els.whaleRosterList || !Sphere3D) return;
+      var whales = Sphere3D.summarizeWhales(data);
+      els.whaleRosterList.textContent = "";
+      whales.forEach(function (w) { els.whaleRosterList.appendChild(makeWhaleCard(w, is3D)); });
+      if (els.whaleRosterCount) {
+        els.whaleRosterCount.textContent = whales.length + (whales.length === 1 ? " cluster" : " clusters");
+      }
+      if (els.whaleRosterNote) {
+        els.whaleRosterNote.textContent = !whales.length
+          ? "No whale clicks in this window."
+          : (is3D
+            ? "Select a whale to isolate it in 3D. Clusters group clicks by bearing and are not confirmed individuals. "
+            : "This station has one hydrophone, so whales cannot be separated or placed by bearing. ") +
+            "Body length is an acoustic proxy from the inter-pulse interval (IPI), not a visual ID" +
+            (els.whaleRosterList.querySelector(".is-warn")
+              ? "; “scattered” means the clicks disagree too much for a dependable length."
+              : ".");
+      }
+      syncWhaleRoster(sphere ? sphere.getSelectedWhale() : null);
+    }
+
+    if (els.whaleRosterClear) {
+      els.whaleRosterClear.addEventListener("click", function () {
+        if (sphere) sphere.setSelectedWhale(null);
+        var first = els.whaleRosterList && els.whaleRosterList.querySelector(".eop-whale-card");
+        if (first) first.focus({ preventScroll: true }); // the button just hid itself
       });
     }
 
@@ -1421,6 +1532,7 @@
       if (sphere) {
         sphere.setData(data);
       }
+      renderWhaleRoster(data, loc.is3D);
 
       // Update Spectrogram
       if (spectrogram) {

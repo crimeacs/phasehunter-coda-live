@@ -1,6 +1,6 @@
 /* Ear of Poseidon — 3D Ocean Acoustic Sphere (Three.js r147, classic UMD global window.THREE)
  * No build step. Attaches to window.WhaleUI.Sphere3D (used by app.js) and window.PhaseHunterSphere3D.
- *   { createSphere3D, CLUSTER_PALETTE, azElToUnitVec, detectMode }
+ *   { createSphere3D, summarizeWhales, CLUSTER_PALETTE, azElToUnitVec, detectMode }
  *
  * Axes are the backend's array frame, unmodified: ux = cos(el)sin(az), uy = sin(el) (up), uz = cos(el)cos(az).
  * Playback state (which clicks glow) is evaluated in shaders from one uPlay uniform, so the per-frame
@@ -15,7 +15,7 @@
   var MODE_OMNI = 'omnidirectional_range_proxy';
 
   var FOV = 40;
-  var SPHERE_FILL = 0.74;          /* sphere diameter as a fraction of the limiting viewport dimension */
+  var SPHERE_FILL = 0.55;          /* sphere diameter as a fraction of the limiting viewport dimension */
   var DEFAULT_YAW = -0.58;
   var DEFAULT_PITCH = 0.34;
   var MIN_ZOOM = 0.62;
@@ -30,6 +30,15 @@
   var PULSE_LIFE_OMNI = 2.15;
   var TETRA_R = 0.15;
   var PICK_RADIUS_PX = 11;
+
+  /* Ocean column. Scene units, not metres: sphere radius is range, so the seafloor is a schematic plane below it. */
+  var VIEW_CENTER_Y = -0.12;       /* orbit centre, lowered so surface and seafloor both fit */
+  var VIEW_CENTER_Y_NARROW = 0.16; /* phones: sit lower, clear of the full-width badge */
+  var SURFACE_Y = 1.13;
+  var TERRAIN_R = 1.75;
+  var TERRAIN_SEGS = 150;
+  var TERRAIN_TOP = -1.07;         /* relief never reaches the sphere */
+  var IPI_MIN_CONF = 3;            /* same gate as the backend roster */
 
   var CLUSTER_PALETTE = [
     { hex: '#22d3ee', rgb: [34, 211, 238], name: 'Cyan' },
@@ -113,7 +122,7 @@
     return h % n;
   }
 
-  function clusterLabel(keyStr) { return /^\d/.test(keyStr) ? 'W' + keyStr : keyStr; }
+  function clusterLabel(model, keyStr) { return model.labels[keyStr] || 'Cluster ' + keyStr; }
 
   function niceRoundMax(val) {
     var tiers = [25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000, 7500, 10000];
@@ -137,6 +146,172 @@
   function ascending(a, b) { return a - b; }
   function rangeToRadius(distM, scaleMax) { return 0.28 + 0.67 * clamp(distM / scaleMax, 0, 1); }
 
+  function median(values) { return values.length ? quantile(values.slice().sort(ascending), 0.5) : null; }
+  function numOrNull(v) { return isNum(v) ? v : null; }
+
+  /* One record per whale cluster, ordered W0, W1, ... Uses the backend roster (data.whales) when present and
+   * otherwise derives the same fields from the clicks. The sphere and the roster cards both read this, so a
+   * label always means the same cluster in both. IPI spread always comes from the clicks. */
+  function summarizeWhales(data) {
+    var raw = data && typeof data === 'object' ? data : {};
+    var clicks = Array.isArray(raw.detections_3d) && raw.detections_3d.length ? raw.detections_3d : raw.clicks;
+    var groups = Object.create(null);
+    var order = [];
+    (Array.isArray(clicks) ? clicks : []).forEach(function (c) {
+      if (!c || typeof c !== 'object') { return; }
+      var id = getClusterKey(c);
+      if (!groups[id]) { groups[id] = { id: id, clicks: [] }; order.push(groups[id]); }
+      groups[id].clicks.push(c);
+    });
+    function time(c) { return firstNum(c.t, c.t_s, c.time_s, 0); }
+    order.forEach(function (g) { g.clicks.sort(function (a, b) { return time(a) - time(b); }); });
+
+    function derive(g) {
+      var located = g.clicks.map(function (c) { return { t: time(c), dir: clickDirection(c) }; })
+        .filter(function (c) { return c.dir; });
+      var first = located[0];
+      var last = located[located.length - 1];
+      var sweep = first ? ((last.dir.az - first.dir.az + 540) % 360) - 180 : null;
+      var span = first ? last.t - first.t : 0;
+      return {
+        nClicks: g.clicks.length,
+        azStart: first ? first.dir.az : null, azEnd: first ? last.dir.az : null, azSweep: sweep,
+        angSpeed: span >= 0.05 ? Math.abs(sweep) / span : null,
+        elMedian: median(located.map(function (c) { return c.dir.el; })),
+        distMedian: median(g.clicks.map(function (c) { return c.dist_m; }).filter(isNum))
+      };
+    }
+    function ipiStats(g) {
+      var v = (g ? g.clicks : []).filter(function (c) { return isNum(c.ipi_ms) && c.ipi_conf >= IPI_MIN_CONF; })
+        .map(function (c) { return c.ipi_ms; }).sort(ascending);
+      return { n: v.length, med: v.length > 1 ? quantile(v, 0.5) : null,
+        lo: v.length > 1 ? quantile(v, 0.25) : null, hi: v.length > 1 ? quantile(v, 0.75) : null };
+    }
+
+    var out;
+    if (Array.isArray(raw.whales) && raw.whales.length) {
+      out = raw.whales.filter(function (w) { return w && typeof w === 'object'; }).map(function (w, i) {
+        var id = getClusterKey(w);
+        var ipi = ipiStats(groups[id]);
+        return {
+          clusterId: id, label: String(w.whale_id || 'W' + i),
+          nClicks: firstNum(w.n_clicks, groups[id] ? groups[id].clicks.length : 0),
+          azStart: numOrNull(w.az_start_deg), azEnd: numOrNull(w.az_end_deg), azSweep: numOrNull(w.az_sweep_deg),
+          angSpeed: w.n_clicks > 1 ? numOrNull(w.ang_speed_deg_s) : null,
+          elMedian: numOrNull(w.el_median_deg), distMedian: numOrNull(w.dist_median_m),
+          ipiMs: numOrNull(w.ipi_ms), ipiN: firstNum(w.ipi_n_valid, ipi.n), ipiLo: ipi.lo, ipiHi: ipi.hi,
+          lengthM: numOrNull(w.est_length_m)
+        };
+      });
+    } else {
+      order.sort(function (a, b) {
+        return b.clicks.length - a.clicks.length || time(a.clicks[0]) - time(b.clicks[0]);
+      });
+      out = order.map(function (g, i) {
+        var w = derive(g);
+        var ipi = ipiStats(g);
+        w.clusterId = g.id;
+        w.label = 'W' + i;
+        w.ipiMs = ipi.med;
+        w.ipiN = ipi.n;
+        w.ipiLo = ipi.lo;
+        w.ipiHi = ipi.hi;
+        /* Gordon (1991) length from inter-pulse interval, clamped like the backend. */
+        w.lengthM = ipi.med === null ? null : clamp(4.833 + 1.453 * ipi.med - 0.001 * ipi.med * ipi.med, 7, 18.5);
+        return w;
+      });
+    }
+    out.forEach(function (w) { w.colorIdx = clusterColorIdx(w.clusterId); });
+    return out;
+  }
+
+  /* ---------- Seafloor ---------- */
+
+  var TERRAIN_BY_PRESET = [
+    [/norway|s09|mbari|monterey|canyon/i, 'submarine_canyon'],
+    [/axial|seamount/i, 'volcanic_seamount'],
+    [/slope/i, 'abyssal_slope'],
+    [/orcasound|bush_point|port_townsend/i, 'coastal_shelf']
+  ];
+  var TERRAIN_TYPES = ['submarine_canyon', 'volcanic_seamount', 'coastal_shelf', 'abyssal_slope', 'open_ocean'];
+
+  function seafloorInfo(raw) {
+    var profile = (raw && raw.bathymetry_profile) || {};
+    var preset = String((raw && raw.preset) || '');
+    var type = TERRAIN_TYPES.indexOf(profile.terrain_type) >= 0 ? profile.terrain_type : null;
+    TERRAIN_BY_PRESET.forEach(function (rule) { if (!type && rule[0].test(preset)) { type = rule[1]; } });
+    return {
+      type: type || 'open_ocean',
+      /* An upload has no known site, so its default depth would be invented. */
+      depthM: raw && !raw.is_upload && isNum(profile.seafloor_depth_m) ? profile.seafloor_depth_m : null,
+      seed: /mbari|monterey/i.test(preset + ' ' + (profile.site || '')) ? 2 : 1
+    };
+  }
+
+  function smooth(a, b, x) { var k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }
+
+  /* Procedural relief in scene units: height(x, z) plus hydrothermal glow heat(x, z). Not survey data. */
+  function makeTerrain(type, seed) {
+    function hash(i, j) {
+      var h = Math.sin(i * 127.1 + j * 311.7 + seed * 74.7) * 43758.5453;
+      return h - Math.floor(h);
+    }
+    function noise(x, y) {
+      var i = Math.floor(x);
+      var j = Math.floor(y);
+      var u = smooth(0, 1, x - i);
+      var v = smooth(0, 1, y - j);
+      return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+    }
+    function fbm(x, y) { return 0.55 * noise(x, y) + 0.29 * noise(x * 2.1 + 5, y * 2.1) + 0.16 * noise(x * 4.3, y * 4.3 + 9) - 0.5; }
+
+    /* v runs along the canyon / down the slope. The angle gives the opening camera a view up the valley. */
+    var ca = Math.cos(0.94);
+    var sa = Math.sin(0.94);
+    var bend = seed === 2 ? 0.34 : 0.17;
+    var shapes = {
+      submarine_canyon: function (u, v) {
+        var n = fbm(u * 2.4 + 3, v * 2.4);
+        var d = Math.abs(u - bend * Math.sin(1.9 * v + seed) - 0.06 * Math.sin(5.1 * v));
+        var wall = 1 - Math.exp(-Math.pow(d / 0.46, 1.15));
+        var gully = Math.pow(Math.abs(Math.sin(v * 5.2 + n * 3.2 + (u > 0 ? 1.1 : 0))), 0.7) - 0.6;
+        return -1.72 + 0.64 * wall + 0.40 * gully * wall * (1 - wall) + 0.11 * n * wall;
+      },
+      volcanic_seamount: function (u, v) {
+        var n = fbm(u * 2.6, v * 2.6 + 4);
+        var r = Math.sqrt(u * u * 1.35 + v * v * 0.8) + 0.12 * n;
+        var breach = 1 - 0.55 * Math.exp(-Math.pow((Math.atan2(u, v) - 0.55) / 0.42, 2));
+        var rim = 0.40 * breach * Math.exp(-Math.pow((r - 0.70) / (r < 0.70 ? 0.10 : 0.24), 2));
+        var rift = 0.17 * Math.exp(-Math.pow(u / 0.13, 2)) * smooth(0.65, 1.0, Math.abs(v));
+        return -1.78 + 0.27 * Math.exp(-Math.pow(r / 1.05, 4)) + rim + rift + 0.13 * n;
+      },
+      coastal_shelf: function (u, v) {
+        var n = fbm(u * 1.9, v * 1.9);
+        return -1.16 - 0.42 * smooth(-0.15, 1.35, v + 0.35 * n) + 0.10 * n + 0.012 * Math.sin(v * 21 + n * 7);
+      },
+      abyssal_slope: function (u, v) {
+        var n = fbm(u * 1.7, v * 1.7 + 2);
+        var fall = smooth(-1.5, 0.95, v);
+        return -1.12 - 0.62 * fall + 0.055 * Math.sin(u * 7.5 + n * 4) * fall * (1 - fall) * 4 + 0.10 * n;
+      },
+      open_ocean: function (u, v) { return -1.42 + 0.26 * fbm(u * 1.6, v * 1.6); }
+    };
+    var shape = shapes[type];
+    function toU(x, z) { return x * ca - z * sa; }
+    function toV(x, z) { return x * sa + z * ca; }
+    return {
+      height: function (x, z) { return Math.min(TERRAIN_TOP, shape(toU(x, z), toV(x, z))); },
+      heat: function (x, z) {
+        if (type !== 'volcanic_seamount') { return 0; }
+        var u = toU(x, z);
+        var v = toV(x, z);
+        var fissure = Math.exp(-Math.pow((u - 0.30 - 0.07 * Math.sin(v * 6)) / 0.05, 2)) * smooth(0.62, 0.35, Math.abs(v));
+        var rift = Math.exp(-Math.pow(u / 0.05, 2)) * smooth(0.75, 0.95, Math.abs(v)) * 0.45;
+        return (fissure + rift) * clamp(0.75 + 1.6 * fbm(u * 5, v * 5), 0, 1);
+      }
+    };
+  }
+
   /* Raw API payload -> everything the scene and HUD need. */
   function buildModel(data) {
     var raw = data && typeof data === 'object' ? data : null;
@@ -148,9 +323,15 @@
       distScaleMax: 1000, durationS: 6,
       nChannels: raw ? firstNum(raw.n_channels, geom.n_channels, 4) : 4,
       station: raw && raw.station ? String(raw.station) : '',
+      seafloor: seafloorInfo(raw), labels: Object.create(null),
       bearingsUnoriented: /unoriented|no compass/i.test(String(geom.bearing_frame || ''))
     };
     if (!raw) { return model; }
+    var rank = Object.create(null);
+    summarizeWhales(raw).forEach(function (w, i) {
+      model.labels[String(w.clusterId)] = w.label;
+      rank[String(w.clusterId)] = i;
+    });
 
     var src = (Array.isArray(raw.clicks) ? raw.clicks : []);
     var dists = [];
@@ -214,10 +395,8 @@
         keyStr: keyStr, colorIdx: colorIdx
       });
     });
-    model.clusters.sort(function (a, b) {
-      if (isNum(a.key) && isNum(b.key)) { return a.key - b.key; }
-      return a.keyStr < b.keyStr ? -1 : (a.keyStr > b.keyStr ? 1 : 0);
-    });
+    function rankOf(cl) { return rank[cl.keyStr] === undefined ? Infinity : rank[cl.keyStr]; }
+    model.clusters.sort(function (a, b) { return rankOf(a) === rankOf(b) ? 0 : rankOf(a) - rankOf(b); });
 
     /* One trail per run of same-cluster clicks with no gap longer than TRAIL_MAX_GAP_S. */
     model.clusters.forEach(function (cl) {
@@ -278,8 +457,11 @@
     '.ph-s3d-hud.is-omni .ph-s3d-badge{border-color:rgba(251,191,36,.36)}',
     '.ph-s3d-hud.is-omni .ph-s3d-dot{background:#fbbf24;color:#fbbf24}',
     '.ph-s3d-pill{flex:none;padding:4px 11px;border-radius:999px;font:600 10.5px/1.4 var(--font-mono,ui-monospace,monospace);font-variant-numeric:tabular-nums;white-space:nowrap}',
-    '.ph-s3d-legend{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:3px 12px;margin:0;padding:0;list-style:none;font:500 10.5px/1.4 var(--font-mono,ui-monospace,monospace);text-shadow:0 1px 4px #010409}',
-    '.ph-s3d-legend li{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;transition:opacity .2s}',
+    '.ph-s3d-legend{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:2px 1px;margin:0 0 -4px -7px;padding:0;list-style:none;font:500 10.5px/1.4 var(--font-mono,ui-monospace,monospace);text-shadow:0 1px 4px #010409}',
+    '.ph-s3d-legend li{display:flex}',
+    '.ph-s3d-legend button{pointer-events:auto;display:inline-flex;align-items:center;gap:5px;min-height:24px;margin:0;padding:2px 7px;border:1px solid transparent;border-radius:999px;background:none;color:inherit;font:inherit;text-shadow:inherit;white-space:nowrap;cursor:pointer;transition:opacity .2s,border-color .2s,background .2s}',
+    '.ph-s3d-legend button:hover{border-color:rgba(125,211,252,.4);background:rgba(3,10,22,.6)}',
+    '.ph-s3d-legend button[aria-pressed="true"]{border-color:currentColor;background:rgba(3,10,22,.78);color:#ecf5ff}',
     '.ph-s3d-legend i{width:7px;height:7px;border-radius:50%;box-shadow:0 0 8px currentColor;background:currentColor}',
     '.ph-s3d-hint{flex:none;margin-left:auto;font-size:10.5px;color:#84a2be;white-space:nowrap;text-shadow:0 1px 4px #010409}',
     '.ph-s3d-omni{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px}',
@@ -329,11 +511,11 @@
 
     var bottom = el('div', 'ph-s3d-row ph-s3d-bottom');
     var legend = el('ul', 'ph-s3d-legend');
-    var hint = el('div', 'ph-s3d-hint', 'Drag to orbit · Scroll to zoom · Double-click to reset');
+    var hint = el('div', 'ph-s3d-hint', 'Drag to orbit · Scroll to zoom');
     var omni = el('div', 'ph-s3d-omni');
     var time = el('div', 'ph-s3d-time');
     var timeHead = el('b');
-    legend.setAttribute('aria-label', 'Click clusters');
+    legend.setAttribute('aria-label', 'Whales: select one to isolate it');
     time.setAttribute('aria-hidden', 'true');
     var button = null;
     function onSwitch(ev) {
@@ -374,9 +556,9 @@
         root.classList.toggle('is-omni', isOmni);
         if (is3d) {
           title.textContent = '3D Tetrahedral TDOA · ' + m.nChannels + '-ch' + (m.station ? ' · ' + m.station : '');
-          sub.textContent = m.directional + ' localized clicks · ' +
+          sub.textContent = m.directional + ' clicks · ' +
             (m.hasDist ? (m.distIsProxy ? 'proxy range to ' : 'range to ') + fmtRange(m.distScaleMax) : 'no range') +
-            (m.bearingsUnoriented ? ' · array-local bearings, not compass' : '');
+            (m.bearingsUnoriented ? ' · array-local, not compass' : '');
         } else if (isOmni) {
           title.textContent = 'Single Hydrophone — Bearing unavailable';
           sub.textContent = '360° omnidirectional · pressure & timing only' +
@@ -392,11 +574,16 @@
         legend.textContent = '';
         m.clusters.slice(0, 6).forEach(function (c) {
           var li = el('li');
+          var btn = el('button');
           var dot = el('i');
           dot.style.color = CLUSTER_PALETTE[c.colorIdx].hex;
-          li.dataset.key = c.keyStr;
-          li.appendChild(dot);
-          li.appendChild(document.createTextNode(clusterLabel(c.keyStr) + ' (' + c.count + ')'));
+          btn.type = 'button';
+          btn.dataset.key = c.keyStr;
+          btn.title = 'Isolate ' + clusterLabel(m, c.keyStr) + ' in 3D';
+          btn.appendChild(dot);
+          btn.appendChild(document.createTextNode(clusterLabel(m, c.keyStr) + ' (' + c.count + ')'));
+          btn.addEventListener('click', function () { cfg.onToggleWhale(c.key); });
+          li.appendChild(btn);
           legend.appendChild(li);
         });
         time.textContent = '';
@@ -410,9 +597,10 @@
           time.appendChild(timeHead);
         }
       },
-      setHighlight: function (matches) {
-        Array.prototype.forEach.call(legend.children, function (li) {
-          li.style.opacity = matches(li.dataset.key) ? '' : '0.35';
+      setHighlight: function (matches, soloKey) {
+        legend.querySelectorAll('button').forEach(function (btn) {
+          btn.style.opacity = matches(btn.dataset.key) ? '' : '0.45';
+          btn.setAttribute('aria-pressed', String(btn.dataset.key === soloKey));
         });
       },
       setPlayhead: function (t) {
@@ -439,7 +627,7 @@
           var dot = el('i');
           dot.style.background = CLUSTER_PALETTE[c.colorIdx].hex;
           head.appendChild(dot);
-          head.appendChild(document.createTextNode('Cluster ' + clusterLabel(c.keyStr)));
+          head.appendChild(document.createTextNode(clusterLabel(model, c.keyStr)));
           tip.appendChild(head);
           var dl = el('dl');
           [
@@ -619,7 +807,7 @@
   var GLSL_ACTIVATION = [
     'uniform float uPlay;',
     'float activation(float t){ float age = uPlay - t; return age < -0.012 ? 0.0 : exp(-max(age,0.0)*3.6); }',
-    'float heard(float t){ return mix(0.62, 0.9, step(t, uPlay)); }'
+    'float heard(float t){ return mix(0.72, 1.0, step(t, uPlay)); }'
   ].join('\n');
 
   var VS_CORE = [
@@ -640,7 +828,7 @@
     'varying vec3 vN; varying vec3 vV; varying vec3 vC; varying float vA;',
     'void main(){',
     '  float ndv = clamp(dot(normalize(vN), normalize(vV)),0.0,1.0);',
-    '  vec3 c = vC * (0.55 + 0.6*ndv) + vec3(0.42)*pow(ndv,5.0)*max(vC.r,max(vC.g,vC.b));',
+    '  vec3 c = vC * (0.72 + 0.45*ndv) + vec3(0.42)*pow(ndv,5.0)*max(vC.r,max(vC.g,vC.b));',
     '  gl_FragColor = vec4(mix(c, vec3(1.0), clamp(vA,0.0,1.0)*0.85), 1.0);',
     '}'
   ].join('\n');
@@ -653,8 +841,8 @@
     '  vA = activation(aMeta.x) * aHi;',
     '  vec4 mv = modelViewMatrix * vec4(position,1.0);',
     '  gl_Position = projectionMatrix * mv;',
-    '  gl_PointSize = (0.13 + 0.12*aMeta.y) * (1.0 + 1.5*vA) * uPx / -mv.z;',
-    '  vC = aColor * heard(aMeta.x) * mix(0.10,1.0,aHi) * (0.36 + 0.24*aMeta.y + 0.8*vA);',
+    '  gl_PointSize = (0.095 + 0.075*aMeta.y) * (1.0 + 2.2*vA) * uPx / -mv.z;',
+    '  vC = aColor * heard(aMeta.x) * mix(0.10,1.0,aHi) * (0.22 + 0.16*aMeta.y + 0.85*vA);',
     '}'
   ].join('\n');
 
@@ -688,7 +876,7 @@
     '  float past = smoothstep(-0.05,0.05,age);',
     '  float comet = past * exp(-max(age,0.0)*2.2);',
     '  float flow = 0.86 + 0.14*sin(vT*16.0 - uTime*2.4);',
-    '  float a = (0.40 + 0.26*past)*flow + 1.1*comet;',
+    '  float a = (0.52 + 0.30*past)*flow + 1.1*comet;',
     '  gl_FragColor = vec4((vC*a + vec3(0.55)*comet*k) * k * uOpacity, 1.0);',
     '}'
   ].join('\n');
@@ -701,6 +889,98 @@
     '  float k = pow(clamp(dot(normalize(vN), normalize(vV)),0.0,1.0), 2.4);',
     '  float pulse = pow(0.5 + 0.5*sin(vP.y*26.0 + uTime*11.0), 5.0);',
     '  gl_FragColor = vec4((uColor*(0.40 + 0.9*pulse) + vec3(0.35)*pulse) * k * uOpacity, 1.0);',
+    '}'
+  ].join('\n');
+
+  /* Seafloor: depth-tinted fill, bathymetric contours (every fourth one bold) and a survey grid. */
+  var VS_TERRAIN = [
+    'attribute float aHeat; varying vec3 vP; varying vec3 vNw; varying float vHeat;',
+    'void main(){ vP = position; vNw = normal; vHeat = aHeat; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }'
+  ].join('\n');
+
+  var FS_TERRAIN = [
+    'varying vec3 vP; varying vec3 vNw; varying float vHeat; uniform float uTime; uniform vec2 uSpan; uniform float uRadius;',
+    'float iso(float v, float px){ float w = max(fwidth(v),1e-5); return (1.0 - smoothstep(px*0.5, px*0.5+1.0, abs(fract(v-0.5)-0.5)/w)) * smoothstep(0.55,0.22,w); }',
+    'void main(){',
+    '  float r = length(vP.xz) / uRadius;',
+    '  float fade = 1.0 - smoothstep(0.55, 0.98, r);',
+    '  if (fade < 0.004) discard;',
+    '  float h = clamp((vP.y - uSpan.x) / (uSpan.y - uSpan.x), 0.0, 1.0);',
+    '  vec3 n = normalize(vNw);',
+    '  float lit = 0.35 + 0.65 * max(dot(n, normalize(vec3(-0.55,0.62,0.45))), 0.0);',
+    '  vec3 deep = vec3(0.30,0.27,0.92); vec3 shoal = vec3(0.16,0.90,0.80);',
+    '  vec3 tint = mix(deep, shoal, smoothstep(0.05,0.92,h));',
+    '  vec3 c = mix(vec3(0.012,0.014,0.060), vec3(0.010,0.095,0.125), h) * (0.55 + 0.95*lit) + tint*0.055*lit;',
+    '  float level = vP.y / 0.042;',
+    '  c += tint * (0.34*iso(level,0.5) + 0.62*iso(level/4.0,1.0));',
+    '  c += vec3(0.20,0.55,0.85) * 0.085 * max(iso(vP.x/0.13,0.2), iso(vP.z/0.13,0.2));',
+    '  float ph = fract(uTime/7.0); float d = r - ph*0.95;',
+    '  c += tint * 0.22 * exp(-d*d*900.0) * (1.0-ph);',
+    '  c += vec3(1.0,0.46,0.16) * vHeat * (0.62 + 0.12*sin(uTime*1.3 + vP.x*14.0));',
+    '  gl_FragColor = vec4(c, fade*0.92);',
+    '}'
+  ].join('\n');
+
+  /* Depth only, so near ridges hide far ones without the faded rim cutting holes. */
+  var FS_TERRAIN_DEPTH = 'varying vec3 vP; uniform float uRadius; void main(){ if (length(vP.xz) > uRadius*0.80) discard; gl_FragColor = vec4(0.0); }';
+
+  /* Water surface seen as a caustic patch over the zenith. */
+  var FS_SURFACE = [
+    'varying vec2 vUv; uniform float uTime;',
+    'void main(){',
+    '  vec2 p = (vUv - 0.5) * 2.0; float r = length(p);',
+    '  if (r > 1.0) discard;',
+    '  vec2 q = p * 6.0; vec2 i = q; float c = 0.0;',
+    '  for (int n=0;n<3;n++){',
+    '    float t = uTime * 0.32 * (1.0 - 0.28*float(n)) + float(n)*2.1;',
+    '    i = q + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));',
+    '    c += 1.0 / max(length(vec2(sin(i.x+t), cos(i.y+t))) * 4.0, 0.22);',
+    '  }',
+    '  float web = pow(clamp(c/3.0 - 0.18, 0.0, 1.0), 1.5);',
+    '  float d = (r - 0.93) / 0.02;',
+    '  float ring = 0.42*exp(-d*d) + 0.10*smoothstep(0.55,0.93,r)*step(r,0.93);',
+    '  float g = web * 0.60 * smoothstep(0.93,0.45,r) + ring;',
+    '  gl_FragColor = vec4(mix(vec3(0.20,0.78,0.92), vec3(0.62,1.0,0.94), web) * g * 1.05, 1.0);',
+    '}'
+  ].join('\n');
+
+  /* Dashed depth line from an orb to the seafloor. aMeta.x is the click time. */
+  var VS_DROP = [
+    GLSL_ACTIVATION,
+    'attribute vec3 aColor; attribute vec2 aMeta; attribute float aHi; attribute float aLen;',
+    'uniform float uSolo; varying vec3 vC; varying float vLen;',
+    'void main(){',
+    '  float a = activation(aMeta.x) * aHi;',
+    '  vC = aColor * mix(0.035, mix(0.30,0.62,uSolo), aHi) * heard(aMeta.x) + (aColor*0.8 + 0.25)*a;',
+    '  vLen = aLen; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);',
+    '}'
+  ].join('\n');
+  var FS_DROP = [
+    'varying vec3 vC; varying float vLen; uniform float uTime;',
+    'void main(){',
+    '  float k = fract(vLen*20.0 - uTime*0.35);',
+    '  gl_FragColor = vec4(vC * (0.14 + 0.86*smoothstep(0.0,0.10,k)*smoothstep(0.62,0.52,k)), 1.0);',
+    '}'
+  ].join('\n');
+
+  /* Footprint ring lying on the seafloor under each orb. */
+  var VS_FOOT = [
+    GLSL_ACTIVATION,
+    'attribute vec3 aColor; attribute vec2 aMeta; attribute float aHi; uniform float uSolo;',
+    'varying vec2 vQ; varying vec3 vC; varying float vA;',
+    'void main(){',
+    '  vA = activation(aMeta.x) * aHi; vQ = position.xy;',
+    '  float s = (0.030 + 0.016*aMeta.y) * (1.0 + 1.1*vA) * mix(0.75,1.0,aHi);',
+    '  vC = aColor * mix(0.07, mix(0.62,1.0,uSolo), aHi) * heard(aMeta.x);',
+    '  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position*s,1.0);',
+    '}'
+  ].join('\n');
+  var FS_FOOT = [
+    'varying vec2 vQ; varying vec3 vC; varying float vA;',
+    'void main(){',
+    '  float r = length(vQ); float d = (r - 0.74) / 0.15;',
+    '  float g = exp(-d*d) + 0.75*exp(-r*r*34.0) + 0.14*smoothstep(1.0,0.0,r);',
+    '  gl_FragColor = vec4((vC*(1.0 + 1.3*vA) + vec3(0.35)*vA) * g * step(r,1.0), 1.0);',
     '}'
   ].join('\n');
 
@@ -762,6 +1042,7 @@
       return m;
     }
 
+    var Z_AXIS = new THREE.Vector3(0, 0, 1);
     var VS_UV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
     var unitPlane = own(new THREE.PlaneGeometry(2, 2));
     var unitSphere = own(new THREE.SphereGeometry(1, 96, 64));
@@ -779,6 +1060,80 @@
       vertexShader: VS_VIEW, fragmentShader: FS_INTERIOR, side: THREE.BackSide, transparent: true, depthWrite: false
     })), -40);
     mesh(unitSphere, glow(VS_VIEW, FS_GLASS, { uTime: U.time }), 60);
+
+    /* --- Seafloor. Drawn first, then depth is cleared so the glass sphere always composites over it. --- */
+    var derivs = { derivatives: true };
+    var terrainU = { uTime: U.time, uSpan: { value: new THREE.Vector2(-1.8, -1.07) }, uRadius: { value: TERRAIN_R } };
+    var terrain = null;
+    var terrainKey = '';
+    var terrainGeo = own(new THREE.PlaneGeometry(TERRAIN_R * 2, TERRAIN_R * 2, TERRAIN_SEGS, TERRAIN_SEGS));
+    terrainGeo.rotateX(-Math.PI / 2);
+    terrainGeo.setAttribute('aHeat', new THREE.BufferAttribute(new Float32Array(terrainGeo.attributes.position.count), 1));
+    var terrainMeshes = [
+      mesh(terrainGeo, own(new THREE.ShaderMaterial({
+        vertexShader: VS_TERRAIN, fragmentShader: FS_TERRAIN_DEPTH, uniforms: terrainU,
+        side: THREE.DoubleSide, colorWrite: false, transparent: true
+      })), -91),
+      mesh(terrainGeo, own(new THREE.ShaderMaterial({
+        vertexShader: VS_TERRAIN, fragmentShader: FS_TERRAIN, uniforms: terrainU,
+        side: THREE.DoubleSide, transparent: true, depthWrite: false, extensions: derivs
+      })), -90)
+    ];
+    terrainMeshes.forEach(function (m) { m.frustumCulled = false; });
+    terrainMeshes[1].onAfterRender = function () { renderer.clearDepth(); };
+
+    /* Plumb line from the array to the seafloor: the reference every whale's drop-line is read against. */
+    var plumb = mesh(own(new THREE.CylinderGeometry(0.0026, 0.0026, 1, 6, 1, true)), glow(VS_VIEW, FS_SOFT, {
+      uColor: { value: rgb('#7dd3fc') }, uOpacity: { value: 0.40 }, uPower: { value: 0.5 }
+    }), 8);
+    var plumbFoot = mesh(unitPlane, glow(VS_VIEW, [
+      'varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec3 vW;',
+      'void main(){ float r = length(vP.xy); float a = (r-0.9)/0.05; float b = (r-0.45)/0.05;',
+      '  gl_FragColor = vec4(vec3(0.45,0.85,1.0) * (0.55*exp(-a*a) + 0.40*exp(-b*b)), 1.0); }'
+    ].join('\n'), {}, { side: THREE.DoubleSide }), 8);
+    plumbFoot.scale.setScalar(0.11);
+
+    function setSeafloor(info) {
+      var key = info.type + ':' + info.seed;
+      if (key === terrainKey) { return; }
+      terrainKey = key;
+      terrain = makeTerrain(info.type, info.seed);
+      var pos = terrainGeo.attributes.position;
+      var heat = terrainGeo.attributes.aHeat;
+      var lo = Infinity;
+      var hi = -Infinity;
+      for (var i = 0; i < pos.count; i++) {
+        var x = pos.getX(i);
+        var z = pos.getZ(i);
+        var y = terrain.height(x, z);
+        pos.setY(i, y);
+        heat.setX(i, terrain.heat(x, z));
+        if (x * x + z * z < TERRAIN_R * TERRAIN_R) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      }
+      pos.needsUpdate = heat.needsUpdate = true;
+      terrainGeo.computeVertexNormals();
+      terrainU.uSpan.value.set(lo, hi);
+      var floorY = terrain.height(0, 0);
+      plumb.scale.y = -floorY;
+      plumb.position.y = floorY / 2;
+      layOnFloor(plumbFoot, 0, 0, 0.012);
+    }
+
+    /* Rest a unit plane on the relief at (x, z). */
+    var floorN = new THREE.Vector3();
+    function layOnFloor(obj, x, z, lift) {
+      var e = 0.03;
+      floorN.set(terrain.height(x - e, z) - terrain.height(x + e, z), 2 * e,
+        terrain.height(x, z - e) - terrain.height(x, z + e)).normalize();
+      obj.quaternion.setFromUnitVectors(Z_AXIS, floorN);
+      obj.position.set(x, terrain.height(x, z), z).addScaledVector(floorN, lift);
+    }
+
+    /* --- Water surface --- */
+    var surfaceGeo = own(new THREE.PlaneGeometry(1.5, 1.5));
+    surfaceGeo.rotateX(-Math.PI / 2);
+    var surface = mesh(surfaceGeo, glow(VS_UV, FS_SURFACE, { uTime: U.time }, { side: THREE.DoubleSide }), 62);
+    surface.position.y = SURFACE_Y;
 
     /* --- Marine snow --- */
     (function () {
@@ -892,7 +1247,7 @@
     scene.add(labelGroup);
     var cardinals = [[0, '0° N'], [90, '90° E'], [180, '180° S'], [270, '270° W']].map(function (d) {
       var sp = label(d[1], 12, '#b5f7ff', labelGroup);
-      sp.position.set(Math.sin(d[0] * DEG) * 1.13, 0, Math.cos(d[0] * DEG) * 1.13);
+      sp.position.set(Math.sin(d[0] * DEG) * 1.17, 0, Math.cos(d[0] * DEG) * 1.17);
       return sp;
     });
     var elevations = [60, 30, -30, -60].map(function (e) {
@@ -900,19 +1255,35 @@
       sp.userData.el = e * DEG;
       return sp;
     });
-    var rangeLabels = [];
-    function setRangeLabels(items) {
-      rangeLabels.forEach(function (sp) {
-        labelGroup.remove(sp);
-        labels.splice(labels.indexOf(sp), 1);
-        [sp.material.map, sp.material].forEach(function (r) {
-          r.dispose();
-          disposables.splice(disposables.indexOf(r), 1);
-        });
+    function removeLabel(sp) {
+      sp.parent.remove(sp);
+      labels.splice(labels.indexOf(sp), 1);
+      [sp.material.map, sp.material].forEach(function (r) {
+        r.dispose();
+        disposables.splice(disposables.indexOf(r), 1);
       });
+    }
+    /* Ocean-column captions stay on in omni mode: they carry no bearing. */
+    var columnGroup = new THREE.Group();
+    scene.add(columnGroup);
+    var surfaceLabel = label('SURFACE', 9, '#a5f3fc', columnGroup);
+    var floorLabel = null;
+    var floorLabelX = 1.22;
+    var floorLabelCenterX = 0;    /* 0 = text starts at the anchor, 1 = text ends there (phones) */
+    var viewCenterY = VIEW_CENTER_Y;
+    function setFloorLabel(depthM) {
+      var text = depthM === null ? 'SEAFLOOR · schematic'
+        : 'SEAFLOOR ~' + Math.round(depthM).toLocaleString('en-US') + ' m · schematic';
+      if (floorLabel && floorLabel.userData.text === text) { return; }
+      if (floorLabel) { removeLabel(floorLabel); }
+      floorLabel = label(text, 9, '#a5b4fc', columnGroup);
+    }
+    var rangeLabels = [];
+    function setRangeLabels(items, az) {
+      rangeLabels.forEach(removeLabel);
       rangeLabels = items.map(function (it) {
         var sp = label(it.text, 10, '#7df0d6', labelGroup);
-        sp.userData.r = it.r;
+        sp.position.set(Math.sin(az) * it.r, 0.03, Math.cos(az) * it.r);
         return sp;
       });
     }
@@ -1032,7 +1403,6 @@
       scene.add(group);
       pulses.push({ group: group, shell: shellU, ring: ringU, age: Infinity, life: 1, from: 0, to: 1, gain: 1 });
     }
-    var Z_AXIS = new THREE.Vector3(0, 0, 1);
     var tmp = new THREE.Vector3();
 
     function spawnPulse(o) {
@@ -1091,6 +1461,9 @@
       [0.0042, glow(VS_TRAIL, FS_TRAIL, { uPlay: U.play, uTime: U.time, uOpacity: { value: 0.95 }, uPower: { value: 0.5 } })],
       [0.0190, glow(VS_TRAIL, FS_TRAIL, { uPlay: U.play, uTime: U.time, uOpacity: { value: 0.30 }, uPower: { value: 2.4 } })]
     ];
+    var soloU = { value: 0 };
+    var dropMat = glow(VS_DROP, FS_DROP, { uPlay: U.play, uTime: U.time, uSolo: soloU });
+    var footMat = glow(VS_FOOT, FS_FOOT, { uPlay: U.play, uSolo: soloU }, { side: THREE.DoubleSide });
     var pickMat = own(new THREE.MeshBasicMaterial());
     var pickGeo = own(new THREE.IcosahedronGeometry(1, 1));
     var data = null;
@@ -1099,8 +1472,22 @@
       if (!data) { return; }
       scene.remove(data.group);
       data.geometries.forEach(function (g) { g.dispose(); });
-      if (data.cores) { data.cores.dispose(); data.pick.dispose(); }
+      if (data.cores) { data.cores.dispose(); data.pick.dispose(); data.feet.dispose(); }
       data = null;
+    }
+
+    /* Azimuth (radians) furthest from every click, so range captions do not cover the data. */
+    function emptiestAzimuth(clicks) {
+      var best = 0;
+      var bestGap = -1;
+      for (var a = 15; a < 360; a += 10) {
+        var gap = 180;
+        clicks.forEach(function (c) {
+          if (c.dir) { gap = Math.min(gap, Math.abs(((c.dir.az - a + 540) % 360) - 180)); }
+        });
+        if (gap > bestGap) { bestGap = gap; best = a; }
+      }
+      return best * DEG;
     }
 
     function setModel(model) {
@@ -1109,6 +1496,8 @@
       beam.visible = hoverRing.visible = selectRing.visible = false;
       var is3d = model.mode === MODE_3D;
       var isOmni = model.mode === MODE_OMNI;
+      setSeafloor(model.seafloor);
+      setFloorLabel(model.seafloor.depthM);
       arrayGroup.visible = !isOmni;
       omniGroup.visible = isOmni;
       discU.uTicks.value = isOmni ? 0 : 1;
@@ -1116,7 +1505,7 @@
       var ranges = is3d && model.hasDist ? [0.5, 1].map(function (f) {
         return { r: rangeToRadius(f, 1), text: fmtRange(model.distScaleMax * f) };
       }) : [];
-      setRangeLabels(ranges);
+      setRangeLabels(ranges, emptiestAzimuth(model.clicks));
       if (isOmni) {
         discU.uRings.value.set(0.28, 0.52, 0.76, 0.995);
       } else {
@@ -1163,8 +1552,47 @@
       var halos = new THREE.Points(haloGeo, haloMat);
       halos.renderOrder = 18;
       data.group.add(halos);
-      data.geometries.push(coreGeo, haloGeo);
+
+      /* Drop-lines and seafloor footprints */
+      var dPos = new Float32Array(n * 6);
+      var dCol = new Float32Array(n * 6);
+      var dMeta = new Float32Array(n * 4);
+      var dLen = new Float32Array(n * 2);
+      var footGeo = unitPlane.clone();
+      footGeo.setAttribute('aColor', new THREE.InstancedBufferAttribute(col, 3));
+      footGeo.setAttribute('aMeta', new THREE.InstancedBufferAttribute(meta, 2));
+      footGeo.setAttribute('aHi', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(1), 1));
+      data.feet = new THREE.InstancedMesh(footGeo, footMat, n);
+      var rest = new THREE.Object3D();
+      data.placed.forEach(function (d, i) {
+        var fy = terrain.height(d.c.x, d.c.z);
+        dPos.set([d.c.x, d.c.y, d.c.z, d.c.x, fy, d.c.z], i * 6);
+        for (var e = 0; e < 2; e++) {
+          color.set(CLUSTER_PALETTE[d.c.colorIdx].hex).toArray(dCol, i * 6 + e * 3);
+          dMeta.set([d.c.t, d.c.energy], i * 4 + e * 2);
+        }
+        dLen[i * 2 + 1] = d.c.y - fy;
+        layOnFloor(rest, d.c.x, d.c.z, 0.014);
+        rest.updateMatrix();
+        data.feet.setMatrixAt(i, rest.matrix);
+      });
+      var dropGeo = new THREE.BufferGeometry();
+      dropGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+      dropGeo.setAttribute('aColor', new THREE.BufferAttribute(dCol, 3));
+      dropGeo.setAttribute('aMeta', new THREE.BufferAttribute(dMeta, 2));
+      dropGeo.setAttribute('aLen', new THREE.BufferAttribute(dLen, 1));
+      dropGeo.setAttribute('aHi', new THREE.BufferAttribute(new Float32Array(n * 2).fill(1), 1));
+      var drops = new THREE.LineSegments(dropGeo, dropMat);
+      [data.feet, drops].forEach(function (o, i) {
+        o.frustumCulled = false;
+        o.renderOrder = 13 + i;
+        data.group.add(o);
+      });
+
+      data.geometries.push(coreGeo, haloGeo, footGeo, dropGeo);
       data.hi.push(
+        { attr: footGeo.attributes.aHi, keyAt: function (i) { return data.placed[i].c.keyStr; } },
+        { attr: dropGeo.attributes.aHi, keyAt: function (i) { return data.placed[i >> 1].c.keyStr; } },
         { attr: coreGeo.attributes.aHi, keyAt: function (i) { return data.placed[i].c.keyStr; } },
         { attr: haloGeo.attributes.aHi, keyAt: function (i) { return data.placed[i].c.keyStr; } }
       );
@@ -1216,7 +1644,7 @@
 
     var raycaster = new THREE.Raycaster();
     var ndc = new THREE.Vector2();
-    function pick(x, y) {
+    function pick(x, y, matches) {
       if (!data || !data.pick) { return -1; }
       ndc.set(x, y);
       raycaster.setFromCamera(ndc, camera);
@@ -1224,6 +1652,7 @@
       var bestScore = Infinity;
       raycaster.intersectObject(data.pick, false).forEach(function (hit) {
         var d = data.placed[hit.instanceId];
+        if (!matches(d.c.keyStr)) { return; }
         /* Prefer the orb nearest the cursor; break near-ties towards the viewer. */
         var score = raycaster.ray.distanceToPoint(tmp.set(d.c.x, d.c.y, d.c.z)) + hit.distance * 0.02;
         if (score < bestScore) { bestScore = score; best = d.idx; }
@@ -1254,7 +1683,8 @@
     var size = new THREE.Vector2();
     return {
       setModel: setModel,
-      setHighlight: function (matches) {
+      setHighlight: function (matches, solo) {
+        soloU.value = solo ? 1 : 0;
         if (!data) { return; }
         data.hi.forEach(function (h) {
           for (var i = 0; i < h.attr.count; i++) { h.attr.array[i] = matches(h.keyAt(i)) ? 1 : 0; }
@@ -1274,6 +1704,11 @@
         renderer.getDrawingBufferSize(size);
         U.px.value = size.y / (2 * tanV);
         U.aspect.value = camera.aspect;
+        /* Keep the wide seafloor caption inside narrow canvases. */
+        var narrow = w < 560;
+        floorLabelX = narrow ? baseDist * tanV * camera.aspect * 0.95 : 1.22;
+        floorLabelCenterX = narrow ? 1 : 0;
+        viewCenterY = narrow ? VIEW_CENTER_Y_NARROW : VIEW_CENTER_Y;
         labels.forEach(sizeLabel);
         lastDist = 0;
       },
@@ -1283,30 +1718,34 @@
         var cp = Math.cos(s.pitch);
         var dist = baseDist / s.zoom;
         camera.position.set(-Math.sin(s.yaw) * cp, Math.sin(s.pitch), Math.cos(s.yaw) * cp).multiplyScalar(dist);
-        camera.lookAt(0, 0, 0);
+        camera.position.y += viewCenterY;
+        camera.lookAt(0, viewCenterY, 0);
         camera.updateMatrixWorld();
+        var eye = camera.position.length();
         if (Math.abs(dist - lastDist) > 0.01) { lastDist = dist; sizePickTargets(); }
 
-        aura.quaternion.copy(camera.quaternion);
-        U.limb.value = dist / Math.sqrt(dist * dist - 1);
+        aura.lookAt(camera.position);
+        U.limb.value = eye / Math.sqrt(eye * eye - 1);
+        columnGroup.visible = s.showLabels;
+        /* Captions sit at the viewer's right of each layer. */
+        surfaceLabel.position.set(Math.cos(s.yaw) * 0.98, SURFACE_Y, Math.sin(s.yaw) * 0.98);
+        floorLabel.center.set(floorLabelCenterX, 0.5);
+        floorLabel.position.set(Math.cos(s.yaw) * floorLabelX, -1.02, Math.sin(s.yaw) * floorLabelX);
         gridGroup.visible = s.showGrid && !omniGroup.visible;
         disc.visible = s.showGrid || omniGroup.visible;
         labelGroup.visible = s.showLabels && !omniGroup.visible;
         if (data) { data.trails.visible = s.showTrails; }
 
         cardinals.forEach(function (sp) {
-          var facing = sp.position.dot(camera.position) / dist;
+          var facing = sp.position.dot(camera.position) / eye;
           sp.material.opacity = 0.38 + 0.62 * clamp((facing + 0.7) / 1.3, 0, 1);
         });
-        /* Elevation and range captions slide round with the viewer so they stay readable. */
+        /* Elevation captions slide round with the viewer so they stay readable. */
         var az = -s.yaw + 0.62;
         elevations.forEach(function (sp) {
           var c = Math.cos(sp.userData.el) * 1.02;
           sp.position.set(Math.sin(az) * c, Math.sin(sp.userData.el) * 1.02, Math.cos(az) * c);
           sp.material.opacity = 0.75;
-        });
-        rangeLabels.forEach(function (sp) {
-          sp.position.set(Math.sin(az - 1.05) * sp.userData.r, 0.03, Math.cos(az - 1.05) * sp.userData.r);
         });
         nodeHalos.forEach(function (h, i) {
           h.material.opacity = 0.62 + 0.28 * Math.sin(s.time * 1.9 + i * 1.57);
@@ -1361,6 +1800,8 @@
     var onHoverClick = fn(opts.onHoverClick);
     var onSelectClick = fn(opts.onSelectClick);
     var onSwitchTo3D = fn(opts.onSwitchTo3D);
+    var onSelectWhale = fn(opts.onSelectWhale);
+    var selectedWhale = null;     /* cluster id shown solo, or null for all */
     var options = {
       autoSpin: flag(opts.autoSpin, true),
       showTrails: flag(opts.showTrails, true),
@@ -1379,7 +1820,8 @@
       showTooltip: opts.showTooltip !== false,
       showSwitchButton: opts.showSwitchButton !== false && Boolean(onSwitchTo3D),
       switchButtonLabel: opts.switchButtonLabel || 'Switch to Norway 3D Array (s09_norway_3d)',
-      onSwitchTo3D: onSwitchTo3D
+      onSwitchTo3D: onSwitchTo3D,
+      onToggleWhale: function (id) { setSelectedWhale(String(id) === String(selectedWhale) ? null : id); }
     });
 
     var stage = null;
@@ -1426,12 +1868,29 @@
     var destroyed = false;
 
     function highlightMatches(keyStr) {
-      var h = options.highlightCluster;
+      var h = selectedWhale === null ? options.highlightCluster : selectedWhale;
       return h === null || h === undefined || h === '' || String(h) === keyStr;
     }
     function applyHighlight() {
-      hud.setHighlight(highlightMatches);
-      if (stage) { stage.setHighlight(highlightMatches); }
+      hud.setHighlight(highlightMatches, selectedWhale === null ? null : String(selectedWhale));
+      if (stage) { stage.setHighlight(highlightMatches, selectedWhale !== null); }
+    }
+
+    /* Spotlight one whale (by cluster id) and dim the rest; null, or an id not in this window, shows all. */
+    function setSelectedWhale(id) {
+      if (destroyed) { return null; }
+      var match = id === null || id === undefined ? null
+        : model.clusters.filter(function (c) { return c.keyStr === String(id); })[0];
+      var next = match ? match.key : null;
+      if (next === selectedWhale) { return next; }
+      selectedWhale = next;
+      var sel = model.clicks[options.selectedClickIdx];
+      if (sel && !highlightMatches(sel.keyStr)) { options.selectedClickIdx = -1; }
+      setHover(-1);
+      applyHighlight();
+      if (onSelectWhale) { onSelectWhale(next); }
+      invalidate();
+      return next;
     }
 
     /* ---------- Playhead ---------- */
@@ -1480,6 +1939,19 @@
       return best;
     }
 
+    /* Solo view keeps a beam on the whale between clicks: its latest click so far, else its first. */
+    function soloClick() {
+      var best = null;
+      model.clicks.forEach(function (c) {
+        if (!c.dir || !highlightMatches(c.keyStr)) { return; }
+        var heard = c.t <= playheadS + 0.012;
+        if (!best || (heard && (best.t > playheadS + 0.012 || c.t > best.t)) || (!heard && c.t < best.t && best.t > playheadS)) {
+          best = c;
+        }
+      });
+      return best;
+    }
+
     /* ---------- Frame ---------- */
 
     function draw() {
@@ -1493,6 +1965,10 @@
       if (model.mode === MODE_3D) {
         beamClick = [hovered, active, selected].filter(function (c) { return c && c.dir; })[0] || null;
         beamStrength = beamClick === active && beamClick !== hovered ? 0.25 + 0.75 * activity : 0.8;
+        if (selectedWhale !== null) {
+          beamClick = beamClick || soloClick();
+          beamStrength = Math.max(beamStrength, 0.9);
+        }
       }
       stage.render({
         yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, time: animTime, play: playheadS,
@@ -1553,7 +2029,7 @@
 
     function pickAt(x, y) {
       if (!stage || model.mode !== MODE_3D || cssW <= 0) { return -1; }
-      return stage.pick(x / cssW * 2 - 1, 1 - y / cssH * 2);
+      return stage.pick(x / cssW * 2 - 1, 1 - y / cssH * 2, highlightMatches);
     }
 
     function setHover(idx) {
@@ -1761,11 +2237,15 @@
       options.selectedClickIdx = -1;
       prevPlayheadS = null;
       setHover(-1);
+      /* Cluster ids restart with every window, so a selection cannot carry over. */
+      var hadSelection = selectedWhale !== null;
+      selectedWhale = null;
       hud.setModel(model);
       if (stage) { stage.setModel(model); }
       applyHighlight();
       readPlayhead();
       hud.setPlayhead(playheadS);
+      if (hadSelection && onSelectWhale) { onSelectWhale(null); }
       invalidate();
     }
 
@@ -1790,6 +2270,8 @@
         if (isNum(tS)) { manualPlayheadS = Math.max(0, tS); invalidate(); }
       },
       setAutoSpin: setAutoSpin,
+      setSelectedWhale: setSelectedWhale,
+      getSelectedWhale: function () { return selectedWhale; },
       setOptions: function (next) {
         if (!next || typeof next !== 'object') { return; }
         ['showTrails', 'showLabels', 'showGrid'].forEach(function (k) {
@@ -1812,6 +2294,7 @@
         return {
           mode: model.mode, yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, playheadS: playheadS,
           selectedClickIdx: options.selectedClickIdx, hoveredClickIdx: hoveredIdx,
+          selectedWhale: selectedWhale, terrain: model.seafloor.type,
           autoSpin: options.autoSpin, counts: getCounts(),
           webgl: stage && !destroyed ? stage.info() : null
         };
@@ -1844,6 +2327,7 @@
 
   var api = {
     createSphere3D: createSphere3D,
+    summarizeWhales: summarizeWhales,
     CLUSTER_PALETTE: CLUSTER_PALETTE.slice(),
     azElToUnitVec: azElToUnitVec,
     detectMode: detectMode

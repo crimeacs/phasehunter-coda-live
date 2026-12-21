@@ -1698,3 +1698,83 @@ a:hover { color: var(--bio-aqua); text-decoration-color: currentColor; }
     flex: 1 1 100%;
   }
 }
+
+/* ============================================================================
+ * Whale Diarization & 3D Trajectory Roster (full width under the hero stage)
+ * ============================================================================ */
+
+.eop-roster {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-slate);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-panel), inset 0 1px 0 var(--specular-top);
+}
+
+.eop-roster-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 30px; }
+.eop-roster-title { margin: 0; font-size: 0.94rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); }
+
+.eop-roster-clear {
+  margin-left: auto;
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(14, 52, 78, 0.6);
+  color: #cffafe;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.eop-roster-clear:hover { border-color: var(--bio-aqua); }
+
+.eop-roster-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 8px; }
+.eop-roster-list:empty { display: none; }
+
+.eop-whale-card {
+  --whale: var(--bio-cyan);
+  min-width: 0;
+  max-width: 340px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--glass-inset);
+  text-align: left;
+  cursor: pointer;
+  transition: opacity var(--dur-med), border-color var(--dur-fast), background var(--dur-fast);
+}
+.eop-whale-card:hover { border-color: var(--whale); }
+.eop-whale-card[aria-pressed="true"] { border-color: var(--whale); background: rgba(12, 36, 62, 0.85); box-shadow: 0 0 0 1px var(--whale); }
+.eop-roster-list.has-selection .eop-whale-card[aria-pressed="false"]:not(:hover):not(:focus-visible) { opacity: 0.55; }
+
+.eop-whale-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.eop-whale-badge { padding: 2px 9px; border-radius: var(--radius-pill); background: var(--whale); color: #02121a; font: 700 0.76rem/1.4 var(--font-mono); }
+.eop-whale-clicks { font: 600 0.76rem/1.4 var(--font-mono); color: var(--text-secondary); }
+
+.eop-whale-row { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; font-size: 0.75rem; line-height: 1.4; }
+.eop-whale-k { color: var(--text-muted); }
+.eop-whale-v { color: var(--text-primary); font: 600 0.77rem/1.4 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eop-whale-sub { grid-column: 1 / -1; text-align: right; font: 500 0.7rem/1.3 var(--font-mono); color: var(--text-muted); }
+.eop-whale-sub:empty { display: none; }
+.eop-whale-sub.is-warn { color: var(--bio-amber); }
+
+.eop-roster-note { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--text-muted); }
+
+/* DOM order is sphere, roster, decoder; wide screens put the decoder beside the sphere. */
+@media (min-width: 1121px) {
+  .eop-hero-stage > .eop-decoder-card { grid-column: 2; grid-row: 1; }
+  .eop-hero-stage > .eop-roster { grid-column: 1 / -1; grid-row: 2; }
+}
+
+@media (max-width: 480px) {
+  .eop-roster-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .eop-whale-card { padding: 9px; }
+}

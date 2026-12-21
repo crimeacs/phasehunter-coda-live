@@ -153,6 +153,17 @@
       </div>
     </div>
 
+    <!-- Whale Diarization & 3D Trajectory Roster: select a card to isolate that whale in the sphere -->
+    <section class="eop-roster" id="whaleRosterPanel" aria-labelledby="whaleRosterTitle">
+      <div class="eop-roster-head">
+        <h2 class="eop-roster-title" id="whaleRosterTitle">Whale Diarization &amp; 3D Trajectory Roster</h2>
+        <span class="ph-badge" id="whaleRosterCount">Awaiting stream</span>
+        <button type="button" id="whaleRosterClear" class="eop-roster-clear" hidden>Show all whales</button>
+      </div>
+      <div class="eop-roster-list" id="whaleRosterList" role="group" aria-label="Detected whales"></div>
+      <p class="eop-roster-note" id="whaleRosterNote">Whales appear here once a hydrophone window has been analysed.</p>
+    </section>
+
     <!-- Prominent "What It Might Mean (?)" & Live Stats Card -->
     <aside class="eop-decoder-card" id="decoderPanel" aria-label="What It Might Mean behavioral decoder and live stats">
       <div class="eop-decoder-head">
