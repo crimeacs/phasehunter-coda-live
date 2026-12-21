@@ -18,7 +18,7 @@ The home page and live station links load the newest saved detection from a live
 
 The server runs v4 seed 137 with the coda-review-1 policy. A coda candidate requires a presence score and start score of at least 0.50, a decoded rhythm with three model clicks scoring at least 0.45, and an acoustic review score of at least 0.50. The first click must be within 45 ms of a start. Consecutive gaps must be 12–650 ms. Possible vessel interference keeps a clip out of the latest candidate list.
 
-Click, start, presence and review scores measure different things. None estimates the local probability of a whale. The detector targets sperm whale coda-like rhythms. Other calls, including orca vocalizations, need separate evaluation. A blank candidate list cannot establish absence. Historical replays preserve their original pick times and leave unavailable scores blank. Browser ONNX runs the base model and shows a local rhythm preview only.
+Click, start, presence and review scores measure different things. None estimates the local probability of a whale. The detector targets sperm whale coda-like rhythms. The search covers eligible recordings across the network. Orcasound is a hydrophone network. Other whale calls and songs need separate validation. A blank candidate list cannot establish absence. Historical replays preserve their original pick times and leave unavailable scores blank. Browser ONNX runs the base model and shows a local rhythm preview only.
 
 
 ---

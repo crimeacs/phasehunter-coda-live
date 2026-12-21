@@ -68,7 +68,7 @@
         <span class="eop-live-dot" aria-hidden="true"></span> GO LIVE
       </button>
 
-      <button type="button" id="listenLatestBtn" class="btn-listen-latest" title="Play the latest high-scoring coda candidate">
+      <button type="button" id="listenLatestBtn" class="btn-listen-latest" title="Play the latest high-scoring whale coda candidate">
         <span class="listen-glyph" aria-hidden="true">((&bull;))</span> LISTEN: LATEST
       </button>
     </div>
@@ -154,13 +154,13 @@
     </section>
 
     <!-- The replay card only appears after the recording and its scores match. -->
-    <section class="latest-whale-banner" id="latestWhaleBanner" aria-label="Latest high-scoring coda candidate" aria-live="polite" hidden>
+    <section class="latest-whale-banner" id="latestWhaleBanner" aria-label="Latest high-scoring whale coda candidate" aria-live="polite" hidden>
       <button type="button" class="latest-banner-close" id="latestBannerClose" aria-label="Dismiss recording card">&times;</button>
       <div class="latest-banner-eyebrow">
         <span id="latestWhaleEyebrowText">SAVED DETECTION</span>
         <span class="latest-whale-age" id="latestWhaleAge"></span>
       </div>
-      <h1 class="latest-whale-headline" id="latestWhaleHeadline">Latest coda candidate</h1>
+      <h1 class="latest-whale-headline" id="latestWhaleHeadline">Latest whale coda candidate</h1>
       <p class="latest-whale-sub" id="latestWhaleSub"></p>
       <p class="latest-whale-note" id="latestWhaleNote" hidden></p>
       <div class="latest-banner-actions">
@@ -255,7 +255,7 @@
             </div>
           </div>
 
-          <!-- Humpback & Orca Song Band (120–1,500 Hz) -->
+          <!-- Tonal band (120–1,500 Hz) -->
           <div class="eop-song-strip" id="songStrip" aria-label="Tonal band 120 to 1,500 Hz">
             <div class="eop-song-head">
               <div class="eop-song-title-group">
@@ -266,7 +266,7 @@
             </div>
 
             <div class="eop-song-canvas-wrap">
-              <canvas id="songCanvas" width="440" height="58" aria-label="Live humpback and orca 120 to 1,500 Hz harmonic song envelope"></canvas>
+              <canvas id="songCanvas" width="440" height="58" aria-label="Tonal activity from 120 to 1,500 Hz, source unverified"></canvas>
             </div>
 
             <div class="eop-song-telemetry">
@@ -672,6 +672,6 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
 <script src="onnx_browser.js?v=latest1"></script>
 <script src="ocean_map.js?v=latest1"></script>
-<script src="app.js?v=latest1"></script>
+<script src="app.js?v=whales1"></script>
 </body>
 </html>

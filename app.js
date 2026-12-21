@@ -1486,7 +1486,7 @@
     });
     drawVuMeterFrame(0, 0);
 
-    // ---- Humpback & Orca Song Band (120–1,500 Hz · 20–150 km) ----
+    // ---- Tonal band (120–1,500 Hz) ----
     var DEFAULT_SONG_NOTE = "This band includes animal sounds, vessel noise and other tones. The source is unverified.";
 
     function updateSongPlayBtn() {
@@ -3334,7 +3334,7 @@
         spectrogram.setData(data);
       }
 
-      // Update Humpback & Orca Song Band Monitor (120–1,500 Hz)
+      // Update tonal band monitor (120–1,500 Hz)
       renderSongBand(data);
 
       // Update SOFAR Infrasound Waveguide Monitor (10–120 Hz)
@@ -3852,7 +3852,7 @@
       els.latestWhaleAge.textContent = !sample ? "" : archived ? archiveDate(sample.archive_date)
         : formatLatestAge(sample.age_s, sample.utc_timestamp);
       els.latestWhaleHeadline.textContent = sample ?
-        "High-scoring coda candidate" : "No saved coda candidate available";
+        "High-scoring whale coda candidate" : "No saved coda candidate available";
       els.latestWhaleSub.textContent = sample ?
         (sample.station_name || sample.preset) + " · Score " + Review.format(Review.scores(sample).model) : message;
       els.latestWhaleNote.textContent = archived ?
@@ -4392,7 +4392,7 @@
       });
     }
 
-    // ---- Wire Humpback & Orca Song Band Isolate Ear & Canvas Seek ----
+    // ---- Wire tonal band isolation and timeline controls ----
     if (els.songPlayBtn) {
       els.songPlayBtn.addEventListener("click", function () {
         toggleSongAudio();
@@ -4604,7 +4604,7 @@
       params.offset === null && !params.radio && !liveOnly;
     if (preferLatest) {
       setLivePill("CHECKING RECORDINGS…", "is-idle");
-      setStatus("Looking for the latest high-scoring coda…", "");
+      setStatus("Looking for the latest high-scoring whale coda…", "");
       showLatest(false, requestedLive);
     } else {
       if (liveOnly && !params.preset) bootPreset = requestedLive;
