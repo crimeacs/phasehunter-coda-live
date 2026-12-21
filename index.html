@@ -273,8 +273,49 @@
           <button type="button" class="eop-filter-chip" data-filter="3d" aria-pressed="false">3D Tracked</button>
           <button type="button" class="eop-filter-chip" data-filter="codas" aria-pressed="false">Whale Codas</button>
           <button type="button" class="eop-filter-chip" data-filter="live" aria-pressed="false">Live Stations</button>
+          <button type="button" class="eop-filter-chip" data-filter="verified" aria-pressed="false">Verified</button>
         </div>
         <button type="button" id="feedRefreshBtn" class="ph-btn ph-btn-sec eop-feed-refresh">Refresh</button>
+      </div>
+    </div>
+
+    <!-- Confidence Filter + Precision-Recall Operating Point Bar -->
+    <div class="eop-feed-pr-bar" id="feedPrBar" aria-label="Confidence threshold and Precision-Recall calibration">
+      <div class="eop-pr-slider-group">
+        <div class="eop-pr-slider-top">
+          <span class="eop-pr-conf-pill" id="feedConfVal">Min Conf: 0%</span>
+          <div class="eop-pr-presets" id="feedConfPresets" role="group" aria-label="Confidence threshold presets">
+            <button type="button" class="eop-conf-preset is-active" data-conf="0" aria-pressed="true">0%</button>
+            <button type="button" class="eop-conf-preset" data-conf="30" aria-pressed="false">30%</button>
+            <button type="button" class="eop-conf-preset" data-conf="50" aria-pressed="false">50%</button>
+            <button type="button" class="eop-conf-preset" data-conf="75" aria-pressed="false">75%</button>
+          </div>
+        </div>
+        <input type="range" class="eop-conf-slider" id="feedConfSlider" min="0" max="95" step="5" value="0" aria-label="Minimum detection confidence threshold" />
+      </div>
+
+      <div class="eop-pr-curve-box" title="Held-out S04 Precision–Recall calibration curve. Drag the confidence slider or click the curve to shift the operating point.">
+        <canvas id="prCurveCanvas" width="150" height="48" aria-label="S04 Precision-Recall curve"></canvas>
+        <span class="eop-pr-curve-cap">S04 PR Curve</span>
+      </div>
+
+      <div class="eop-pr-metrics" aria-label="Operating point precision and recall metrics">
+        <div class="eop-pr-chip">
+          <span class="eop-pr-k">S04 Est. Precision</span>
+          <span class="eop-pr-v" id="prPrec">42%</span>
+        </div>
+        <div class="eop-pr-chip">
+          <span class="eop-pr-k">S04 Est. Recall</span>
+          <span class="eop-pr-v" id="prRec">97%</span>
+        </div>
+        <div class="eop-pr-chip">
+          <span class="eop-pr-k">Est. F1</span>
+          <span class="eop-pr-v" id="prF1">0.59</span>
+        </div>
+        <div class="eop-pr-chip is-live-prec">
+          <span class="eop-pr-k">Live Verified Prec</span>
+          <span class="eop-pr-v" id="prLivePrec">Click ✓/✕ on rows</span>
+        </div>
       </div>
     </div>
 

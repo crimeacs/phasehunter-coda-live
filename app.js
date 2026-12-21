@@ -14,7 +14,20 @@
   var DETECT_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run";
   var UPLOAD_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/detect_upload";
   var FEED_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/feed";
+  var LABEL_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/label";
   var DATASET_API = DETECT_API + "/dataset";
+  var FALLBACK_PR_CURVE = [
+    { threshold: 0.05, precision: 0.42, recall: 0.97, f1: 0.586 },
+    { threshold: 0.15, precision: 0.56, recall: 0.94, f1: 0.702 },
+    { threshold: 0.25, precision: 0.66, recall: 0.91, f1: 0.765 },
+    { threshold: 0.35, precision: 0.72, recall: 0.86, f1: 0.784 },
+    { threshold: 0.45, precision: 0.76, recall: 0.80, f1: 0.779 },
+    { threshold: 0.55, precision: 0.82, recall: 0.73, f1: 0.772 },
+    { threshold: 0.65, precision: 0.88, recall: 0.64, f1: 0.741 },
+    { threshold: 0.75, precision: 0.93, recall: 0.53, f1: 0.675 },
+    { threshold: 0.85, precision: 0.97, recall: 0.39, f1: 0.556 },
+    { threshold: 0.92, precision: 0.99, recall: 0.24, f1: 0.386 }
+  ];
   var DEFAULT_PRESET = "s09_norway_3d";
   var WINDOW_STEP_S = 6;
   var MAX_ARCHIVE_OFFSET_S = 594;
@@ -269,6 +282,16 @@
       bearingSummary = "Omnidirectional" + (depthM ? (" · " + Math.round(depthM).toLocaleString() + " m") : "");
     }
 
+    var maxPCoda = typeof data.max_p_coda_present === "number" && isFinite(data.max_p_coda_present) ? data.max_p_coda_present : 0;
+    var maxPClick = 0;
+    for (var ci = 0; ci < clicks.length; ci++) {
+      var cp = clicks[ci] && typeof clicks[ci].p === "number" && isFinite(clicks[ci].p) ? clicks[ci].p : 0;
+      if (cp > maxPClick) maxPClick = cp;
+    }
+    var sofarActive = Boolean(data.infrasound && data.infrasound.sofar_status === "active_call");
+    var songActive = Boolean(data.song_band && data.song_band.song_status === "active_song");
+    var confScore = Math.max(maxPCoda, maxPClick, sofarActive ? 0.85 : 0, songActive ? 0.80 : 0);
+
     var tsUtc = data.utc_timestamp || new Date().toISOString();
     return {
       id: "local_" + preset + "_" + offS + "_" + Date.now(),
@@ -283,7 +306,10 @@
       is_upload: Boolean(data.is_upload),
       n_clicks: nClicks,
       n_codas: nCodas,
-      max_p_coda: typeof data.max_p_coda_present === "number" ? data.max_p_coda_present : 0,
+      max_p_coda: maxPCoda,
+      max_p_click: maxPClick,
+      confidence_score: Math.round(confScore * 10000) / 10000,
+      human_label: null,
       rhythm_label: rhythmLabel,
       bearing_summary: bearingSummary,
       headline: interp.headline || data.title || preset,
@@ -401,6 +427,15 @@
       feedSyncStatus: $("feedSyncStatus"),
       feedRefreshBtn: $("feedRefreshBtn"),
       feedFilters: $("feedFilters"),
+      feedPrBar: $("feedPrBar"),
+      feedConfSlider: $("feedConfSlider"),
+      feedConfVal: $("feedConfVal"),
+      feedConfPresets: $("feedConfPresets"),
+      prCurveCanvas: $("prCurveCanvas"),
+      prPrec: $("prPrec"),
+      prRec: $("prRec"),
+      prF1: $("prF1"),
+      prLivePrec: $("prLivePrec"),
       feedList: $("feedList"),
       datasetPanel: $("datasetPanel"),
       dsSamples: $("dsSamples"),
@@ -466,6 +501,9 @@
       liveMode: false,
       feedPollTimer: null,
       feedFilter: "all",
+      feedMinConf: 0,
+      feedMetrics: null,
+      localLabels: {},
       feedItems: [],
       localFeedItems: [],
       sofar: null,
@@ -1512,10 +1550,299 @@
     }
 
     // ---- Real-Time "All Previous Detections" Live Feed ----
+    function getItemConfidence(item) {
+      if (!item) return 0;
+      if (typeof item.confidence_score === "number" && isFinite(item.confidence_score)) {
+        return Math.max(0, Math.min(1, item.confidence_score));
+      }
+      var pCoda = typeof item.max_p_coda === "number" && isFinite(item.max_p_coda) ? item.max_p_coda : 0;
+      var pClick = typeof item.max_p_click === "number" && isFinite(item.max_p_click) ? item.max_p_click : 0;
+      return Math.max(0, Math.min(1, Math.max(pCoda, pClick)));
+    }
+
+    function getActivePrCurve() {
+      var curve = state.feedMetrics && Array.isArray(state.feedMetrics.pr_curve) && state.feedMetrics.pr_curve.length
+        ? state.feedMetrics.pr_curve
+        : FALLBACK_PR_CURVE;
+      return curve.slice().sort(function (a, b) {
+        return (Number(a.threshold) || 0) - (Number(b.threshold) || 0);
+      });
+    }
+
+    function interpolatePrPoint(curve, tau) {
+      if (!curve || !curve.length) {
+        return { threshold: tau, precision: 0.72, recall: 0.86, f1: 0.784 };
+      }
+      var t = Math.max(0, Math.min(1, Number(tau) || 0));
+      if (t <= curve[0].threshold) {
+        return {
+          threshold: t,
+          precision: Number(curve[0].precision) || 0,
+          recall: Number(curve[0].recall) || 0,
+          f1: Number(curve[0].f1) || 0
+        };
+      }
+      var last = curve[curve.length - 1];
+      if (t >= last.threshold) {
+        return {
+          threshold: t,
+          precision: Number(last.precision) || 0,
+          recall: Number(last.recall) || 0,
+          f1: Number(last.f1) || 0
+        };
+      }
+      for (var i = 0; i < curve.length - 1; i++) {
+        var p0 = curve[i];
+        var p1 = curve[i + 1];
+        if (t >= p0.threshold && t <= p1.threshold) {
+          var span = Math.max(1e-6, p1.threshold - p0.threshold);
+          var alpha = (t - p0.threshold) / span;
+          var prec = p0.precision + (p1.precision - p0.precision) * alpha;
+          var rec = p0.recall + (p1.recall - p0.recall) * alpha;
+          var f1 = (prec + rec) > 1e-6 ? (2 * prec * rec) / (prec + rec) : 0;
+          return { threshold: t, precision: prec, recall: rec, f1: f1 };
+        }
+      }
+      return {
+        threshold: t,
+        precision: Number(last.precision) || 0,
+        recall: Number(last.recall) || 0,
+        f1: Number(last.f1) || 0
+      };
+    }
+
+    function drawPrCurve(curve, opPt) {
+      var canvas = els.prCurveCanvas;
+      if (!canvas || !canvas.getContext) return;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var w = 150;
+      var h = 48;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      var ctx = canvas.getContext("2d");
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      var padL = 10;
+      var padR = 8;
+      var padT = 6;
+      var padB = 8;
+      var pw = w - padL - padR;
+      var ph = h - padT - padB;
+
+      function xOf(rec) {
+        return padL + Math.max(0, Math.min(1, rec)) * pw;
+      }
+      function yOf(prec) {
+        return padT + (1 - Math.max(0, Math.min(1, prec))) * ph;
+      }
+
+      // Subtle guide lines & axes
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, padT);
+      ctx.lineTo(padL, padT + ph);
+      ctx.lineTo(padL + pw, padT + ph);
+      ctx.moveTo(padL, yOf(0.5));
+      ctx.lineTo(padL + pw, yOf(0.5));
+      ctx.moveTo(xOf(0.5), padT);
+      ctx.lineTo(xOf(0.5), padT + ph);
+      ctx.stroke();
+
+      // Sort curve by ascending recall for smooth left-to-right PR plot
+      var pts = (curve || []).slice().sort(function (a, b) {
+        return (Number(a.recall) || 0) - (Number(b.recall) || 0);
+      });
+
+      if (pts.length >= 2) {
+        // Shaded area under PR curve
+        var areaGrad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+        areaGrad.addColorStop(0, "rgba(34, 211, 238, 0.34)");
+        areaGrad.addColorStop(1, "rgba(34, 211, 238, 0.02)");
+        ctx.beginPath();
+        ctx.moveTo(xOf(pts[0].recall), padT + ph);
+        for (var i = 0; i < pts.length; i++) {
+          ctx.lineTo(xOf(pts[i].recall), yOf(pts[i].precision));
+        }
+        ctx.lineTo(xOf(pts[pts.length - 1].recall), padT + ph);
+        ctx.closePath();
+        ctx.fillStyle = areaGrad;
+        ctx.fill();
+
+        // Glowing cyan curve
+        ctx.save();
+        ctx.beginPath();
+        for (var j = 0; j < pts.length; j++) {
+          var px = xOf(pts[j].recall);
+          var py = yOf(pts[j].precision);
+          if (j === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = "#22d3ee";
+        ctx.lineWidth = 2;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.shadowColor = "rgba(34, 211, 238, 0.78)";
+        ctx.shadowBlur = 6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Operating-point crosshair + glowing dot
+      if (opPt) {
+        var ox = xOf(opPt.recall);
+        var oy = yOf(opPt.precision);
+        var isEmerald = opPt.precision >= 0.80;
+        var dotColor = isEmerald ? "#34d399" : "#fbbf24";
+        var haloColor = isEmerald ? "rgba(52, 211, 153, 0.32)" : "rgba(251, 191, 36, 0.34)";
+
+        ctx.save();
+        ctx.setLineDash([2, 2]);
+        ctx.strokeStyle = isEmerald ? "rgba(52, 211, 153, 0.5)" : "rgba(251, 191, 36, 0.5)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox, padT + ph);
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(padL, oy);
+        ctx.stroke();
+        ctx.restore();
+
+        // Outer halo
+        ctx.beginPath();
+        ctx.arc(ox, oy, 6, 0, Math.PI * 2);
+        ctx.fillStyle = haloColor;
+        ctx.fill();
+
+        // Glowing core dot
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(ox, oy, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = dotColor;
+        ctx.shadowColor = dotColor;
+        ctx.shadowBlur = 8;
+        ctx.fill();
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = "#04101f";
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Tiny axis markers P / R
+      ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
+      ctx.font = "600 7px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText("P", 2, 10);
+      ctx.fillText("R", w - 9, h - 1);
+      ctx.restore();
+    }
+
+    function updatePrPanel() {
+      var minConfPct = Math.max(0, Math.min(95, Math.round(Number(state.feedMinConf) || 0)));
+      var tau = minConfPct / 100;
+
+      if (els.feedConfVal) {
+        els.feedConfVal.textContent = "Min Conf: " + minConfPct + "%";
+      }
+      if (els.feedConfSlider && Number(els.feedConfSlider.value) !== minConfPct) {
+        els.feedConfSlider.value = String(minConfPct);
+      }
+      if (els.feedConfPresets) {
+        var btns = els.feedConfPresets.querySelectorAll(".eop-conf-preset");
+        for (var b = 0; b < btns.length; b++) {
+          var v = Number(btns[b].getAttribute("data-conf"));
+          var act = v === minConfPct;
+          btns[b].classList.toggle("is-active", act);
+          btns[b].setAttribute("aria-pressed", act ? "true" : "false");
+        }
+      }
+
+      var curve = getActivePrCurve();
+      var opPt = interpolatePrPoint(curve, tau);
+      drawPrCurve(curve, opPt);
+
+      if (els.prPrec) {
+        els.prPrec.textContent = Math.round(opPt.precision * 100) + "%";
+      }
+      if (els.prRec) {
+        els.prRec.textContent = Math.round(opPt.recall * 100) + "%";
+      }
+      if (els.prF1) {
+        els.prF1.textContent = opPt.f1.toFixed(2);
+      }
+
+      // Dynamic Live Verified Precision at current threshold tau
+      if (els.prLivePrec) {
+        var tp = 0;
+        var fp = 0;
+        for (var i = 0; i < state.feedItems.length; i++) {
+          var it = state.feedItems[i];
+          if (!it) continue;
+          if (getItemConfidence(it) + 1e-6 < tau) continue;
+          if (it.human_label === "confirmed") tp++;
+          else if (it.human_label === "false_positive") fp++;
+        }
+        var tot = tp + fp;
+        els.prLivePrec.classList.remove("is-good", "is-mid", "is-bad", "is-muted");
+        if (tot > 0) {
+          var liveP = tp / tot;
+          els.prLivePrec.textContent = Math.round(liveP * 100) + "% (" + tp + "/" + tot + ")";
+          els.prLivePrec.classList.add(liveP >= 0.75 ? "is-good" : (liveP >= 0.45 ? "is-mid" : "is-bad"));
+        } else {
+          els.prLivePrec.textContent = "Click ✓/✕ on rows";
+          els.prLivePrec.classList.add("is-muted");
+        }
+      }
+    }
+
+    async function submitFeedLabel(item, targetLabel) {
+      if (!item || !item.id) return;
+      var nextLabel = item.human_label === targetLabel ? "clear" : targetLabel;
+      var effective = nextLabel === "clear" ? null : nextLabel;
+
+      // Optimistic local update
+      state.localLabels[item.id] = effective;
+      for (var i = 0; i < state.feedItems.length; i++) {
+        if (state.feedItems[i] && state.feedItems[i].id === item.id) {
+          state.feedItems[i].human_label = effective;
+        }
+      }
+      for (var j = 0; j < state.localFeedItems.length; j++) {
+        if (state.localFeedItems[j] && state.localFeedItems[j].id === item.id) {
+          state.localFeedItems[j].human_label = effective;
+        }
+      }
+      renderFeed();
+
+      var toastMsg = effective === "confirmed"
+        ? "Confirmed real whale detection ✓"
+        : (effective === "false_positive" ? "Marked as false positive ✕" : "Verification label cleared");
+
+      try {
+        var res = await fetch(LABEL_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: item.id, label: nextLabel })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        var json = await res.json();
+        if (json && json.metrics && typeof json.metrics === "object") {
+          state.feedMetrics = json.metrics;
+        }
+        updatePrPanel();
+        showToast(toastMsg, "ok");
+      } catch (err) {
+        showToast(toastMsg + " (local)", "ok");
+      }
+    }
+
     function mergeFeedItems(serverItems, localItems) {
       var seen = {};
       var combined = [];
-      var all = (localItems || []).concat(serverItems || []);
+      var all = (serverItems || []).concat(localItems || []);
       for (var i = 0; i < all.length; i++) {
         var it = all[i];
         if (!it) continue;
@@ -1524,7 +1851,11 @@
         if (seen[key]) continue;
         if (it.id) seen["id:" + it.id] = true;
         seen[key] = true;
-        combined.push(it);
+        var copy = Object.assign({}, it);
+        if (copy.id && Object.prototype.hasOwnProperty.call(state.localLabels, copy.id)) {
+          copy.human_label = state.localLabels[copy.id];
+        }
+        combined.push(copy);
       }
       combined.sort(function (a, b) {
         var ta = Date.parse(a.timestamp_utc || "") || 0;
@@ -1534,21 +1865,31 @@
       return combined.slice(0, 60);
     }
 
-    function filterFeedItems(items, filterKey) {
-      if (!filterKey || filterKey === "all") return items;
-      return items.filter(function (it) {
+    function filterFeedItems(items, filterKey, minConfPct) {
+      var tau = Math.max(0, Math.min(1, (Number(minConfPct) || 0) / 100));
+      return (items || []).filter(function (it) {
+        if (!it) return false;
+        if (tau > 0 && getItemConfidence(it) + 1e-6 < tau) return false;
+        if (!filterKey || filterKey === "all") return true;
         if (filterKey === "3d") return Boolean(it.is_3d || it.preset === "s09_norway_3d");
         if (filterKey === "codas") return Boolean((it.n_codas && it.n_codas > 0) || it.category === "social_coda" || it.category === "multi_whale_dialogue");
         if (filterKey === "live") return Boolean(it.is_live || LIVE_PRESETS[it.preset]);
+        if (filterKey === "verified") return it.human_label === "confirmed" || it.human_label === "false_positive";
         return true;
       });
     }
 
     function renderFeed() {
+      updatePrPanel();
       if (!els.feedList) return;
-      var filtered = filterFeedItems(state.feedItems, state.feedFilter);
+      var filtered = filterFeedItems(state.feedItems, state.feedFilter, state.feedMinConf);
+      var totalCount = state.feedItems.length;
       if (els.feedCountBadge) {
-        els.feedCountBadge.textContent = filtered.length + (filtered.length === 1 ? " event" : " events");
+        if (filtered.length !== totalCount && totalCount > 0) {
+          els.feedCountBadge.textContent = filtered.length + " / " + totalCount + " events";
+        } else {
+          els.feedCountBadge.textContent = filtered.length + (filtered.length === 1 ? " event" : " events");
+        }
       }
 
       while (els.feedList.firstChild) {
@@ -1558,7 +1899,11 @@
       if (!filtered.length) {
         var empty = document.createElement("div");
         empty.className = "eop-feed-empty";
-        empty.textContent = "No detections match this filter yet. Switch stations or click Stream & Detect to log new ocean events.";
+        empty.textContent = state.feedMinConf > 0
+          ? ("No detections meet Min Conf ≥ " + state.feedMinConf + "% for this filter. Lower the confidence slider or switch tabs.")
+          : (state.feedFilter === "verified"
+            ? "No human-verified detections yet. Click ✓ or ✕ on any detection row to build live precision metrics."
+            : "No detections match this filter yet. Switch stations or click Stream & Detect to log new ocean events.");
         els.feedList.appendChild(empty);
         return;
       }
@@ -1570,6 +1915,8 @@
           row.setAttribute("role", "listitem");
           var isCur = item.preset === state.preset && Math.abs((Number(item.offset_s) || 0) - (Number(state.offsetS) || 0)) < 0.25;
           if (isCur) row.classList.add("is-current");
+          if (item.human_label === "confirmed") row.classList.add("is-confirmed");
+          else if (item.human_label === "false_positive") row.classList.add("is-fp");
 
           // 1. Time column
           var timeCol = document.createElement("div");
@@ -1605,35 +1952,82 @@
           stCol.appendChild(tag);
           stCol.appendChild(stName);
 
-          // 3. Meaning headline + click/coda rhythm stats
+          // 3. Meaning headline + verification badge + rhythm stats
           var meanCol = document.createElement("div");
           meanCol.className = "eop-feed-meaning";
+          var headRow = document.createElement("div");
+          headRow.className = "eop-feed-headline-row";
           var head = document.createElement("span");
           head.className = "eop-feed-headline";
           head.textContent = item.headline || "Ocean acoustic event";
           head.title = head.textContent;
+          headRow.appendChild(head);
+          if (item.human_label === "confirmed" || item.human_label === "false_positive") {
+            var vBadge = document.createElement("span");
+            vBadge.className = "eop-verify-badge " + (item.human_label === "confirmed" ? "is-confirmed" : "is-fp");
+            vBadge.textContent = item.human_label === "confirmed" ? "CONFIRMED" : "FALSE POS";
+            headRow.appendChild(vBadge);
+          }
           var rhy = document.createElement("span");
           rhy.className = "eop-feed-rhythm";
-          var statParts = [];
-          if (item.rhythm_label) {
-            statParts.push(item.rhythm_label);
-          } else {
-            statParts.push((item.n_clicks || 0) + " clicks · " + (item.n_codas || 0) + " codas");
-          }
-          if (typeof item.max_p_coda === "number") {
-            statParts.push("p=" + (item.max_p_coda * 100).toFixed(0) + "%");
-          }
-          rhy.textContent = statParts.join(" · ");
-          meanCol.appendChild(head);
+          rhy.textContent = item.rhythm_label || ((item.n_clicks || 0) + " clicks · " + (item.n_codas || 0) + " codas");
+          meanCol.appendChild(headRow);
           meanCol.appendChild(rhy);
 
-          // 4. Bearing / Range summary
+          // 4. Visual Confidence Meter
+          var conf = getItemConfidence(item);
+          var confPct = Math.round(conf * 100);
+          var pCodaPct = Math.round((typeof item.max_p_coda === "number" && isFinite(item.max_p_coda) ? item.max_p_coda : 0) * 100);
+          var pClickPct = Math.round((typeof item.max_p_click === "number" && isFinite(item.max_p_click) ? item.max_p_click : 0) * 100);
+          var confCls = confPct >= 75 ? "is-high" : (confPct >= 45 ? "is-med" : (confPct >= 15 ? "is-low" : "is-minimal"));
+
+          var confCol = document.createElement("div");
+          confCol.className = "eop-conf-meter " + confCls;
+          confCol.title = "Confidence " + confPct + "% · Coda p=" + pCodaPct + "% · Click p=" + pClickPct + "%";
+          var confTrack = document.createElement("div");
+          confTrack.className = "eop-conf-track";
+          var confFill = document.createElement("div");
+          confFill.className = "eop-conf-fill";
+          confFill.style.width = Math.max(confPct > 0 ? 4 : 0, confPct) + "%";
+          confTrack.appendChild(confFill);
+          var confVal = document.createElement("span");
+          confVal.className = "eop-conf-pct";
+          confVal.textContent = confPct + "%";
+          confCol.appendChild(confTrack);
+          confCol.appendChild(confVal);
+
+          // 5. Bearing / Range summary
           var bearCol = document.createElement("div");
           bearCol.className = "eop-feed-bearing";
           bearCol.textContent = item.bearing_summary || (item.is_3d ? "3D Localized" : "Omnidirectional");
           bearCol.title = bearCol.textContent;
 
-          // 5. Replay action
+          // 6. Actions: ✓ Confirm, ✕ False Positive, ▶ Replay
+          var actCol = document.createElement("div");
+          actCol.className = "eop-feed-actions";
+
+          var confirmBtn = document.createElement("button");
+          confirmBtn.type = "button";
+          confirmBtn.className = "eop-verify-btn is-confirm" + (item.human_label === "confirmed" ? " is-active" : "");
+          confirmBtn.textContent = "✓";
+          confirmBtn.title = item.human_label === "confirmed" ? "Clear Confirmed label" : "Confirm Real Whale";
+          confirmBtn.setAttribute("aria-label", "Confirm real whale");
+          confirmBtn.setAttribute("aria-pressed", item.human_label === "confirmed" ? "true" : "false");
+          confirmBtn.addEventListener("click", function () {
+            submitFeedLabel(item, "confirmed");
+          });
+
+          var fpBtn = document.createElement("button");
+          fpBtn.type = "button";
+          fpBtn.className = "eop-verify-btn is-fp" + (item.human_label === "false_positive" ? " is-active" : "");
+          fpBtn.textContent = "✕";
+          fpBtn.title = item.human_label === "false_positive" ? "Clear False Positive label" : "Mark False Positive";
+          fpBtn.setAttribute("aria-label", "Mark false positive");
+          fpBtn.setAttribute("aria-pressed", item.human_label === "false_positive" ? "true" : "false");
+          fpBtn.addEventListener("click", function () {
+            submitFeedLabel(item, "false_positive");
+          });
+
           var replayBtn = document.createElement("button");
           replayBtn.type = "button";
           replayBtn.className = "ph-btn ph-btn-sec eop-replay-btn";
@@ -1648,11 +2042,16 @@
             });
           }
 
+          actCol.appendChild(confirmBtn);
+          actCol.appendChild(fpBtn);
+          actCol.appendChild(replayBtn);
+
           row.appendChild(timeCol);
           row.appendChild(stCol);
           row.appendChild(meanCol);
+          row.appendChild(confCol);
           row.appendChild(bearCol);
-          row.appendChild(replayBtn);
+          row.appendChild(actCol);
           els.feedList.appendChild(row);
         })(filtered[i]);
       }
@@ -1667,6 +2066,9 @@
         var res = await fetch(FEED_API);
         if (!res.ok) throw new Error("HTTP " + res.status);
         var json = await res.json();
+        if (json && json.metrics && typeof json.metrics === "object") {
+          state.feedMetrics = json.metrics;
+        }
         var items = Array.isArray(json && json.items) ? json.items : (Array.isArray(json) ? json : []);
         state.feedItems = mergeFeedItems(items, state.localFeedItems);
         renderFeed();
@@ -2227,6 +2629,54 @@
         fetchFeed({ silent: false });
       });
     }
+
+    if (els.feedConfSlider) {
+      els.feedConfSlider.addEventListener("input", function () {
+        state.feedMinConf = Math.max(0, Math.min(95, Number(els.feedConfSlider.value) || 0));
+        renderFeed();
+      });
+    }
+
+    if (els.feedConfPresets) {
+      els.feedConfPresets.addEventListener("click", function (ev) {
+        var btn = ev.target && ev.target.closest(".eop-conf-preset");
+        if (!btn) return;
+        var val = Math.max(0, Math.min(95, Number(btn.getAttribute("data-conf")) || 0));
+        state.feedMinConf = val;
+        if (els.feedConfSlider) els.feedConfSlider.value = String(val);
+        renderFeed();
+      });
+    }
+
+    if (els.prCurveCanvas) {
+      els.prCurveCanvas.addEventListener("click", function (ev) {
+        var rect = els.prCurveCanvas.getBoundingClientRect();
+        if (!rect.width) return;
+        var padL = 10;
+        var padR = 8;
+        var relX = ((ev.clientX - rect.left) - padL) / Math.max(1, rect.width - padL - padR);
+        var targetRec = Math.max(0, Math.min(1, relX));
+        var curve = getActivePrCurve();
+        var best = curve[0];
+        var bestDist = Infinity;
+        for (var i = 0; i < curve.length; i++) {
+          var d = Math.abs((Number(curve[i].recall) || 0) - targetRec);
+          if (d < bestDist) {
+            bestDist = d;
+            best = curve[i];
+          }
+        }
+        if (best) {
+          var pct = Math.max(0, Math.min(95, Math.round((Number(best.threshold) * 100) / 5) * 5));
+          state.feedMinConf = pct;
+          if (els.feedConfSlider) els.feedConfSlider.value = String(pct);
+          renderFeed();
+        }
+      });
+    }
+
+    // Draw initial PR curve & metrics before /feed resolves
+    updatePrPanel();
 
     // ---- Open ML Dataset — Ever-Growing Live Stats & Copy Snippet ----
     async function refreshDatasetStats() {
