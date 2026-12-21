@@ -26,6 +26,7 @@
   var WINDOW_STEP_S = 6;
   var MAX_ARCHIVE_OFFSET_S = 594;
   var LIVE_FEED_POLL_MS = 20000;
+  var LATEST_POLL_MS = 60000;
   var LIVE_CACHE_FRESH_MS = 30000;
   var LIVE_CACHE_STALE_MS = 90000;
   var MAX_CACHE_ENTRIES = 24;
@@ -48,7 +49,9 @@
     "orcasound_lab_live",
     "orcasound_bush_point_live",
     "orcasound_port_townsend_live",
-    "ooi_axial_live"
+    "ooi_axial_live",
+    "ooi_slope_live",
+    "ooi_axial_obs_live"
   ];
 
   var CATEGORY_META = {
@@ -173,6 +176,8 @@
       sample_id: data.dataset_sample_id || data.sample_id || null,
       detection_review: data.detection_review,
       whale_calls: data.whale_calls,
+      secondary_min: data.secondary_min,
+      duplicate_excluded: data.duplicate_excluded,
       recording_utc: data.recording_utc,
       is_vessel: data.is_vessel,
       inference_engine: data.inference_engine,
@@ -452,6 +457,8 @@
       latestWhale: null,
       latestWhaleSampleId: null,
       latestWhaleBusy: false,
+      pendingLatest: null,
+      liveCursor: null,
       preferredLivePreset: null
     };
 
@@ -1332,7 +1339,7 @@
       if (els.latestBannerPlayBtn && state.latestWhaleSampleId) {
         els.latestBannerPlayBtn.textContent = st.playing ? "❚❚ Pause" : "▶ Listen";
       }
-      if (els.listenLatestBtn) {
+      if (els.listenLatestBtn && !state.pendingLatest) {
         els.listenLatestBtn.innerHTML = st.playing && state.latestWhaleSampleId
           ? '<span class="listen-glyph" aria-hidden="true">&#10074;&#10074;</span> LISTENING'
           : '<span class="listen-glyph" aria-hidden="true">((&bull;))</span> LISTEN: LATEST';
@@ -2686,6 +2693,10 @@
         state.latestWhaleSampleId = null;
         dismissLatestBanner();
       }
+      if (state.pendingLatest && Review.replayId(state.pendingLatest) === Review.replayId(item) &&
+          (effective === "false_positive" || effective === "vessel")) {
+        setNewDetection(null);
+      }
       for (var i = 0; i < state.feedItems.length; i++) {
         if (state.feedItems[i] && state.feedItems[i].id === item.id) {
           state.feedItems[i].human_label = effective;
@@ -3022,6 +3033,8 @@
       if (!Review.matchesReplay(item, payload)) {
         throw new Error("Saved clip did not match this entry. Playback canceled.");
       }
+      if (item.duplicate_excluded) payload.duplicate_excluded = true;
+      if (item.human_label === "vessel" || item.human_label === "false_positive") payload.human_label = item.human_label;
       if (Review.detection(item) && !Review.sameDetection(item, payload)) {
         throw new Error("The saved recording has a different detection or score.");
       }
@@ -3189,7 +3202,7 @@
       if (els.offset) {
         var isLive = Boolean(LIVE_PRESETS[preset]);
         els.offset.disabled = isLive;
-        els.offset.title = isLive ? "Live hydrophone stream always pulls the newest window" : "Offset into public archive recording (seconds)";
+        els.offset.title = isLive ? "Offset in the current station buffer" : "Offset into public archive recording (seconds)";
       }
       if (els.presetPills) {
         var pills = els.presetPills.querySelectorAll(".ph-preset-pill");
@@ -3214,6 +3227,8 @@
         dismissLatestBanner();
       }
       state.data = data;
+      state.liveCursor = LIVE_PRESETS[data.preset] && !data.replayed_sample ? data : null;
+      if (state.liveCursor && Number.isFinite(data.offset_s)) state.offsetS = data.offset_s;
       state.durationS = (typeof data.duration_s === "number" && isFinite(data.duration_s) && data.duration_s > 0)
         ? data.duration_s
         : 6.0;
@@ -3229,7 +3244,7 @@
       } else if (data.is_upload || (station && station.mode === "UPLOAD")) {
         setLivePill("UPLOAD · CUSTOM", "is-upload");
       } else if ((station && station.mode === "LIVE") || LIVE_PRESETS[presetId]) {
-        setLivePill(radio.isActive() ? "LIVE CONTINUOUS · advancing +6s" : "LIVE OCEAN NETWORK", "is-live");
+        setLivePill(radio.isActive() ? "LIVE RADIO · STATION BUFFER" : "LIVE OCEAN NETWORK", "is-live");
       } else if (loc.is3D) {
         var arraySite = presetId === "s06_dominica_vertical_4ch" ? "DOMINICA" :
           presetId === "s08_hiceas_hawaii_6ch" ? "HAWAII" : "NORWAY";
@@ -3439,7 +3454,7 @@
     var prefetchScheduled = false;
 
     function getCacheKey(preset, offsetS) {
-      var off = LIVE_PRESETS[preset] ? 0 : Math.max(0, Number(offsetS) || 0);
+      var off = Math.max(0, Number(offsetS) || 0);
       return String(preset || DEFAULT_PRESET) + "@" + off.toFixed(1);
     }
 
@@ -3557,6 +3572,9 @@
         if (data && data.offline) err.offline = true;
         throw err;
       }
+      if (LIVE_PRESETS[preset] && data.mode === "ARCHIVE") {
+        throw new Error("This station has only archive audio available.");
+      }
       return data;
     }
 
@@ -3589,7 +3607,7 @@
       state.abortCtrl = ctrl;
 
       var isLive = Boolean(LIVE_PRESETS[preset]);
-      var off = isLive ? 0 : Math.max(0, Number(offsetS) || 0);
+      var off = Math.max(0, Number(offsetS) || 0);
       var key = getCacheKey(preset, off);
       state.preset = preset;
       state.offsetS = off;
@@ -3672,7 +3690,9 @@
         }
 
         if (!data) {
-          data = await fetchWindow(preset, off, ctrl ? ctrl.signal : undefined, wantFresh ? { fresh: true } : undefined);
+          data = opts.advance && isLive
+            ? await fetchNextLive(preset, off, ctrl && ctrl.signal, false)
+            : await fetchWindow(preset, off, ctrl ? ctrl.signal : undefined, wantFresh ? { fresh: true } : undefined);
         }
         if (reqId !== state.requestSeq) return false;
 
@@ -3683,13 +3703,9 @@
         data = await maybeRescoreOnnx(data, preset, reqId);
         if (!data || reqId !== state.requestSeq) return false;
 
-        if (isLive && typeof data.next_offset_s === "number" && isFinite(data.next_offset_s)) {
-          state.offsetS = data.next_offset_s;
-        }
-
         await applyPayload(data, { autoplay: Boolean(opts.autoplay) });
         if (radio.isActive()) {
-          radio.setOffset(isLive && typeof data.next_offset_s === "number" && isFinite(data.next_offset_s) ? data.next_offset_s : off);
+          radio.setOffset(state.offsetS);
         }
         scheduleBackgroundPrefetch();
         return true;
@@ -3699,7 +3715,7 @@
         setLivePill("ERROR", "is-error");
         var msg = err && err.message ? err.message : String(err);
         setStatus("Stream error: " + msg, "error");
-        showToast("Stream error: " + msg, "error");
+        if (!opts.tryStation) showToast("Stream error: " + msg, "error");
         return false;
       } finally {
         if (reqId === state.requestSeq) {
@@ -3731,6 +3747,40 @@
       return loadStream(preset, defaultOff, { autoplay: Boolean(opts.autoplay) });
     }
 
+    // Offsets belong to the station buffer. Zero is a valid wrap, including on OBS.
+    function nextLiveOffset() {
+      var current = state.liveCursor;
+      if (!current || current.preset !== state.preset) return 0;
+      if (Number.isFinite(current.next_offset_s) && current.next_offset_s >= 0) return current.next_offset_s;
+      return state.offsetS + WINDOW_STEP_S;
+    }
+
+    function repeatsWindow(previous, data) {
+      if (!previous || previous.preset !== data.preset) return false;
+      var id = data.dataset_sample_id || data.sample_id;
+      return Boolean((id && id === (previous.dataset_sample_id || previous.sample_id)) ||
+        (data.audio_sha256 && data.audio_sha256 === previous.audio_sha256) ||
+        (data.audio_wav_b64 && data.audio_wav_b64 === previous.audio_wav_b64) ||
+        Date.parse(data.recording_utc || data.utc_timestamp) <=
+          Date.parse(previous.recording_utc || previous.utc_timestamp));
+    }
+
+    async function fetchNextLive(preset, off, signal, continuous) {
+      var previous = state.liveCursor, seq = state.requestSeq;
+      var waits = continuous ? [0, 2000, 5000, 10000, 20000] : [0, 2000];
+      for (var wait of waits) {
+        if (wait) {
+          setStatus("Waiting for new audio from " + preset + "…", "");
+          await new Promise(function (resolve) { setTimeout(resolve, wait); });
+        }
+        if ((signal && signal.aborted) || seq !== state.requestSeq ||
+            (continuous && !radio.isActive())) throw new DOMException("Station changed", "AbortError");
+        var data = await fetchWindow(preset, off, signal, { fresh: true });
+        if (!repeatsWindow(previous, data)) return data;
+      }
+      throw new Error("This station has no newer audio yet. Try again shortly.");
+    }
+
     function stepWindow(deltaS) {
       if (radio.isActive() && deltaS > 0) {
         radio.next();
@@ -3738,7 +3788,9 @@
       }
       state.activeMomentKey = null;
       if (LIVE_PRESETS[state.preset]) {
-        loadStream(state.preset, 0, { autoplay: engine.isPlaying(), forceNetwork: true, fresh: true });
+        var forward = deltaS > 0;
+        var off = forward ? nextLiveOffset() : Math.max(0, state.offsetS + deltaS);
+        loadStream(state.preset, off, { autoplay: engine.isPlaying(), forceNetwork: true, fresh: true, advance: forward });
         return;
       }
       var nextOff = state.offsetS + deltaS;
@@ -3754,17 +3806,15 @@
       prefetchAtProgress: 0.35,
       fetchFn: function (offsetS, signal) {
         var isLive = Boolean(LIVE_PRESETS[state.preset]);
-        var reqOff = isLive ? 0 : offsetS;
-        return fetchWindow(state.preset, reqOff, signal, isLive ? { fresh: true } : undefined);
+        return isLive ? fetchNextLive(state.preset, nextLiveOffset(), signal, true)
+          : fetchWindow(state.preset, offsetS, signal);
       },
       onWindowChange: async function (payload, info) {
         var isLive = Boolean(LIVE_PRESETS[state.preset]);
         if (isLive) {
-          if (payload && typeof payload.next_offset_s === "number" && isFinite(payload.next_offset_s)) {
-            state.offsetS = payload.next_offset_s;
-          } else {
-            state.offsetS = (Number(state.offsetS) || 0) + WINDOW_STEP_S;
-          }
+          var requested = nextLiveOffset();
+          state.liveCursor = payload;
+          state.offsetS = Number.isFinite(payload.offset_s) ? payload.offset_s : requested;
         } else {
           state.offsetS = (info && typeof info.offsetS === "number" && isFinite(info.offsetS))
             ? info.offsetS
@@ -3778,15 +3828,17 @@
             radio: true
           });
         }
+        var seq = state.requestSeq;
         var finalPayload = payload;
         if (state.onnxMode && root.EarOnnxEngine && payload && payload.audio_wav_b64) {
           try {
             finalPayload = await root.EarOnnxEngine.rescoreLoadedAudio(payload.audio_wav_b64, payload);
           } catch (_) {}
         }
+        if (seq !== state.requestSeq || !radio.isActive()) return;
         await applyPayload(finalPayload, { skipEngineLoad: true });
         if (LIVE_PRESETS[state.preset] && radio.isActive()) {
-          setLivePill("LIVE CONTINUOUS · advancing +6s", "is-live");
+          setLivePill("LIVE RADIO · STATION BUFFER", "is-live");
         }
       },
       onPrefetchState: function (status, info) {
@@ -3794,7 +3846,7 @@
         if (status === "fetching") {
           setStatus("Ocean Radio: prefetching next +6s window" + (LIVE_PRESETS[state.preset] ? " (LIVE · fresh)…" : (" (+" + nextOff + "s)…")), "");
         } else if (status === "ready") {
-          setStatus("Ocean Radio: next window ready — zero-gap swap armed", "ok");
+          setStatus("Ocean Radio · next recording ready", "ok");
         }
       },
       onStateChange: function (active) {
@@ -3804,7 +3856,7 @@
           }
           handleStopLoop();
           if (LIVE_PRESETS[state.preset]) {
-            setLivePill("LIVE CONTINUOUS · advancing +6s", "is-live");
+            setLivePill("LIVE RADIO · STATION BUFFER", "is-live");
           }
         } else if (LIVE_PRESETS[state.preset]) {
           setLivePill("LIVE OCEAN NETWORK", "is-live");
@@ -3871,7 +3923,7 @@
       if (!Review.featured(sample, info.featured_min_score)) return null;
       var veto = state.feedItems.some(function (row) {
         return Review.replayId(row) === Review.replayId(sample) &&
-          (row.human_label === "false_positive" || row.human_label === "vessel");
+          Review.excluded(row);
       });
       return veto ? null : sample;
     }
@@ -4005,6 +4057,64 @@
       }
     }
 
+    function setNewDetection(sample) {
+      state.pendingLatest = sample;
+      var button = els.listenLatestBtn;
+      if (!button) return;
+      button.classList.toggle("is-live", Boolean(sample));
+      if (sample) {
+        button.title = "Play " + Review.headline(sample) + " · " + (sample.station_name || sample.preset);
+        button.setAttribute("aria-label", button.title);
+        button.textContent = "▶ NEW CANDIDATE";
+      } else {
+        button.title = "Play the latest high-scoring whale candidate across all stations";
+        button.removeAttribute("aria-label");
+        syncAudioDeckUI(engine.getState());
+      }
+    }
+
+    function detectionTime(sample) {
+      if (!sample) return -Infinity;
+      var observed = Date.parse(sample.recording_utc);
+      if (Number.isFinite(observed)) return observed;
+      if (!sample.is_live && sample.archive_date) {
+        return Date.parse(sample.archive_date + "T00:00:00Z") + (sample.offset_s || 0) * 1000;
+      }
+      return Date.parse(sample.utc_timestamp || sample.timestamp_utc);
+    }
+
+    // Index polling must never switch stations, load a replay, or stop playback.
+    async function checkNewDetection() {
+      if (document.hidden || state.latestWhaleBusy) return;
+      var known = state.latestWhale;
+      var info = await fetchLatestWhale();
+      if (!info || state.latestWhaleBusy || known !== state.latestWhale) return;
+      if (!known) {
+        state.latestWhale = info;
+        return;
+      }
+      var sample = latestCandidate(info);
+      var seen = known.latest_candidate || known.latest_clean_live;
+      var fresh = sample && Review.replayId(sample) !== Review.replayId(seen) &&
+        detectionTime(sample) > detectionTime(seen);
+      if (fresh || state.pendingLatest) setNewDetection(fresh ? sample : null);
+    }
+    setInterval(checkNewDetection, LATEST_POLL_MS);
+
+    // A newer navigation cancels the entire station search, including later fallbacks.
+    async function connectLive(preferred, autoplay) {
+      var order = LIVE_PRESETS[preferred]
+        ? [preferred].concat(LIVE_FALLBACK_ORDER.filter(function (p) { return p !== preferred; }))
+        : LIVE_FALLBACK_ORDER;
+      for (var preset of order) {
+        var expected = state.requestSeq + 1;
+        var ok = await loadStream(preset, 0, { autoplay: autoplay, forceNetwork: true, fresh: true, tryStation: true });
+        if (expected !== state.requestSeq || (autoplay && !state.liveMode)) return null;
+        if (ok) return true;
+      }
+      return false;
+    }
+
     // Resolve the same exact sample for boot and Listen Latest. A pending lookup
     // must never switch stations after a visitor navigates away.
     async function showLatest(autoplay, fallbackPreset) {
@@ -4014,7 +4124,12 @@
       try {
         var info = await fetchLatestWhale();
         if (seq !== state.requestSeq) return;
-        state.latestWhale = info;
+        if (info) {
+          state.latestWhale = info;
+          setNewDetection(null);
+        } else if (!state.latestWhale) {
+          state.latestWhale = {};
+        }
         var sample = latestCandidate(info);
         var message = info ? "No recording passed the high-score and vessel checks." :
           "The saved recording index is temporarily unavailable.";
@@ -4031,9 +4146,8 @@
           showToast(message, "error");
           return;
         }
-        var expected = state.requestSeq + 1;
-        await loadStream(fallbackPreset, 0, { autoplay: false });
-        if (expected === state.requestSeq) renderLatestWhaleBanner(null, message);
+        var connected = await connectLive(fallbackPreset, false);
+        if (connected !== null) renderLatestWhaleBanner(null, connected ? message : message + " Live stations unavailable.");
       } finally {
         state.latestWhaleBusy = false;
       }
@@ -4061,7 +4175,7 @@
     // ---- Hero CTAs: "((•)) LISTEN: LATEST" & "● GO LIVE" ----
     if (els.listenLatestBtn) {
       els.listenLatestBtn.addEventListener("click", function () {
-        if (engine.isPlaying() && state.latestWhaleSampleId) {
+        if (!state.pendingLatest && engine.isPlaying() && state.latestWhaleSampleId) {
           engine.pause();
           return;
         }
@@ -4080,22 +4194,9 @@
 
         setLiveModeState(true);
         var livePreset = state.preferredLivePreset || state.preset;
-        var targetPresets = LIVE_PRESETS[livePreset]
-          ? [livePreset].concat(LIVE_FALLBACK_ORDER.filter(function (p) { return p !== livePreset; }))
-          : LIVE_FALLBACK_ORDER.slice();
-
         showToast("Connecting to Live Ocean Hydrophone Network…", "ok");
-        var connected = false;
-        for (var i = 0; i < targetPresets.length; i++) {
-          var p = targetPresets[i];
-          var ok = await loadStream(p, 0, { autoplay: true, forceNetwork: true, fresh: true });
-          if (!state.liveMode) return;
-          if (ok) {
-            connected = true;
-            break;
-          }
-        }
-
+        var connected = await connectLive(livePreset, true);
+        if (connected === null) return;
         if (!connected) {
           setLiveModeState(false);
           showToast("Live stations temporarily unavailable — try Norway 3D Array or MBARI", "error");
@@ -4733,6 +4834,7 @@
       setStatus("Looking for the latest whale candidate across all stations…", "");
       showLatest(false, requestedLive);
     } else {
+      checkNewDetection(); // Establish a baseline without replaying on explicit station links.
       if (liveOnly && !params.preset) bootPreset = requestedLive;
       syncTheaterTabs(bootPreset);
       if (oceanMap && typeof oceanMap.setActivePreset === "function") {

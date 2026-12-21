@@ -104,7 +104,7 @@ function callClip(species="blue", value=.948, limit=.93) {
   return {preset:"mast",sample_id:"mast_012",clicks:[],codas:[],n_codas:0,n_clicks:0,
     detection_review:{status:"legacy",coda_candidate:false},
     whale_calls:{version:"calls-1",scores:{[species]:value},thresholds:{[species]:limit},
-      calibrated:false,review_only:[],candidates:[
+      calibrated:false,review_only:[],verification:{[species]:{passed:true,vote:.75}},candidates:[
         {kind:"call",species,name,score:value,threshold:limit,version:"calls-1"}
       ]}};
 }
@@ -153,6 +153,7 @@ test("the strongest eligible call leads, then coda review supplies the fallback"
   const blue=callClip("blue",.97).whale_calls;
   row.whale_calls.candidates.push(blue.candidates[0]);
   row.whale_calls.scores.blue=.97;
+  row.whale_calls.verification.blue=blue.verification.blue;
   row.whale_calls.thresholds.blue=.93;
   assert.equal(review.detection(row).species,"blue");
   assert.equal(review.detection({...row,detection_review:{...metadata,model_score:.98}}).species,"blue");
@@ -172,4 +173,90 @@ test("replay checks named species, exact score, threshold and original date", ()
   assert.ok(review.matchesReplay(entry,replay));
   assert.equal(review.recordingUtc(replay),"2022-04-04 01:05:10 UTC");
   assert.ok(!review.matchesReplay(entry,{...replay,recording_utc:"2022-04-04T01:05:11Z"}));
+});
+
+test("a second vote, station policy and all reviewer exclusions apply before playback", () => {
+  for (const [species,min] of [["fin",.65],["blue",.5],["humpback",.5],["right",.5]]) {
+    const row = callClip(species);
+    const check = row.whale_calls.verification[species];
+    check.vote = min;
+    assert.ok(review.featured(row));
+    assert.ok(!review.featured({...row,secondary_min:{[species]:min+.1}}));
+    for (const changes of [{passed:false},{vote:min-.001},{vote:"1"},{vote:null},{vote:1.1}]) {
+      const bad = structuredClone(row);
+      Object.assign(bad.whale_calls.verification[species],changes);
+      assert.ok(!review.featured(bad));
+    }
+    const other = callClip(species);
+    assert.ok(!review.sameDetection(row,other));
+    delete row.whale_calls.verification;
+    assert.ok(!review.featured(row));
+  }
+  for (const preset of ["mbari_2022_whales","ooi_slope_live","orcasound_lab_live"]) {
+    assert.ok(!review.featured({...callClip("right"),preset}));
+  }
+  for (const changes of [{duplicate_excluded:true},{acoustic_vessel_prob:.45},
+     {vessel_check:{auto_labeled_vessel:true}},{human_label:"false_positive"}]) {
+    const row = {...callClip(),...candidate,...changes};
+    assert.ok(!review.featured(row));
+    assert.equal(review.detection(row),null);
+    assert.deepEqual(review.prepare(row).codas,[]);
+  }
+});
+
+function humpbackClip(changes={}) {
+  const row = callClip("humpback",.03,.995);
+  Object.assign(row.whale_calls, {
+    candidates:[], verification:{}, humpback_enabled:true,
+    humpback_extension:{version:"humpback-1",eligible:true,review:true,vote:.5,
+      score:.95,threshold:.95,review_threshold:.65,offset_s:0,...changes}
+  });
+  return row;
+}
+test("the dedicated humpback detector can lead a zero-click recording and leaves primary evidence intact", () => {
+  const row=humpbackClip();
+  const clean=structuredClone(row);
+  assert.deepEqual(review.detection(row), {kind:"call",species:"humpback",name:"Humpback whale",
+    version:"humpback-1",score:.95,threshold:.95});
+  assert.ok(review.featured(row));
+  const replay=review.prepare(row);
+  assert.equal(replay.interpretation.headline,"Humpback whale call candidate");
+  assert.match(replay.interpretation.summary,/0[.]950/);
+  assert.ok(review.callNotes(replay).some(line=>line.includes("Humpback detector 0.950 · cutoff 0.950 · verifier 0.500")));
+  assert.deepEqual(row,clean);
+  assert.ok(review.sameDetection(row,replay));
+  assert.ok(!review.sameDetection(row,humpbackClip({vote:.51})));
+  assert.ok(!review.sameDetection(row,humpbackClip({offset_s:3})));
+  assert.ok(!review.sameDetection(row,callClip("humpback",.95,.95)));
+});
+test("dedicated humpback review alone never promotes a clip", () => {
+  for (const change of [{eligible:false},{eligible:1},{score:.94999},{score:.65},{vote:.49},
+    {vote:"0.99"},{vote:NaN},{threshold:.94},{threshold:.96},{vote:1.1},{score:1.1},
+    {score:"0.95"},{score:null},{version:"unknown"},{review:false},{review:1}]) {
+    assert.equal(review.detection(humpbackClip(change)),null);
+  }
+  const weak=humpbackClip({score:.8,eligible:false});
+  assert.match(review.callNotes(weak).at(-1),/Humpback detector 0[.]800 · review only/);
+  assert.doesNotMatch(review.callNotes(humpbackClip({review:false})).join(" "),/Humpback detector/);
+  for (const change of [{humpback_enabled:false},{humpback_enabled:"true"},
+    {abstention:"too_short"},{review_only:["humpback"]}]) {
+    const row=humpbackClip();
+    Object.assign(row.whale_calls,change);
+    assert.equal(review.detection(row),null);
+    assert.match(review.callNotes(row).at(-1),/review only/);
+  }
+  for (const change of [{duplicate_excluded:true},{human_label:"false_positive"},
+    {is_vessel:true},{inference_engine:"onnx_browser"}]) {
+    assert.equal(review.detection({...humpbackClip(),...change}),null);
+  }
+});
+test("primary call then dedicated humpback then coda determine replay priority", () => {
+  const row = {...callClip("fin",.97,.95), ...candidate};
+  row.whale_calls.humpback_extension=humpbackClip({score:.999}).whale_calls.humpback_extension;
+  row.whale_calls.humpback_enabled=true;
+  assert.equal(review.detection(row).species,"fin");
+  row.whale_calls.verification.fin.passed=false;
+  assert.equal(review.detection(row).version,"humpback-1");
+  row.whale_calls.humpback_extension.eligible=false;
+  assert.equal(review.detection(row).kind,"coda");
 });

@@ -47,6 +47,13 @@ async function run(browser, name, query, latest, check, options = {}) {
   const page = await browser.newPage({viewport:options.viewport || {width:1350,height:872}});
   page.setDefaultTimeout(10000);
   const errors = [], ids = [], streams = [];
+  if (options.watch) await page.addInitScript(() => {
+    const original = window.setInterval;
+    window.setInterval = (callback, interval, ...args) => {
+      if (interval === 60000) window.pollLatest = callback;
+      return original(callback, interval, ...args);
+    };
+  });
   let release, requested;
   const gate = new Promise(resolve => { release = resolve; });
   const pending = new Promise(resolve => { requested = resolve; });
@@ -74,6 +81,15 @@ async function run(browser, name, query, latest, check, options = {}) {
       const preset = u.searchParams.get("preset");
       const offset_s = Number(u.searchParams.get("offset_s"));
       streams.push({preset,offset_s});
+      if (options.station) {
+        const mod = options.station(preset,offset_s,streams.length);
+        if (mod?.offline) return send({ok:false,offline:true,error:"Station offline"});
+        const pcm = Buffer.from(sample.audio_wav_b64,"base64");
+        pcm[pcm.length-1] = mod?.marker || streams.length;
+        return send(payload({...entry(preset), preset,offset_s,sample_id:null,
+          n_codas:0,n_clicks:2,station_name:preset,is_live:true,audio_wav_b64:pcm.toString("base64"),
+          utc_timestamp:new Date(Date.parse(utc)+streams.length*6000).toISOString(),...mod},false));
+      }
       return send(payload({...entry(preset), preset, offset_s, sample_id:null,
         n_codas:0,n_clicks:2,station_name:preset},false));
     }
@@ -102,7 +118,7 @@ async function run(browser, name, query, latest, check, options = {}) {
         assert.doesNotMatch(label,/\d+\s*(min|sec|hr|s)\s+ago/i);
       }
     };
-    await check({page,ids,streams,banner,loaded,candidate,pending,release});
+    await check({page,ids,streams,banner,loaded,candidate,pending,release,update:item=>{latest=item;}});
     assert.deepEqual(errors,[]);
     console.log("PASS",name);
   } catch (err) {
@@ -132,7 +148,8 @@ async function run(browser, name, query, latest, check, options = {}) {
       return {...archive,n_clicks:0,n_codas:0,recording_utc:"2018-04-13T00:08:12Z",
         detection_review:{status:"legacy",model_score:null,coda_candidate:false},
         whale_calls:{version:"calls-1",scores:{[species]:score,right:.999},
-          thresholds:{[species]:.935},review_only:["right"],calibrated:false,candidates:[hit]}};
+          thresholds:{[species]:.935},review_only:["right"],calibrated:false,
+          verification:{[species]:{passed:true,vote:.72}},candidates:[hit]}};
     }
     for (const [species,query,viewport] of [["blue",labUrl,{width:390,height:844}],["humpback","",undefined]]) {
       const call = callRow(species);
@@ -163,6 +180,68 @@ async function run(browser, name, query, latest, check, options = {}) {
         assert.match(await banner.innerText(),/different detection or score/);
       }, {replay:changed});
     }
+    await run(browser,"newer station replay offered without changing the current clip",labUrl,archive,
+      async ({page,candidate,update,ids,banner}) => {
+        await candidate(archive);
+        const button = page.locator("#listenLatestBtn");
+        await page.evaluate(()=>window.pollLatest());
+        assert.doesNotMatch(await button.textContent(),/NEW CANDIDATE/);
+        update({...live,duplicate_excluded:true});
+        await page.evaluate(()=>window.pollLatest());
+        assert.doesNotMatch(await button.textContent(),/NEW CANDIDATE/);
+        await page.locator("#latestBannerPlayBtn").click();
+        await page.locator('#playBtn[aria-pressed="true"]').waitFor();
+        update(live);
+        await page.evaluate(()=>window.pollLatest());
+        assert.match(await button.textContent(),/NEW CANDIDATE/);
+        assert.match(await banner.innerText(),/Dominica/);
+        assert.equal(await page.locator("#playBtn").getAttribute("aria-pressed"),"true");
+        assert.deepEqual(ids,[archive.sample_id]);
+        await button.click();
+        await page.locator("#latestWhaleSub").filter({hasText:"Orcasound Lab"}).waitFor();
+        assert.deepEqual(ids,[archive.sample_id,live.sample_id]);
+        assert.doesNotMatch(await button.textContent(),/NEW CANDIDATE/);
+      }, {watch:true});
+    await run(browser,"manual live advance follows server offsets and backs off on duplicate audio",
+      labUrl+"&live=1",null, async ({page,loaded,streams}) => {
+        await loaded(lab,0);
+        const button = page.locator("#stepBtn");
+        await button.click();
+        await page.waitForFunction(()=>document.querySelector("#offset").value==="6" && !document.querySelector("#runBtn").disabled);
+        await button.click();
+        await page.waitForFunction(()=>document.querySelector("#offset").value==="12" && !document.querySelector("#runBtn").disabled);
+        assert.deepEqual(streams.filter(s=>s.preset===lab).map(s=>s.offset_s),[0,6,6,12]);
+      }, {station:(p,off,n)=>({marker:n===2?1:n,next_offset_s:off+6})});
+    await run(browser,"live radio follows returned offset and wrap including zero",
+      "?preset=ooi_slope_live&live=1",null, async ({page,loaded,streams}) => {
+        await loaded("ooi_slope_live",0);
+        const next = off => page.waitForResponse(r=>{
+          const u=new URL(r.url());
+          return u.searchParams.get("preset")==="ooi_slope_live" && u.searchParams.get("offset_s")===String(off);
+        });
+        const requested = next(12);
+        await page.locator("#radioBtn").click();
+        await requested;
+        const wrapped = next(0);
+        await page.locator("#stepBtn").click();
+        await wrapped;
+        await page.locator("#radioBtn").click();
+        assert.deepEqual(streams.filter(s=>s.preset==="ooi_slope_live").slice(0,3).map(s=>s.offset_s),[0,12,0]);
+      }, {station:(p,off)=>({next_offset_s:off===0?12:0})});
+    await run(browser,"no qualified replay falls back from an offline station to an available source",
+      "?preset=orcasound_bush_point_live",null,async ({loaded,streams,ids}) => {
+        await loaded(lab,0);
+        assert.deepEqual(ids,[]);
+        assert.deepEqual(streams.slice(0,2).map(s=>s.preset),["orcasound_bush_point_live",lab]);
+      }, {station:p=>({offline:p!==lab})});
+    await run(browser,"Go live tries all six stations before reporting none available",labUrl,archive,
+      async ({page,loaded,streams,candidate}) => {
+        await candidate(archive);
+        await page.locator("#goLiveBtn").click();
+        await loaded("ooi_axial_obs_live",0);
+        assert.ok(streams.some(s=>s.preset==="ooi_slope_live"));
+        assert.equal(new Set(streams.map(s=>s.preset)).size,6);
+      }, {station:p=>p==="ooi_axial_obs_live"?{next_offset_s:30}:{offline:true}});
     for (const button of ["latestBannerArchiveBtn","goLiveBtn"]) {
       await run(browser, "Lab opens archive, "+button+" returns to current Lab", labUrl, archive,
         async ({page,candidate,loaded,streams}) => {

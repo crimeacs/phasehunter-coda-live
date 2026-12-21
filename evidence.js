@@ -31,7 +31,10 @@
   function vessel(item) {
     var status = item.vessel_status || (item.vessel_check && item.vessel_check.status);
     var r = item.detection_review;
+    var check = item.vessel_check || {};
     if ((r && (r.vessel_flag || r.status === "vessel_review")) || item.is_vessel ||
+        item.auto_labeled_vessel || check.auto_labeled_vessel ||
+        item.acoustic_vessel_prob >= .45 || check.acoustic_vessel_prob >= .45 ||
         item.human_label === "vessel" || status === "vessel_likely" || status === "vessel_possible") {
       return "Vessel flagged";
     }
@@ -84,9 +87,13 @@
     });
     return groups;
   }
+  function excluded(item) {
+    return !item || item.duplicate_excluded || item.human_label === "false_positive" ||
+      vessel(item) === "Vessel flagged";
+  }
   function isCandidate(item) {
     var r = item && item.detection_review;
-    return Boolean(r && r.status === "candidate" && r.coda_candidate === true &&
+    return Boolean(r && !excluded(item) && r.status === "candidate" && r.coda_candidate === true &&
       item.inference_engine !== "onnx_browser" &&
       (Array.isArray(item.codas) ? item.codas.some(validGroup) : item.n_codas > 0 && item.n_clicks >= 3));
   }
@@ -98,29 +105,63 @@
     return calls && item.inference_engine !== "onnx_browser" && calls.version === "calls-1" &&
       calls.scores && calls.thresholds && Array.isArray(calls.review_only) ? calls : null;
   }
+  function reviewOnly(item, calls, species) {
+    return calls.review_only.includes(species) || (species === "right" &&
+      /^(ooi_|orcasound_|mbari_|s08_hiceas|haro)/.test(item.preset || ""));
+  }
+  function verifiedVote(item, species) {
+    var calls = item.whale_calls;
+    var check = calls.verification && calls.verification[species];
+    var minimums = item.secondary_min || calls.secondary_min;
+    var minimum = minimums && minimums[species];
+    if (!check || check.passed !== true || score(check.vote) === null ||
+        (minimum !== undefined && score(minimum) === null)) return null;
+    return check.vote >= Math.max(species === "fin" ? .65 : .50, minimum || 0) ? check.vote : null;
+  }
+  // The dedicated detector has its own vote and score, outside the multi-species head.
+  function humpbackCandidate(item, calls) {
+    var ext = calls.humpback_extension;
+    if (calls.humpback_enabled !== true || !ext || ext.version !== "humpback-1" ||
+        ext.review !== true || ext.eligible !== true || calls.abstention || excluded(item) ||
+        reviewOnly(item, calls, "humpback") || ext.threshold !== .95 ||
+        score(ext.vote) === null || ext.vote < .50 || score(ext.score) === null || ext.score < ext.threshold) {
+      return null;
+    }
+    return {kind: "call", species: "humpback", name: callNames.humpback,
+      version: ext.version, threshold: ext.threshold, score: ext.score};
+  }
   function callNotes(item) {
     var calls = callEvidence(item);
     if (!calls) return [];
-    return Object.keys(callNames).filter(function (key) {
+    var notes = Object.keys(callNames).filter(function (key) {
       return score(calls.scores[key]) !== null;
     }).sort(function (a, b) {
       return calls.scores[b] - calls.scores[a];
     }).map(function (key) {
       var limit = score(calls.thresholds[key]);
+      var vote = verifiedVote(item, key);
+      var result = vote !== null ? " · verifier " + format(vote) :
+        calls.scores[key] >= limit ? " · verification withheld" : "";
       return callNames[key] + " " + format(calls.scores[key]) +
-        (calls.review_only.includes(key) || limit === null || limit < .90
-          ? " · review only" : " · cutoff " + format(limit));
+        (reviewOnly(item, calls, key) || limit === null || limit < .90
+          ? " · review only" : " · cutoff " + format(limit) + result);
     });
+    var ext = calls.humpback_extension;
+    if (ext && ext.version === "humpback-1" && ext.review === true && score(ext.score) !== null) {
+      notes.push("Humpback detector " + format(ext.score) + (humpbackCandidate(item, calls)
+        ? " · cutoff " + format(ext.threshold) + " · verifier " + format(ext.vote) : " · review only"));
+    }
+    return notes;
   }
   function detection(item) {
-    if (!item || item.inference_engine === "onnx_browser" || item.human_label === "false_positive" ||
-        vessel(item) === "Vessel flagged") return null;
+    if (excluded(item) || item.inference_engine === "onnx_browser") return null;
     var calls = callEvidence(item), best = null;
     if (calls && !calls.abstention && Array.isArray(calls.candidates)) {
       calls.candidates.forEach(function (c) {
         if (!c || c.kind !== "call" || c.version !== calls.version ||
             typeof c.species !== "string" || !Object.hasOwn(callNames, c.species) ||
-            c.name !== callNames[c.species] || calls.review_only.includes(c.species) ||
+            c.name !== callNames[c.species] || reviewOnly(item, calls, c.species) ||
+            verifiedVote(item, c.species) === null ||
             score(c.score) === null || c.score !== calls.scores[c.species] ||
             score(c.threshold) === null || c.threshold !== calls.thresholds[c.species] ||
             c.threshold < .90 || c.score < c.threshold) return;
@@ -129,6 +170,8 @@
     }
     // Calls and coda review scores are on different scales. Match server ordering.
     if (best) return best;
+    var extra = calls && humpbackCandidate(item, calls);
+    if (extra) return extra;
     return isCandidate(item) ? {kind: "coda", score: scores(item).model} : null;
   }
   function featured(item, minimum) {
@@ -137,8 +180,13 @@
   }
   function sameDetection(a, b) {
     var first = detection(a), next = detection(b);
-    return Boolean(first && next && first.kind === next.kind && first.species === next.species &&
-      first.score === next.score && first.version === next.version && first.threshold === next.threshold);
+    if (!first || !next || first.kind !== next.kind || first.species !== next.species ||
+        first.score !== next.score || first.version !== next.version || first.threshold !== next.threshold) return false;
+    if (first.version === "humpback-1") {
+      var x = a.whale_calls.humpback_extension, y = b.whale_calls.humpback_extension;
+      return x.vote === y.vote && x.offset_s === y.offset_s;
+    }
+    return first.kind !== "call" || verifiedVote(a, first.species) === verifiedVote(b, first.species);
   }
   function recordingUtc(item) {
     if (!item || !Number.isFinite(Date.parse(item.recording_utc))) return "";
@@ -148,6 +196,7 @@
     var hit = detection(item);
     if (hit) return hit.kind === "call" ? hit.name + " call candidate" : "Coda candidate";
     if (item.human_label === "false_positive") return "Labeled false positive";
+    if (item.duplicate_excluded) return "Recording excluded from candidates";
     if (item.inference_engine === "onnx_browser" && (item.codas || []).length) return "Local rhythm preview";
     var status = (item.detection_review || {}).status;
     if (status === "vessel_review") return item.detection_review.coda_candidate ? "Vessel flag · candidate withheld" : "Vessel flag · no candidate";
@@ -220,6 +269,6 @@
   }
   root.WhaleReview = {scores: scores, format: format, vessel: vessel, isCandidate: isCandidate,
     headline: headline, interpret: interpret, prepare: prepare, localGroups: localGroups,
-    detection: detection, sameDetection: sameDetection, callNotes: callNotes, recordingUtc: recordingUtc,
+    excluded: excluded, detection: detection, sameDetection: sameDetection, callNotes: callNotes, recordingUtc: recordingUtc,
     replayId: replayId, matchesReplay: matchesReplay, featured: featured};
 })(typeof window === "undefined" ? globalThis : window);
