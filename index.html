@@ -65,16 +65,34 @@
   </section>
 
   <section class="live" id="live" aria-labelledby="live-title">
-    <div class="live-head">
-      <h2 id="live-title">Now listen to the ocean, live.</h2>
-      <p>These microphones sit underwater north of Seattle and stream day and night. You will mostly hear water and boats. Sometimes a whale swims by.</p>
+    <div class="sea" id="sea">
+      <div class="live-head">
+        <h2 id="live-title">Now listen to the ocean, live.</h2>
+        <p id="sea-about"></p>
+      </div>
+      <div class="scene" id="scene">
+        <canvas class="sea-view" aria-hidden="true"></canvas>
+        <canvas class="sea-lines" aria-hidden="true"></canvas>
+        <div id="stations" role="group" aria-label="Choose an underwater microphone"></div>
+        <span class="sounding" hidden></span>
+      </div>
+      <div class="sea-tools">
+        <div class="switch" id="sea-place" role="group" aria-label="Choose a sea">
+          <button type="button" data-v="salish" aria-pressed="true">Near Seattle</button>
+          <button type="button" data-v="pacific" aria-pressed="false">Deep Pacific</button>
+          <button type="button" data-v="norway" aria-pressed="false">Norway clicks</button>
+        </div>
+        <div class="switch" id="sea-angle" role="group" aria-label="Choose a view">
+          <button type="button" data-v="column" aria-pressed="true">3D</button>
+          <button type="button" data-v="map" aria-pressed="false">Map</button>
+        </div>
+      </div>
     </div>
     <div class="water">
       <canvas id="water" aria-hidden="true"></canvas>
       <p id="live-status" role="status"></p>
     </div>
-    <div class="stations" id="stations" role="group" aria-label="Choose an underwater microphone"></div>
-    <p class="fine">Streams by <a href="https://www.orcasound.net/">Orcasound</a>, a volunteer network of open hydrophones.</p>
+    <p class="fine">Live streams by <a href="https://www.orcasound.net/">Orcasound</a>, a volunteer network of open hydrophones. Deep recordings by the <a href="https://oceanobservatories.org/">Ocean Observatories Initiative</a>. Sea floor from <a href="https://www.ncei.noaa.gov/products/coastal-elevation-models">NOAA surveys</a>, with depth stretched so you can see it. Ship positions from Washington State Ferries and OpenWaters AIS.</p>
 
     <article class="flag" id="flag" hidden>
       <button class="play" id="flag-play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.5v15l12.5-7.5z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></button>
@@ -125,6 +143,7 @@
 </footer>
 
 <div class="toast" id="toast" role="status"></div>
+<script src="sea.js" defer></script>
 <script src="listen.js" defer></script>
 </body>
 </html>

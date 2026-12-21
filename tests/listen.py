@@ -35,7 +35,7 @@ def share(pg, url):
         pg.goto(url + q, wait_until="commit"); pg.wait_for_url(lambda u: "/observatory.html" in u, wait_until="commit")
 def live(pg, url):
     pg.goto(url + "#live"); pg.wait_for_selector("#stations button:disabled, #flag:not([hidden])")
-    pg.wait_for_timeout(1500); b = pg.locator("#stations button:enabled").first; assert b.count(), "no live station"
+    pg.wait_for_timeout(1500); b = pg.locator("#stations button:enabled:visible").first; assert b.count(), "no live station"
     b.click(); pg.wait_for_function("/, live/.test(document.getElementById('live-status').textContent)", timeout=30000)
     pg.wait_for_function("level() > 0.0002", timeout=15000)
     pg.wait_for_timeout(6000)
@@ -48,16 +48,36 @@ def flag(pg, url):
     drawn = pg.evaluate("document.getElementById('flag-print').getContext('2d').getImageData(0, 0, 600, 160).data.some((v, i) => i % 4 === 3 && v > 200)"); assert drawn
     pg.goto(url + "?clip=ooi_slope_live_20261221T013456Z_0"); pg.wait_for_selector("#flag:not([hidden])", timeout=30000)
     assert "possible" in pg.inner_text("#flag-title").lower(), pg.inner_text("#flag-title")
+    pg.goto(url + "?clip=ooi_slope_live_20261221T053457Z_0"); pg.wait_for_selector("#flag:not([hidden])", timeout=30000)
+    assert "sonar-like" in pg.inner_text("#flag-note")
 def offline(pg, url):
     pg.route("**/*amazonaws.com/**", lambda r: r.abort()); pg.route("**/*modal.run/**", lambda r: r.abort())
-    pg.goto(url + "#live"); pg.wait_for_function("document.querySelectorAll('#stations button:disabled').length === 6")
+    pg.goto(url + "#live"); pg.wait_for_function("document.querySelectorAll('#stations button:disabled').length === 8")
+    pg.click("[data-v=norway]"); pg.click("#stations button:has-text(\"Play the clicks\")"); pg.wait_for_function("level() > 0.02")  # saved with the page
     assert pg.is_hidden("#flag"); pg.click("#play"); pg.wait_for_selector("#play.on")
+CLASH = '''(() => { const r = e => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const pins = [...document.querySelectorAll('#stations button')].filter(b => b.offsetWidth), fixed = [...document.querySelectorAll('.live-head h2, .live-head p, .sea-tools > *')].filter(e => e.offsetWidth), bad = [];
+  for (const p of pins) { for (const f of fixed) if (hit(r(p), r(f))) bad.push(p.textContent + ' over ' + (f.textContent.trim().slice(0, 20))); for (const q of pins) if (p !== q && hit(r(p), r(q))) bad.push(p.textContent + ' over ' + q.textContent); if (r(p).left < 0 || r(p).right > innerWidth) bad.push(p.textContent + ' off screen'); }
+  return pins.length ? bad : ['no pins']; })()'''
+def sea(pg, url):
+    for w, h in ((1440, 900), (1024, 700), (390, 844)):
+        pg.set_viewport_size({"width": w, "height": h}); pg.goto(url + "#live"); pg.wait_for_function("document.querySelectorAll('#stations button:enabled').length > 2"); pg.wait_for_timeout(2500)
+        for place in ("salish", "pacific", "norway"):
+            for angle in ("map", "column"):
+                pg.click(f"[data-v={place}]"); pg.click(f"[data-v={angle}]"); pg.wait_for_timeout(1100)
+                bad = pg.evaluate(CLASH); assert not bad, f"{w} {place} {angle}: {bad}"
+    pg.set_viewport_size({"width": 1440, "height": 900}); pg.click("[data-v=pacific]")
+    pg.locator("#stations button:enabled:visible").first.click(); pg.wait_for_function("/, recorded/.test(document.getElementById('live-status').textContent)", timeout=30000); pg.wait_for_function("level() > 0.0002")
+    pg.click("[data-v=norway]"); pg.click("#stations button:has-text(\"Play the clicks\")"); pg.wait_for_function("/Norway/.test(document.getElementById('live-status').textContent)"); pg.wait_for_function("level() > 0.02")
+def nowebgl(pg, url):
+    pg.add_init_script("const G = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : G.call(this, k, ...a); }")
+    pg.goto(url + "#live"); pg.wait_for_selector(".flat #stations button:enabled"); assert pg.locator("#stations button:visible").count() > 2
 def layout(pg, url):
     for w, h in ((320, 640), (390, 844), (768, 1024), (1024, 700), (1440, 900), (1920, 1080)):
         pg.set_viewport_size({"width": w, "height": h}); pg.goto(url); pg.wait_for_timeout(300)
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
         assert pg.evaluate("document.getElementById('play').getBoundingClientRect().bottom <= innerHeight"), f"play button below the fold at {w}x{h}"
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, layout)}
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, nowebgl, layout)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()

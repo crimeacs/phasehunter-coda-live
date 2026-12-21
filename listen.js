@@ -27,15 +27,27 @@ const WHALES = [
     credit: ["Ellen Jacobs, Shane Gero and colleagues, The active space of sperm whale codas", "https://doi.org/10.17632/msvscjgtfp.2", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"] }
 ];
 
-/* Only the hydrophones Orcasound lists publicly. */
+/* Only the hydrophones Orcasound lists publicly, at the positions it gives. */
 const STATIONS = [
-  ["rpi_orcasound_lab", "Orcasound Lab", "Haro Strait"],
-  ["rpi_andrews_bay", "Andrews Bay", "San Juan Island"],
-  ["rpi_north_sjc", "North San Juan Channel", "San Juan Islands"],
-  ["rpi_port_townsend", "Port Townsend", "Admiralty Inlet"],
-  ["rpi_bush_point", "Bush Point", "Whidbey Island"],
-  ["rpi_sunset_bay", "Sunset Bay", "Puget Sound"]
+  { id: "rpi_orcasound_lab", name: "Orcasound Lab", note: "Haro Strait", lat: 48.5583, lon: -123.1736 },
+  { id: "rpi_andrews_bay", name: "Andrews Bay", note: "San Juan Island", lat: 48.5467, lon: -123.1664 },
+  { id: "rpi_north_sjc", name: "North San Juan Channel", note: "San Juan Islands", lat: 48.5913, lon: -123.0588 },
+  { id: "rpi_port_townsend", name: "Port Townsend", note: "Admiralty Inlet", lat: 48.1357, lon: -122.7606 },
+  { id: "rpi_bush_point", name: "Bush Point", note: "Whidbey Island", lat: 48.0337, lon: -122.604 },
+  { id: "rpi_sunset_bay", name: "Sunset Bay", note: "Puget Sound", lat: 47.865, lon: -122.3339 }
 ];
+/* These don't stream. Our server saves a few seconds from each, every hour. */
+const DEEP = [
+  { id: "ooi_axial_live", name: "Axial Seamount", depth: 2608, lat: 45.8168, lon: -129.7543 },
+  { id: "ooi_slope_live", name: "Oregon Slope", depth: 2908, lat: 44.5152, lon: -125.3895 }
+];
+/* A four-microphone array, so each click has a direction. Saved with the page. */
+const ARRAY = { id: "norway", name: "Play the clicks", note: "44 found by our software", file: "assets/sounds/norway.m4a", lat: 0, lon: 0 };
+const ABOUT = {
+  norway: "These clicks reached four microphones off northern Norway in December 2023. Tiny time differences show which way each click came from. They can’t show how far away it was, which species, or how many animals.",
+  salish: "These yellow microphones are underwater right now. Pick one. You will mostly hear water and boats. Sometimes a whale swims by. White arrows are ferries and working ships moving right now.",
+  pacific: "Two microphones on the sea floor, nearly three kilometres down. Our software saves a few seconds from each every hour. Pick one to hear the latest."
+};
 const ICONS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.5v15l12.5-7.5z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>';
 
 /* One sound at a time. */
@@ -97,16 +109,20 @@ for (const w of WHALES) {
   if (w.credit[3]) { const l = el("a", w.credit[2]); l.href = w.credit[3]; li.append(l, "."); } else li.append(w.credit[2] + ".");
   $("credits").append(li);
 }
+{
+  const li = el("li"), a = el("a", "Jörg Rychen, Richard Hahnloser and colleagues, WhaleSonic, ETH Zurich"), l = el("a", "CC BY 4.0"); a.href = "https://doi.org/10.3929/ethz-b-000722140"; l.href = "https://creativecommons.org/licenses/by/4.0/";
+  li.append(el("b", "Norway clicks. "), a, ", ", l, ". Directions are our own estimates."); $("credits").append(li);
+}
 const query = new URLSearchParams(location.search);
 choose(WHALES.find(w => w.id === query.get("whale")) || WHALES.find(w => w.id === "humpback"));
 
 /* ---------- Live ---------- */
 const canvas = $("water"), g = canvas.getContext("2d");
+const IDLE = "Pick a yellow microphone to listen.";
 let live = null, analyser, liveNode, drawTimer, checked = false;
 function sizeWater() {
   canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
   g.fillStyle = "#07343c"; g.fillRect(0, 0, canvas.width, canvas.height);
-  g.fillStyle = "rgba(214,233,228,.35)"; g.fillRect(0, canvas.height >> 1, canvas.width, 1);
 }
 sizeWater(); addEventListener("resize", () => { if (canvas.width !== canvas.clientWidth) sizeWater(); });
 function draw() {
@@ -114,7 +130,7 @@ function draw() {
   const bins = new Float32Array(analyser.frequencyBinCount), h = canvas.height, w = canvas.width, step = 2;
   analyser.getFloatFrequencyData(bins);
   g.drawImage(canvas, step, 0, w - step, h, 0, 0, w - step, h);
-  const hzPerBin = analyser.context.sampleRate / analyser.fftSize, rows = 72, tall = h / rows, level = new Float32Array(rows);
+  const hzPerBin = analyser.context.sampleRate / analyser.fftSize, rows = 48, tall = h / rows, level = new Float32Array(rows);
   for (let r = 0; r < rows; r++) {                         // 100 Hz to 10 kHz, log scale, lowest at the bottom
     const from = Math.floor(100 * Math.pow(100, 1 - (r + 1) / rows) / hzPerBin), to = Math.max(from + 1, Math.ceil(100 * Math.pow(100, 1 - r / rows) / hzPerBin));
     let sum = 0; for (let b = from; b < to; b++) sum += Math.max(-140, bins[b]);
@@ -124,6 +140,7 @@ function draw() {
   // The first second only sets that average.
   live.seen = (live.seen || 0) + 1;
   live.floor = live.floor || level.slice(); live.now = live.now || level.slice();
+  let loud = 0;
   const rate = live.seen < 25 ? 1 / live.seen : .008;
   for (let r = 0; r < rows; r++) {
     live.now[r] += (level[r] - live.now[r]) * .45;
@@ -131,7 +148,10 @@ function draw() {
     const v = live.seen < 25 ? 0 : Math.pow(Math.max(0, Math.min(1, (live.now[r] - live.floor[r] - 1.5) / 14)), .9);
     g.fillStyle = `rgb(${7 + 207 * v | 0},${52 + 181 * v | 0},${60 + 168 * v | 0})`;
     g.fillRect(w - step, Math.floor(r * tall), step, Math.ceil(tall));
+    loud += v;
   }
+  live.peak = Math.max(.02, loud / rows, (live.peak || 0) * .995);
+  if (live.seen % 2) window.Sea.level(live.seen < 30 ? 0 : loud / rows / live.peak);   // rings on the sea floor: loudness, moment by moment
 }
 let library;
 function loadHls() {
@@ -140,7 +160,7 @@ function loadHls() {
 function stopLive() {
   if (!live) return;
   clearInterval(drawTimer); clearTimeout(live.timeout); live.hls?.destroy(); live.media.pause(); live.media.removeAttribute("src"); liveNode?.disconnect(); liveNode = analyser = null;
-  live.button.classList.remove("on", "busy"); live.button.setAttribute("aria-pressed", "false"); live = null; $("live-status").textContent = "";
+  live.button.classList.remove("on", "busy"); live.button.setAttribute("aria-pressed", "false"); live = null; $("live-status").textContent = IDLE; sizeWater(); window.Sea.stop();
 }
 async function latest(node) {
   const r = await fetch(`${STREAM}/${node}/latest.txt`, { cache: "no-store" });
@@ -148,10 +168,12 @@ async function latest(node) {
   if (!r.ok || !/^\w+$/.test(folder)) throw Error("offline");
   return `${STREAM}/${node}/hls/${folder}/live.m3u8`;
 }
-async function playLive([node, name], button) {
+async function playLive(station) {
+  const { id: node, name, button } = station;
   if (live?.node === node) { stopLive(); return; }
   stopLive(); takeOver(stopLive);
   const me = live = { node, button, media: new Audio() };
+  window.Sea.play(node);
   me.media.crossOrigin = "anonymous";
   button.classList.add("on", "busy"); button.setAttribute("aria-pressed", "true");
   $("live-status").textContent = `Connecting to ${name}…`;
@@ -170,32 +192,93 @@ async function playLive([node, name], button) {
     } else me.media.src = url;                              // older iPhones: sound without the picture
     me.media.onplaying = () => {
       if (live !== me) return;
-      clearTimeout(me.timeout); button.classList.remove("busy"); clearInterval(drawTimer); drawTimer = setInterval(() => { draw(); }, 40); status();
+      clearTimeout(me.timeout); button.classList.remove("busy"); clearInterval(drawTimer); drawTimer = setInterval(draw, 40); status();
     };
     me.media.onwaiting = () => { if (live === me) $("live-status").textContent = `Waiting for more sound from ${name}…`; };
     const status = () => {
       if (live !== me) return;
       const at = me.hls?.playingDate, lag = at && Math.max(0, Math.round((Date.now() - at) / 1000));
-      $("live-status").textContent = `${name}, live` + (lag && lag < 600 ? `, ${lag} seconds behind` : "");
+      $("live-status").textContent = `${name}, live` + (lag && lag < 600 ? `, ${lag} seconds behind` : "") + nearestShip(station);
     };
     await me.media.play();
   } catch (e) { if (e?.name !== "AbortError") fail(); }
 }
-for (const s of STATIONS) {
-  const b = el("button"); b.type = "button"; b.setAttribute("aria-pressed", "false");
-  const i = el("i"); i.innerHTML = ICONS; const t = el("span"); t.append(el("b", s[1]), el("span", s[2])); b.append(i, t);
-  b.onclick = () => playLive(s, b); $("stations").append(b); s.button = b;
+/* Latest saved seconds from a deep station */
+async function playDeep(s) {
+  if (live?.node === s.id) { stopLive(); return; }
+  stopLive(); takeOver(stopLive);
+  const me = live = { node: s.id, button: s.button, media: { paused: false, pause() { try { me.source?.stop(); } catch {} }, removeAttribute() {} } };
+  s.button.classList.add("on", "busy"); s.button.setAttribute("aria-pressed", "true"); window.Sea.play(s.id);
+  $("live-status").textContent = s.file ? "Loading the clicks…" : `Fetching the latest from ${s.name}…`;
+  const ctx = audio();
+  try {
+    const item = s.item, r = await fetch(s.file || `${API}/dataset/clip/${item.sample_id}.wav`); if (!r.ok) throw Error(r.status);
+    const buffer = await ctx.decodeAudioData(await r.arrayBuffer()); if (live !== me) return;
+    let peak = 1e-6; for (const v of buffer.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
+    me.source = ctx.createBufferSource(); me.source.buffer = buffer; liveNode = ctx.createGain(); liveNode.gain.value = Math.min(40, .6 / peak);
+    analyser = ctx.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = .3; me.source.connect(liveNode); liveNode.connect(analyser); analyser.connect(ctx.destination);
+    me.source.onended = () => { if (live === me) stopLive(); }; me.source.start(); const began = ctx.currentTime;
+    drawTimer = setInterval(() => { draw(); if (s.file) window.Sea.time(ctx.currentTime - began - (ctx.outputLatency || 0)); }, 40); s.button.classList.remove("busy");
+    $("live-status").textContent = s.file ? "Northern Norway, 29 December 2023" : `${s.name}, recorded ${ago(item.recording_utc || item.timestamp_utc)}`;
+  } catch { if (live === me) { stopLive(); $("live-status").textContent = `${s.file ? "The clicks" : "The latest from " + s.name} didn’t load. Press it again to retry.`; } }
+}
+for (const s of [...STATIONS, ...DEEP, ARRAY]) {
+  const b = s.button = el("button"); b.type = "button"; b.setAttribute("aria-pressed", "false");
+  const i = el("i"); i.innerHTML = ICONS; const t = el("span"); s.sub = el("span", s.note || ""); t.append(el("b", s.name), s.sub); b.append(i, t);
+  b.onclick = () => s.depth || s.file ? playDeep(s) : playLive(s); b.disabled = !s.file; s.place = s.file ? "norway" : s.depth ? "pacific" : "salish"; $("stations").append(b);
+  window.Sea.pin({ ...s, el: b });
 }
 async function checkStations() {
-  await Promise.all(STATIONS.map(async s => {
+  await Promise.all([...STATIONS.map(async s => {
     let on = false;
-    try { const r = await fetch(await latest(s[0]), { method: "HEAD", cache: "no-store" }); on = r.ok && Date.now() - Date.parse(r.headers.get("Last-Modified")) < 180000; }
+    try { const r = await fetch(await latest(s.id), { method: "HEAD", cache: "no-store" }); on = r.ok && Date.now() - Date.parse(r.headers.get("Last-Modified")) < 180000; }
     catch { on = false; }
-    if (live?.node === s[0]) return;
-    s.button.disabled = !on; s.button.querySelector("span span").textContent = on ? s[2] : "Offline right now";
-  }));
-  for (const s of [...STATIONS].sort((a, b) => a.button.disabled - b.button.disabled)) if (!live) $("stations").append(s.button);
+    if (live?.node === s.id) return;
+    s.button.disabled = !on; s.sub.textContent = on ? s.note : "Offline right now";
+  }), (async () => {
+    let items = []; try { items = (await (await fetch(API + "/feed")).json()).items || []; } catch {}
+    for (const s of DEEP) {
+      if (live?.node === s.id) continue;
+      const when = i => i.recording_utc || i.timestamp_utc, found = items.filter(i => i.preset === s.id && /^[\w-]{1,160}$/.test(i.sample_id || "")).sort((a, b) => Date.parse(when(b)) - Date.parse(when(a)))[0];
+      s.item = found || s.item; s.button.disabled = !s.item;
+      s.sub.textContent = `${s.depth.toLocaleString("en-US")} m down` + (s.item ? `, ${ago(when(s.item))}` : ", no recording right now");
+    }
+  })()]);
+  window.Sea.refresh();
 }
+
+/* Ships. Only ferries and working vessels are named; private boats are left out. */
+const KINDS = { ferry: "ferry", passenger: "passenger ship", cargo: "cargo ship", tanker: "tanker", tug: "tug" };
+let ships = [];
+async function checkShips() {
+  const found = new Map();
+  await Promise.all(["orcasound_lab_live", "orcasound_bush_point_live"].map(async p => {
+    try { for (const v of (await (await fetch(API + "/ships?preset=" + p)).json()).vessels || []) if (KINDS[v.ship_type] && v.sog_knots > 1 && isFinite(v.lat) && isFinite(v.lon) && v.name) found.set(v.mmsi, v); } catch {}
+  }));
+  ships = [...found.values()].map(v => ({ lat: v.lat, lon: v.lon, knots: v.sog_knots, course: v.cog_deg || 0, kind: KINDS[v.ship_type],
+    name: v.name.replace(/\s*\(.*/, "").toLowerCase().replace(/(^|[\s-])\S/g, m => m.toUpperCase()).replace(/ Of /g, " of ").replace(/\b(Bc|Cl)\b/g, m => m.toUpperCase()) }));
+  window.Sea.ships(ships);
+}
+function nearestShip(s) {
+  const km = v => Math.hypot((v.lat - s.lat) * 111.2, (v.lon - s.lon) * 111.2 * Math.cos(s.lat * Math.PI / 180)), v = [...ships].sort((a, b) => km(a) - km(b))[0];
+  return v ? `. Nearest working ship: ${v.name}, ${Math.max(1, Math.round(km(v)))} km away` : "";
+}
+
+/* The sea itself */
+const sea = $("sea"), press = (group, v) => { for (const b of $(group).children) b.setAttribute("aria-pressed", b.dataset.v === v); };
+let solid = window.Sea.init($("scene")), map = false;
+function flatten() { solid = false; sea.classList.add("flat"); for (const s of [...STATIONS, ...DEEP, ARRAY]) s.button.hidden = s.place !== sea.dataset.place; }
+async function goTo(place, intro) {
+  sea.dataset.place = place; press("sea-place", place); $("sea-about").textContent = ABOUT[place];
+  if (!solid) return flatten();
+  try { await window.Sea.show(place, map, intro); } catch { flatten(); }
+}
+for (const b of $("sea-place").children) b.onclick = () => { stopLive(); goTo(b.dataset.v); };
+for (const b of $("sea-angle").children) b.onclick = () => { map = b.dataset.v === "map"; press("sea-angle", b.dataset.v); window.Sea.view(map); };
+$("scene").addEventListener("turned", () => { map = false; for (const b of $("sea-angle").children) b.setAttribute("aria-pressed", "false"); });
+$("scene").addEventListener("lost", flatten);
+$("sea-about").textContent = ABOUT.salish; $("live-status").textContent = IDLE;
+new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); goTo("salish", true); } }, { threshold: .15 }).observe(sea);
 
 /* ---------- Latest flag ---------- */
 const BAND = { blue: [10, 45, 10], fin: [10, 45, 10], right: [60, 500, 2], humpback: [100, 1900, 1], coda: [2000, 20000, 1] };
@@ -245,6 +328,7 @@ async function showFlag() {
   const saidWhen = item.archive_date ? new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : ago(when);
   $("flag-where").textContent = `${item.station_name}${depth}, ${saidWhen}.`;
   $("flag-note").textContent = (withdrawn ? "Our software or a reviewer has since ruled this one out. " : item.human_label === "confirmed" ? "A listener marked this as a whale. The species isn’t verified. " : "No person has confirmed it yet. ") + (speed > 1 ? `Played ${speed} times faster${speed === 10 ? " and repeated, because the call is very low and brief" : ""}.` : "");
+  if (!withdrawn && item.sonar?.status === "flagged") $("flag-note").textContent += " It also picked up sonar-like pings in this clip, so be extra careful with this one.";
   $("flag").hidden = false; setPlaying($("flag-play"), false, name);
   const link = new URL("?clip=" + (item.sample_id || id), location.href.split(/[?#]/)[0]).href;
   $("flag-share").onclick = () => share(name, link);
@@ -277,8 +361,8 @@ async function showFlag() {
   load().catch(() => { $("flag-print").hidden = true; });
   if (shared) { document.querySelector(".flag").scrollIntoView({ block: "center" }); }
 }
-const open = () => { if (!checked) { checked = true; checkStations(); showFlag(); } };
+const open = () => { if (!checked) { checked = true; checkStations(); checkShips(); showFlag(); } };
 if (query.has("clip")) open();
 else new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); open(); } }, { rootMargin: "600px" }).observe($("live"));
-setInterval(() => { if (checked && !document.hidden) checkStations(); }, 120000);
+setInterval(() => { if (checked && !document.hidden) { checkStations(); checkShips(); } }, 120000);
 })();

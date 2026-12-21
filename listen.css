@@ -56,23 +56,45 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .voices span{font-size:15px;color:var(--soft)}
 .voices button:hover b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.18em}
 
-.live{background:var(--water);color:var(--foam);padding:clamp(56px,9vw,120px) 0 clamp(48px,7vw,96px)}
-.live-head{display:grid;grid-template-columns:1.2fr 1fr;gap:24px 64px;align-items:end;padding:0 var(--edge)}
-.live-head p{max-width:52ch}
-.water{position:relative;height:clamp(180px,28vh,300px);margin:clamp(28px,4vw,52px) 0 0}
+.live{background:var(--water);color:var(--foam);padding:0 0 clamp(48px,7vw,96px)}
+.sea{position:relative;height:min(86svh,860px);min-height:600px;overflow:hidden}
+.scene{position:absolute;inset:0}
+.sea-view,.sea-lines{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sea-view{cursor:grab;touch-action:pan-y}
+.held .sea-view{cursor:grabbing}
+.sea-lines{pointer-events:none}
+.live-head{position:absolute;left:var(--edge);top:clamp(32px,5vw,64px);width:min(420px,28vw);z-index:1;pointer-events:none}
+.live-head h2{font-size:clamp(32px,3.7vw,58px)}
+.live-head p{margin-top:18px;max-width:38ch}
+#stations button{position:absolute;left:0;top:0;display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 16px 4px 4px;border-radius:99px;background:var(--water);text-align:left;line-height:1.2;white-space:nowrap;will-change:transform}
+#stations button[hidden],.place-name[hidden]{display:none}
+#stations i{flex:none;width:36px;height:36px;border-radius:50%;background:var(--buoy);color:var(--ink);display:grid;place-items:center}
+#stations svg{width:17px;height:17px;fill:currentColor}
+#stations b{display:block;font-weight:650;font-size:16px}
+#stations span span{font-size:14px;color:var(--mist)}
+#stations button:hover b{text-decoration:underline;text-underline-offset:.2em}
+#stations button.on{background:var(--buoy);color:var(--ink)}
+#stations button.on i{background:var(--ink);color:var(--buoy)}
+#stations button.on span span{color:var(--ink)}
+#stations button:disabled{cursor:default}
+#stations button:disabled i{display:none}
+#stations button:disabled{padding-left:16px;min-height:40px}
+#stations button:disabled b{color:var(--mist);text-decoration:none}
+.place-name{position:absolute;left:0;top:0;font-size:14px;font-weight:600;color:var(--foam);pointer-events:none;white-space:nowrap;transition:opacity .2s}
+.sounding{position:absolute;left:0;top:0;pointer-events:none;background:var(--foam);color:var(--ink);font-size:14px;font-weight:600;padding:3px 9px;border-radius:4px;white-space:nowrap}
+.sounding[hidden]{display:none}
+.sea-tools{position:absolute;left:var(--edge);right:var(--edge);bottom:24px;display:flex;justify-content:space-between;gap:12px;pointer-events:none}
+.switch{display:flex;border:1.5px solid var(--foam);border-radius:99px;background:var(--water);padding:3px;pointer-events:auto}
+.switch button{padding:9px 18px;border-radius:99px;font-weight:600;font-size:16px;white-space:nowrap}
+.switch button[aria-pressed=true]{background:var(--foam);color:var(--ink)}
+.flat{height:auto;min-height:0;padding:56px var(--edge) 24px}
+.flat .sea-view,.flat .sea-lines,.flat #sea-angle{display:none}
+.flat .scene{position:static;height:auto}
+.flat .live-head,.flat .sea-tools,.flat #stations button{position:static;transform:none!important}
+.flat #stations{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0}
+.water{position:relative;height:112px;border-top:1.5px solid color-mix(in srgb,var(--foam) 30%,transparent);border-bottom:1.5px solid color-mix(in srgb,var(--foam) 30%,transparent)}
 .water canvas{width:100%;height:100%;display:block}
-.water p{position:absolute;left:var(--edge);bottom:12px;background:var(--water);padding:3px 10px 3px 0;font-size:15px}
-.water p:empty{display:none}
-.stations{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 32px;padding:28px var(--edge) 0}
-.stations button{display:flex;align-items:center;gap:14px;text-align:left;padding:12px 0;min-height:60px}
-.stations i{flex:none;width:44px;height:44px;border-radius:50%;background:var(--buoy);color:var(--ink);display:grid;place-items:center}
-.stations svg{width:20px;height:20px;fill:currentColor}
-.stations b{display:block;font-weight:650;line-height:1.25}
-.stations span span{font-size:15px;color:var(--mist)}
-.stations button:hover b{text-decoration:underline;text-underline-offset:.2em}
-.stations button:disabled{cursor:default}
-.stations button:disabled i{background:none;border:1.5px solid var(--mist);color:var(--mist)}
-.stations button:disabled b{color:var(--mist);text-decoration:none}
+.water p{position:absolute;left:var(--edge);top:50%;translate:0 -50%;background:var(--water);padding:4px 14px 4px 0;font-weight:600;max-width:calc(100% - 2*var(--edge))}
 .fine{padding:18px var(--edge) 0;font-size:15px;color:var(--mist)}
 .flag{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(200px,30%) auto;gap:28px;align-items:center;margin:clamp(40px,6vw,80px) var(--edge) 0;padding-top:32px;border-top:1.5px solid color-mix(in srgb,var(--foam) 30%,transparent)}
 .flag[hidden]{display:none}
@@ -112,9 +134,19 @@ footer b{color:var(--ink);font-weight:650}
   .voices button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:12px;padding:13px 0}
   .voices b{font-size:23px}
   .voices span{text-align:right}
-  .live-head,.ways{grid-template-columns:1fr}
-  .stations{grid-template-columns:1fr}
+  .ways{grid-template-columns:1fr}
+  .sea{height:auto;min-height:0;padding:48px 0 20px}
+  .live-head{position:static;width:auto;padding:0 var(--edge)}
+  .live-head h2{font-size:38px}
+  .live-head p{margin-top:12px}
+  .scene{position:relative;inset:auto;height:480px}
+  .sea-tools{position:static;padding:0 var(--edge);flex-direction:column;align-items:center;gap:8px}
+  .switch{width:100%;max-width:360px}.switch button{flex:1;padding:9px 6px;font-size:15px}
+  #stations b{font-size:15px}#stations span span{display:none}
+  .water{height:92px}
   .flag{grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
   .flag canvas,.flag .share{grid-column:1/-1;width:100%}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+
+@media (max-width:820px){.scene #stations button:disabled{display:none}}
