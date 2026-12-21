@@ -209,6 +209,7 @@ function humpbackClip(changes={}) {
   Object.assign(row.whale_calls, {
     candidates:[], verification:{}, humpback_enabled:true,
     humpback_extension:{version:"humpback-1",eligible:true,review:true,vote:.5,
+      guard_min:.631414,guard_score:.631414,
       score:.95,threshold:.95,review_threshold:.65,offset_s:0,...changes}
   });
   return row;
@@ -222,12 +223,23 @@ test("the dedicated humpback detector can lead a zero-click recording and leaves
   const replay=review.prepare(row);
   assert.equal(replay.interpretation.headline,"Humpback whale call candidate");
   assert.match(replay.interpretation.summary,/0[.]950/);
-  assert.ok(review.callNotes(replay).some(line=>line.includes("Humpback detector 0.950 · cutoff 0.950 · verifier 0.500")));
+  assert.ok(review.callNotes(replay).some(line=>line.includes("Humpback detector 0.950 · cutoff 0.950 · verifier 0.500 · noise filter 0.631")));
   assert.deepEqual(row,clean);
   assert.ok(review.sameDetection(row,replay));
   assert.ok(!review.sameDetection(row,humpbackClip({vote:.51})));
   assert.ok(!review.sameDetection(row,humpbackClip({offset_s:3})));
   assert.ok(!review.sameDetection(row,callClip("humpback",.95,.95)));
+});
+test("the dedicated humpback noise filter must pass and match the replay exactly", () => {
+  for (const change of [{guard_min:undefined},{guard_min:"0.631414"},{guard_min:.631413},
+    {guard_min:.631415,guard_score:1},{guard_score:undefined},{guard_score:null},
+    {guard_score:"0.9"},{guard_score:NaN},{guard_score:.631413},{guard_score:1.000001}]) {
+    const row=humpbackClip(change);
+    assert.equal(review.detection(row),null);
+    assert.equal(review.callNotes(row).at(-1),"Humpback detector 0.950 · review only");
+  }
+  assert.ok(review.featured(humpbackClip({guard_score:1})));
+  assert.ok(!review.sameDetection(humpbackClip(),humpbackClip({guard_score:.631415})));
 });
 test("dedicated humpback review alone never promotes a clip", () => {
   for (const change of [{eligible:false},{eligible:1},{score:.94999},{score:.65},{vote:.49},
@@ -255,7 +267,11 @@ test("primary call then dedicated humpback then coda determine replay priority",
   row.whale_calls.humpback_extension=humpbackClip({score:.999}).whale_calls.humpback_extension;
   row.whale_calls.humpback_enabled=true;
   assert.equal(review.detection(row).species,"fin");
+  row.whale_calls.humpback_extension.guard_score=.3;
+  assert.equal(review.detection(row).species,"fin");
   row.whale_calls.verification.fin.passed=false;
+  assert.equal(review.detection(row).kind,"coda");
+  row.whale_calls.humpback_extension.guard_score=.8;
   assert.equal(review.detection(row).version,"humpback-1");
   row.whale_calls.humpback_extension.eligible=false;
   assert.equal(review.detection(row).kind,"coda");

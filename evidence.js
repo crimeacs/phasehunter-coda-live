@@ -118,12 +118,13 @@
         (minimum !== undefined && score(minimum) === null)) return null;
     return check.vote >= Math.max(species === "fin" ? .65 : .50, minimum || 0) ? check.vote : null;
   }
-  // The dedicated detector has its own vote and score, outside the multi-species head.
+  // The dedicated detector has its own vote, score and noise filter.
   function humpbackCandidate(item, calls) {
     var ext = calls.humpback_extension;
     if (calls.humpback_enabled !== true || !ext || ext.version !== "humpback-1" ||
         ext.review !== true || ext.eligible !== true || calls.abstention || excluded(item) ||
         reviewOnly(item, calls, "humpback") || ext.threshold !== .95 ||
+        ext.guard_min !== .631414 || score(ext.guard_score) === null || ext.guard_score < ext.guard_min ||
         score(ext.vote) === null || ext.vote < .50 || score(ext.score) === null || ext.score < ext.threshold) {
       return null;
     }
@@ -149,7 +150,8 @@
     var ext = calls.humpback_extension;
     if (ext && ext.version === "humpback-1" && ext.review === true && score(ext.score) !== null) {
       notes.push("Humpback detector " + format(ext.score) + (humpbackCandidate(item, calls)
-        ? " · cutoff " + format(ext.threshold) + " · verifier " + format(ext.vote) : " · review only"));
+        ? " · cutoff " + format(ext.threshold) + " · verifier " + format(ext.vote) +
+          " · noise filter " + format(ext.guard_score) : " · review only"));
     }
     return notes;
   }
@@ -184,7 +186,7 @@
         first.score !== next.score || first.version !== next.version || first.threshold !== next.threshold) return false;
     if (first.version === "humpback-1") {
       var x = a.whale_calls.humpback_extension, y = b.whale_calls.humpback_extension;
-      return x.vote === y.vote && x.offset_s === y.offset_s;
+      return x.vote === y.vote && x.offset_s === y.offset_s && x.guard_score === y.guard_score;
     }
     return first.kind !== "call" || verifiedVote(a, first.species) === verifiedVote(b, first.species);
   }
