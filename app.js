@@ -500,7 +500,32 @@
       dnaTimeline: $("dnaTimeline"),
       dnaGrid: $("dnaGrid"),
       jsonOut: $("jsonOut"),
-      toast: $("toast")
+      toast: $("toast"),
+      // Palantir 100vh Cockpit & Dark Bathymetric Map controls
+      theaterTabs: $("theaterTabs"),
+      drawerToggleBtn: $("drawerToggleBtn"),
+      drawerCountBadge: $("drawerCountBadge"),
+      viewSwitch: $("viewSwitch"),
+      mainStage: $("mainStage"),
+      oceanMap: $("oceanMap"),
+      mapRosterList: $("mapRosterList"),
+      mapEntityCount: $("mapEntityCount"),
+      mapCursorReadout: $("mapCursorReadout"),
+      columnStationTitle: $("columnStationTitle"),
+      columnTelemetry: $("columnTelemetry"),
+      colChipDepth: $("colChipDepth"),
+      colChipSignal: $("colChipSignal"),
+      colChipMeaning: $("colChipMeaning"),
+      colChipSofar: $("colChipSofar"),
+      colChipSong: $("colChipSong"),
+      inspectorDrawer: $("inspectorDrawer"),
+      inspectorTabs: $("inspectorTabs"),
+      tabDecoder: $("tabDecoder"),
+      tabDetections: $("tabDetections"),
+      tabWhales: $("tabWhales"),
+      tabDataset: $("tabDataset"),
+      drawerCloseBtn: $("drawerCloseBtn"),
+      timeDisplay: $("timeDisplay")
     };
 
     var state = {
@@ -520,6 +545,9 @@
       liveMode: false,
       onnxMode: false,
       onnxBusy: false,
+      viewMode: "split",
+      drawerOpen: false,
+      drawerTab: "decoder",
       feedPollTimer: null,
       feedFilter: "all",
       feedMinConf: 0,
@@ -556,13 +584,13 @@
     function setStatus(msg, kind) {
       if (!els.status) return;
       els.status.textContent = String(msg || "");
-      els.status.className = "ph-status-bar" + (kind ? " is-" + kind : "");
+      els.status.className = "spec-hud-left ph-status-bar" + (kind ? " is-" + kind : "");
     }
 
     function setLivePill(text, cls) {
       if (!els.livePill) return;
-      els.livePill.textContent = text;
-      els.livePill.className = "ph-live-pill " + (cls || "is-idle");
+      els.livePill.innerHTML = '<span class="dot-live" aria-hidden="true"></span>' + String(text || "");
+      els.livePill.className = "live-pill ph-live-pill " + (cls || "is-idle");
     }
 
     function syncOnnxUI(opts) {
@@ -577,11 +605,11 @@
         if (opts.btnText) {
           els.onnxToggleBtn.textContent = opts.btnText;
         } else if (busy) {
-          els.onnxToggleBtn.textContent = "Loading 10.4 MB ONNX…";
+          els.onnxToggleBtn.textContent = "⚡ ONNX…";
         } else if (active) {
-          els.onnxToggleBtn.textContent = "⚡ On-Device ONNX · Active";
+          els.onnxToggleBtn.textContent = "⚡ ONNX ON";
         } else {
-          els.onnxToggleBtn.textContent = "⚡ On-Device ONNX";
+          els.onnxToggleBtn.textContent = "⚡ ONNX";
         }
       }
       if (els.onnxBadge) {
@@ -607,6 +635,269 @@
     // ---- Start UTC Clock ----
     if (HUD && els.utcClock) {
       HUD.startUtcClock(els.utcClock);
+    }
+
+    // ---- Initialize Dark Bathymetric Ocean Map (EarOceanMap) ----
+    var oceanMap = null;
+    if (root.EarOceanMap && typeof root.EarOceanMap.createMap === "function" && els.oceanMap) {
+      oceanMap = root.EarOceanMap.createMap(els.oceanMap, {
+        onSelectPreset: function (p) {
+          selectPreset(p, 0);
+        },
+        cursorEl: els.mapCursorReadout,
+        rosterEl: els.mapRosterList,
+        countEl: els.mapEntityCount
+      });
+    }
+
+    var THEATER_DEFAULT_PRESET = {
+      norway: "s09_norway_3d",
+      pacific: "ooi_axial_obs_live",
+      salish: "orcasound_lab_live",
+      monterey: "mbari_2022_whales"
+    };
+
+    var STATION_HUMAN_META = {
+      s09_norway_3d: { title: "Andenes Canyon, Norway · 4-Ch 3D Array", depth: "1,200 m canyon" },
+      ooi_axial_obs_live: { title: "Axial Seamount · 200 Hz 3C OBS Live", depth: "2,608 m seamount" },
+      ooi_axial_live: { title: "Axial Seamount · 64 kHz Live", depth: "2,608 m caldera" },
+      ooi_slope_live: { title: "Oregon Slope Base · 64 kHz Live", depth: "2,908 m abyssal" },
+      orcasound_lab_live: { title: "Orcasound Lab · Haro Strait Live", depth: "12 m coastal" },
+      orcasound_bush_point_live: { title: "Bush Point · Puget Sound Live", depth: "15 m coastal" },
+      orcasound_port_townsend_live: { title: "Port Townsend · Salish Sea Live", depth: "10 m coastal" },
+      mbari_2022_whales: { title: "Monterey Canyon · MBARI 3-Whale Coda", depth: "891 m canyon" },
+      mbari_2025_discovery: { title: "Monterey Canyon · MBARI 2025 Discovery", depth: "891 m canyon" },
+      mbari_2022_quiet: { title: "Monterey Canyon · MBARI Quiet Control", depth: "891 m canyon" }
+    };
+
+    function getTheaterForPreset(preset) {
+      if (root.EarOceanMap && root.EarOceanMap.STATIONS && root.EarOceanMap.STATIONS[preset]) {
+        return root.EarOceanMap.STATIONS[preset].theater || "norway";
+      }
+      if (!preset) return "norway";
+      if (preset.indexOf("ooi_") === 0) return "pacific";
+      if (preset.indexOf("orcasound_") === 0) return "salish";
+      if (preset.indexOf("mbari_") === 0) return "monterey";
+      return "norway";
+    }
+
+    function syncTheaterTabs(preset) {
+      if (!els.theaterTabs) return;
+      var activeTheater = getTheaterForPreset(preset);
+      var tabs = els.theaterTabs.querySelectorAll(".ttab[data-theater]");
+      for (var i = 0; i < tabs.length; i++) {
+        var isAct = tabs[i].getAttribute("data-theater") === activeTheater;
+        tabs[i].classList.toggle("is-active", isAct);
+        tabs[i].setAttribute("aria-selected", isAct ? "true" : "false");
+      }
+    }
+
+    function setViewMode(view) {
+      var next = (view === "map" || view === "column" || view === "split") ? view : "split";
+      state.viewMode = next;
+      if (els.mainStage) {
+        els.mainStage.classList.remove("stage--map", "stage--split", "stage--column");
+        els.mainStage.classList.add("stage--" + next);
+      }
+      if (els.viewSwitch) {
+        var btns = els.viewSwitch.querySelectorAll(".vbtn[data-view]");
+        for (var i = 0; i < btns.length; i++) {
+          var isAct = btns[i].getAttribute("data-view") === next;
+          btns[i].classList.toggle("is-active", isAct);
+          btns[i].setAttribute("aria-pressed", isAct ? "true" : "false");
+        }
+      }
+      setTimeout(function () {
+        if (oceanMap && typeof oceanMap.invalidateSize === "function") oceanMap.invalidateSize();
+        if (sphere && typeof sphere.resize === "function") sphere.resize();
+        if (spectrogram && typeof spectrogram.resize === "function") spectrogram.resize();
+      }, 60);
+    }
+
+    function setDrawerTab(tabName) {
+      var valid = (tabName === "decoder" || tabName === "detections" || tabName === "whales" || tabName === "dataset")
+        ? tabName
+        : "decoder";
+      state.drawerTab = valid;
+      if (els.inspectorTabs) {
+        var tabs = els.inspectorTabs.querySelectorAll(".dtab[data-tab]");
+        for (var i = 0; i < tabs.length; i++) {
+          var isAct = tabs[i].getAttribute("data-tab") === valid;
+          tabs[i].classList.toggle("is-active", isAct);
+          tabs[i].setAttribute("aria-selected", isAct ? "true" : "false");
+        }
+      }
+      var panelMap = {
+        decoder: els.tabDecoder,
+        detections: els.tabDetections,
+        whales: els.tabWhales,
+        dataset: els.tabDataset
+      };
+      var keys = Object.keys(panelMap);
+      for (var k = 0; k < keys.length; k++) {
+        var key = keys[k];
+        var panel = panelMap[key];
+        if (!panel) continue;
+        var active = key === valid;
+        panel.classList.toggle("is-active", active);
+        panel.hidden = !active;
+      }
+      setTimeout(function () {
+        if (valid === "decoder") {
+          renderSongCanvas(state.songPlayheadS);
+          renderSofarCanvas(state.sofarPlayheadS);
+        } else if (valid === "detections") {
+          updatePrPanel();
+        }
+      }, 40);
+    }
+
+    function setDrawerOpen(open, tabName) {
+      state.drawerOpen = Boolean(open);
+      if (els.inspectorDrawer) {
+        els.inspectorDrawer.classList.toggle("is-open", state.drawerOpen);
+        els.inspectorDrawer.setAttribute("aria-hidden", state.drawerOpen ? "false" : "true");
+      }
+      if (els.drawerToggleBtn) {
+        els.drawerToggleBtn.classList.toggle("is-active", state.drawerOpen);
+        els.drawerToggleBtn.setAttribute("aria-expanded", state.drawerOpen ? "true" : "false");
+      }
+      if (tabName) {
+        setDrawerTab(tabName);
+      } else if (state.drawerOpen) {
+        setDrawerTab(state.drawerTab);
+      }
+    }
+
+    function updateDrawerCountBadge() {
+      if (!els.drawerCountBadge) return;
+      var feedCount = Array.isArray(state.feedItems) ? state.feedItems.length : 0;
+      var whaleCount = (Sphere3D && state.data) ? Sphere3D.summarizeWhales(state.data).length : 0;
+      els.drawerCountBadge.textContent = String(feedCount > 0 ? feedCount : whaleCount);
+    }
+
+    function setChipValue(chipEl, text) {
+      if (!chipEl) return;
+      var strong = chipEl.querySelector("strong");
+      if (strong) {
+        strong.textContent = String(text || "—");
+      } else {
+        chipEl.textContent = String(text || "—");
+      }
+    }
+
+    function updateColumnTelemetry(data, codas, station, loc) {
+      var presetId = data && data.is_upload ? "upload" : ((data && data.preset) || state.preset);
+      var meta = STATION_HUMAN_META[presetId] || null;
+      var interp = (data && data.interpretation && typeof data.interpretation === "object")
+        ? data.interpretation
+        : buildFallbackInterpretation(data || {}, codas || [], station);
+
+      // Station human title
+      if (els.columnStationTitle) {
+        var titleTxt = data && data.is_upload
+          ? ("Uploaded Audio · " + (data.filename || data.source_label || "Custom WAV"))
+          : ((meta && meta.title) || (data && data.station_name) || (station && station.shortTitle) || presetId);
+        els.columnStationTitle.textContent = titleTxt;
+        els.columnStationTitle.title = titleTxt + " — Double-click or press C to copy shareable permalink";
+      }
+
+      // Depth chip
+      var depthM = data && typeof data.depth_m === "number" ? data.depth_m : (station && typeof station.depthM === "number" ? station.depthM : null);
+      var depthLabel = (meta && meta.depth)
+        ? meta.depth
+        : (depthM !== null ? (Math.round(depthM).toLocaleString() + " m depth") : "Deep ocean");
+      setChipValue(els.colChipDepth, depthLabel);
+
+      // Signal chip
+      var clicks = Array.isArray(data && data.clicks) ? data.clicks : [];
+      var nClicks = clicks.length;
+      var nCodas = Array.isArray(codas) ? codas.length : 0;
+      var whales = (Sphere3D && data) ? Sphere3D.summarizeWhales(data) : [];
+      var isObs3C = Boolean(data && (data.localization_mode === "obs_3c_polarization" || (loc && loc.mode === "obs_3c_polarization")));
+      var signalTxt = "Quiet";
+      if (isObs3C && nClicks > 0) {
+        var obsPeak = data.infrasound && typeof data.infrasound.peak_freq_hz === "number" && isFinite(data.infrasound.peak_freq_hz)
+          ? Math.round(data.infrasound.peak_freq_hz) + " Hz"
+          : "3C";
+        signalTxt = nClicks + " polarized " + obsPeak;
+      } else if (whales.length > 0 && nClicks > 0) {
+        signalTxt = whales.length + (whales.length === 1 ? " whale" : " whales") + " · " + nClicks + (nClicks === 1 ? " click" : " clicks");
+      } else if (nClicks > 0) {
+        signalTxt = nClicks + (nClicks === 1 ? " click" : " clicks") + (nCodas > 0 ? (" · " + nCodas + " coda" + (nCodas === 1 ? "" : "s")) : "");
+      } else if (data && data.infrasound && data.infrasound.sofar_status === "active_call") {
+        signalTxt = "SOFAR call active";
+      } else if (data && data.song_band && data.song_band.song_status === "active_song") {
+        signalTxt = "Tonal song active";
+      }
+      setChipValue(els.colChipSignal, signalTxt);
+
+      // Meaning chip
+      var headline = (interp && interp.headline) ? String(interp.headline) : "Listening to deep ocean…";
+      setChipValue(els.colChipMeaning, headline);
+
+      // SOFAR chip
+      var infra = data && data.infrasound && typeof data.infrasound === "object" ? data.infrasound : null;
+      var infraPulses = infra && Array.isArray(infra.pulse_times_s) ? infra.pulse_times_s.length : (infra && typeof infra.n_pulses === "number" ? infra.n_pulses : 0);
+      var infraSnr = infra && typeof infra.snr_db === "number" && isFinite(infra.snr_db) ? infra.snr_db : null;
+      var infraPeak = infra && typeof infra.peak_freq_hz === "number" && isFinite(infra.peak_freq_hz)
+        ? infra.peak_freq_hz
+        : (infra && typeof infra.peak_hz === "number" && isFinite(infra.peak_hz) ? infra.peak_hz : null);
+      var sofarTxt = "Quiet";
+      if (infra && (infra.sofar_status === "active_call" || infra.has_call || (infraPulses > 0 && infraSnr !== null && infraSnr >= 4.0) || (infraSnr !== null && infraSnr >= 6.0))) {
+        var hzPart = infraPeak !== null ? (infraPeak.toFixed(1) + " Hz") : "10–120 Hz";
+        var snrPart = infraSnr !== null ? (" · " + (infraSnr > 0 ? "+" : "") + infraSnr.toFixed(1) + " dB") : "";
+        sofarTxt = hzPart + snrPart;
+      }
+      setChipValue(els.colChipSofar, sofarTxt);
+
+      // Song chip
+      var song = data && data.song_band && typeof data.song_band === "object" ? data.song_band : null;
+      var songUnits = song && Array.isArray(song.units) ? song.units : [];
+      var songTon = song && typeof song.peak_tonality_db === "number" && isFinite(song.peak_tonality_db) ? song.peak_tonality_db : null;
+      var songPeak = song && typeof song.peak_hz === "number" && isFinite(song.peak_hz) && song.peak_hz > 0 ? song.peak_hz : null;
+      var songTxt = "Quiet";
+      if (song && (song.song_status === "active_song" || song.song_status === "faint_moan" || songUnits.length > 0 || (songTon !== null && songTon >= 16.0))) {
+        var firstU = songUnits.length ? songUnits[0] : null;
+        if (firstU && isFinite(Number(firstU.f_start_hz)) && isFinite(Number(firstU.f_end_hz)) && Number(firstU.f_start_hz) > 0 && Number(firstU.f_end_hz) > 0) {
+          songTxt = Math.round(Number(firstU.f_start_hz)) + "→" + Math.round(Number(firstU.f_end_hz)) + " Hz moan";
+        } else if (song.dominant_contour && String(song.dominant_contour).trim()) {
+          songTxt = String(song.dominant_contour).trim();
+        } else if (songPeak !== null) {
+          songTxt = Math.round(songPeak) + " Hz tonal";
+        } else {
+          songTxt = "Active song";
+        }
+      }
+      setChipValue(els.colChipSong, songTxt);
+    }
+
+    function copySharePermalink() {
+      var url = root.location.origin + root.location.pathname + "?preset=" + encodeURIComponent(state.preset) + "&offset=" + encodeURIComponent(state.offsetS);
+      var onCopied = function () {
+        showToast("Copied permalink: ?preset=" + state.preset + "&offset=" + state.offsetS, "ok");
+      };
+      var fallbackCopy = function () {
+        try {
+          var ta = document.createElement("textarea");
+          ta.value = url;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          onCopied();
+        } catch (_) {
+          showToast("Share URL: " + url, "ok");
+        }
+      };
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(url).then(onCopied).catch(fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
     }
 
     // ---- Initialize WebAudio Engine ----
@@ -1102,8 +1393,11 @@
     // ---- Playhead Sync (60fps across Sphere3D, Spectrogram, CodaDNA, Timecode) ----
     function syncPlayhead(tS, durS) {
       var dur = typeof durS === "number" && isFinite(durS) && durS > 0 ? durS : state.durationS;
+      var formatted = formatTimecode(tS, dur);
       if (els.timecode) {
-        els.timecode.textContent = formatTimecode(tS, dur);
+        els.timecode.textContent = formatted;
+      } else if (els.timeDisplay) {
+        els.timeDisplay.textContent = formatted;
       }
       if (sphere) {
         sphere.setPlayhead(tS);
@@ -1141,15 +1435,15 @@
       var st = audioState || engine.getState();
 
       if (els.playBtn) {
-        els.playBtn.textContent = st.playing ? "Pause" : "Play";
+        els.playBtn.textContent = st.playing ? "❚❚" : "▶";
         els.playBtn.classList.toggle("is-playing", Boolean(st.playing));
         els.playBtn.setAttribute("aria-pressed", st.playing ? "true" : "false");
       }
 
       if (els.listenLatestBtn) {
         els.listenLatestBtn.innerHTML = st.playing
-          ? '<span aria-hidden="true">&#10074;&#10074;</span> Listening Live'
-          : '<span aria-hidden="true">&#9654;</span> Listen to Latest';
+          ? '<span class="listen-glyph" aria-hidden="true">&#10074;&#10074;</span> LISTENING'
+          : '<span class="listen-glyph" aria-hidden="true">((&bull;))</span> LISTEN: LATEST';
       }
 
       if (els.loopBtn) {
@@ -1163,7 +1457,7 @@
       if (els.speed05Btn) {
         els.speed05Btn.classList.toggle("is-active", isSlow);
         els.speed05Btn.setAttribute("aria-pressed", isSlow ? "true" : "false");
-        els.speed05Btn.textContent = Math.abs(st.playbackRate - 0.25) < 0.05 ? "0.25x Deep" : "0.5x Slow-Mo";
+        els.speed05Btn.textContent = Math.abs(st.playbackRate - 0.25) < 0.05 ? "0.25×" : "0.5×";
       }
       if (els.speed1Btn) {
         els.speed1Btn.classList.toggle("is-active", !isSlow);
@@ -2305,6 +2599,7 @@
           els.feedCountBadge.textContent = filtered.length + (filtered.length === 1 ? " event" : " events");
         }
       }
+      updateDrawerCountBadge();
 
       while (els.feedList.firstChild) {
         els.feedList.removeChild(els.feedList.firstChild);
@@ -2690,6 +2985,7 @@
           pills[i].setAttribute("aria-pressed", active ? "true" : "false");
         }
       }
+      syncTheaterTabs(preset);
     }
 
     // ---- Apply API Payload to All Modules ----
@@ -2758,10 +3054,10 @@
       var isObs3C = data.localization_mode === "obs_3c_polarization" || (loc && loc.mode === "obs_3c_polarization");
       if (els.sphereModeBadge) {
         els.sphereModeBadge.textContent = isObs3C ? "3C OBS POLARIZATION · 200 HZ" : loc.label;
-        els.sphereModeBadge.className = (loc.is3D || isObs3C) ? "ph-sphere-mode-badge is-3d" : "ph-sphere-mode-badge is-omni";
+        els.sphereModeBadge.className = "col-badge ph-sphere-mode-badge " + ((loc.is3D || isObs3C) ? "is-3d" : "is-omni");
       }
       if (els.columnScopeBadge) {
-        els.columnScopeBadge.textContent = "OPEN WATER COLUMN · " + (isObs3C ? "3C OBS POLARIZATION" : (loc.is3D ? "3D ARRAY" : "SINGLE HYDROPHONE"));
+        els.columnScopeBadge.textContent = isObs3C ? "3C OBS" : (loc.is3D ? "3D ARRAY" : "1-CH PROXY");
       }
       if (els.switch3DBtn) {
         els.switch3DBtn.hidden = Boolean(loc.is3D || isObs3C);
@@ -2773,6 +3069,13 @@
       renderWhaleRoster(data, loc.is3D);
       rhythm.current = rememberRhythms(data);
       renderRhythmMatcher();
+
+      // Update Dark Bathymetric Ocean Map + Bottom Telemetry Chips + Drawer Badge
+      if (oceanMap && typeof oceanMap.setActivePreset === "function") {
+        oceanMap.setActivePreset(state.preset, data);
+      }
+      updateColumnTelemetry(data, codas, station, loc);
+      updateDrawerCountBadge();
 
       // Update Spectrogram
       if (spectrogram) {
@@ -2999,7 +3302,7 @@
         if (els.radioBtn) {
           els.radioBtn.classList.toggle("is-active", active);
           els.radioBtn.setAttribute("aria-pressed", active ? "true" : "false");
-          els.radioBtn.textContent = active ? "Ocean Radio: ON" : "Ocean Radio";
+          els.radioBtn.textContent = active ? "Radio: ON" : "Radio";
         }
         if (!active && state.liveMode) {
           setLiveModeState(false);
@@ -3256,6 +3559,98 @@
       });
     }
 
+    // ---- Wire Cockpit View Switcher, Theater Tabs, Inspector Drawer, Telemetry Chips & Share Permalink ----
+    if (els.viewSwitch) {
+      els.viewSwitch.addEventListener("click", function (ev) {
+        var btn = ev.target && ev.target.closest(".vbtn[data-view]");
+        if (!btn) return;
+        setViewMode(btn.getAttribute("data-view"));
+      });
+    }
+
+    if (els.theaterTabs) {
+      els.theaterTabs.addEventListener("click", function (ev) {
+        var tab = ev.target && ev.target.closest(".ttab[data-theater]");
+        if (!tab) return;
+        var theater = tab.getAttribute("data-theater");
+        var targetPreset = THEATER_DEFAULT_PRESET[theater];
+        if (targetPreset) {
+          selectPreset(targetPreset, 0);
+        }
+        if (oceanMap && typeof oceanMap.flyToTheater === "function" && theater) {
+          oceanMap.flyToTheater(theater);
+        }
+      });
+    }
+
+    if (els.drawerToggleBtn) {
+      els.drawerToggleBtn.addEventListener("click", function () {
+        setDrawerOpen(!state.drawerOpen);
+      });
+    }
+
+    if (els.drawerCloseBtn) {
+      els.drawerCloseBtn.addEventListener("click", function () {
+        setDrawerOpen(false);
+      });
+    }
+
+    if (els.inspectorTabs) {
+      els.inspectorTabs.addEventListener("click", function (ev) {
+        var btn = ev.target && ev.target.closest(".dtab[data-tab]");
+        if (!btn) return;
+        setDrawerTab(btn.getAttribute("data-tab"));
+      });
+    }
+
+    if (els.colChipDepth) {
+      els.colChipDepth.addEventListener("click", function () {
+        setDrawerOpen(true, "dataset");
+      });
+    }
+    if (els.colChipSignal) {
+      els.colChipSignal.addEventListener("click", function () {
+        setDrawerOpen(true, "whales");
+      });
+    }
+    if (els.colChipMeaning) {
+      els.colChipMeaning.addEventListener("click", function () {
+        setDrawerOpen(true, "decoder");
+      });
+    }
+    if (els.colChipSofar) {
+      els.colChipSofar.addEventListener("click", function () {
+        setDrawerOpen(true, "decoder");
+      });
+    }
+    if (els.colChipSong) {
+      els.colChipSong.addEventListener("click", function () {
+        setDrawerOpen(true, "decoder");
+      });
+    }
+
+    if (els.columnStationTitle) {
+      els.columnStationTitle.style.cursor = "pointer";
+      els.columnStationTitle.title = "Double-click or press C to copy shareable permalink";
+      els.columnStationTitle.addEventListener("dblclick", function () {
+        copySharePermalink();
+      });
+    }
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && state.drawerOpen) {
+        setDrawerOpen(false);
+        return;
+      }
+      if ((ev.key === "c" || ev.key === "C") && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        var tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea" || tag === "select" || (ev.target && ev.target.isContentEditable)) {
+          return;
+        }
+        copySharePermalink();
+      }
+    });
+
     // ---- Wire Controls ----
     if (els.presetPills) {
       els.presetPills.addEventListener("click", function (ev) {
@@ -3339,7 +3734,14 @@
     }
 
     [els.toggleSpectrogram, els.toggleEnv, els.toggleClicks, els.toggleCodas].forEach(function (cb) {
-      if (cb) cb.addEventListener("change", syncLayerToggles);
+      if (cb) {
+        cb.addEventListener("change", function () {
+          if (cb.parentElement && cb.parentElement.classList) {
+            cb.parentElement.classList.toggle("is-active", Boolean(cb.checked));
+          }
+          syncLayerToggles();
+        });
+      }
     });
 
     // ---- Wire Audio "Whale Ear" Deck ----
@@ -3606,6 +4008,10 @@
     }
 
     syncAudioDeckUI(engine.getState());
+    syncTheaterTabs(bootPreset);
+    if (oceanMap && typeof oceanMap.setActivePreset === "function") {
+      oceanMap.setActivePreset(bootPreset, null);
+    }
     fetchFeed({ silent: false });
     refreshDatasetStats();
     loadStream(bootPreset, bootOffset, { autoplay: false }).then(function () {
