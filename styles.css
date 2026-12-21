@@ -613,23 +613,25 @@ a:hover {
 
 .pane-column {
   display: grid;
-  grid-template-rows: 38px minmax(0, 1fr);
+  grid-template-rows: minmax(38px, auto) minmax(0, 1fr);
   background: #030912;
 }
 
 .column-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px;
+  padding: 5px 10px;
   background: #070f19;
   border-bottom: 1px solid var(--border);
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
 .col-entity {
   display: flex;
+  flex: 1 1 330px;
   align-items: center;
   gap: 7px;
   min-width: 0;
@@ -662,6 +664,9 @@ a:hover {
 }
 
 .col-badge {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: 8.5px;
   font-weight: 700;
@@ -671,7 +676,7 @@ a:hover {
   padding: 1px 6px;
   border-radius: var(--radius-sm);
   white-space: nowrap;
-  flex-shrink: 0;
+  flex-shrink: 1;
 }
 
 .col-badge.is-3d {
@@ -684,14 +689,44 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
 }
 
 .eop-vessel-bar {
   display: inline-flex;
+  margin-right: auto;
   align-items: center;
   gap: 4px;
 }
+
+.ping-status {
+  font: 600 9px/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  background: rgba(70, 120, 170, 0.08);
+  color: #bcd1df;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.ping-status::after { content: " ›"; }
+.ping-status:is(:hover, :focus-visible) { border-color: currentColor; }
+.ping-status.ping-warning {
+  color: #ffd283;
+  border-color: rgba(255, 196, 91, 0.4);
+  background: rgba(255, 176, 32, 0.08);
+}
+.latest-whale-banner .ping-status {
+  align-self: flex-start;
+  font-size: 10.5px;
+  padding: 4px 7px;
+}
+.latest-whale-banner .ping-status:has(.ping-timing)::after { content: ""; }
+.ping-timing { display: block; font-weight: 400; margin-top: 1px; }
+.ping-timing::after { content: " ›"; }
+.eop-feed-rhythm.ping-warning { color: #ffd283; }
 
 .eop-vessel-chip {
   font-family: var(--font-mono);

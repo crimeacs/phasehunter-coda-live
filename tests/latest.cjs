@@ -173,6 +173,46 @@ async function run(browser, name, query, latest, check, options = {}) {
           await page.locator('#playBtn[aria-pressed="true"]').waitFor();
         }, {viewport,feed:[{...call,id:"saved",timestamp_utc:utc}]});
     }
+    const sonar = {version:"sonar-1",status:"flagged",score:.984,band_hz:[15500,22000],
+      period_s:1.225,repetitions:5,span_s:4.9,blocked:["coda"]};
+    const mixed = {...callRow("fin"),sonar};
+    const blocked = {...mixed,sonar:{...sonar,blocked:["fin"]}};
+    await run(browser,"sonar-like pings alongside a distinct call on mobile",labUrl,mixed,
+      async ({page,loaded,banner}) => {
+        await loaded(mixed.preset,0);
+        await banner.waitFor({state:"visible"});
+        assert.match(await banner.innerText(),/Fin whale call candidate/);
+        assert.match(await banner.innerText(),/Call score 0\.964/);
+        assert.match(await page.locator("#latestSonar").innerText(),/Sonar-like pings .*0\.984/);
+        assert.match(await page.locator("#sonarStatus").getAttribute("aria-label"),/1\.225 s/);
+        assert.match(await page.locator("#latestSonar .ping-timing").innerText(),/5 peaks .*1\.225 s apart .*Coda alerts withheld/);
+        for(const selector of ["#latestWhaleBanner","#sonarStatus","#sphereResetBtn"]){
+          const box=await page.locator(selector).boundingBox();
+          assert.ok(box.x>=0 && box.x+box.width<=390,selector);
+        }
+        await page.locator("#latestSonar").click();
+        await page.locator("#decoderBullets").waitFor({state:"visible"});
+        assert.match(await page.locator("#decoderBullets").textContent(),/15500–22000 Hz .*1\.225 s/);
+        await page.locator('[data-tab="detections"]').click();
+        await page.locator('[data-filter="pings"]').click();
+        assert.match(await page.locator("#feedList").innerText(),/alerts withheld/);
+        await page.locator('[data-filter="codas"]').click();
+        assert.doesNotMatch(await page.locator("#feedList").innerText(),/alerts withheld/);
+      }, {viewport:{width:390,height:844},feed:[{...blocked,id:"other",sample_id:"other_0",timestamp_utc:utc}]});
+    await run(browser,"blocked latest does not request playback or hide live interference",labUrl,blocked,
+      async ({page,loaded,ids})=>{
+        await loaded(lab,0);
+        assert.deepEqual(ids,[]);
+        assert.match(await page.locator("#sonarStatus").innerText(),/Possible pings 0\.653/);
+        assert.ok(await page.locator("#latestSonar").isHidden());
+      }, {station:()=>({sonar:{...sonar,status:"possible",score:.653,blocked:[]}})});
+    await run(browser,"a veto on a replay blocks promotion even with a stale index",labUrl,mixed,
+      async ({page,loaded,ids,banner})=>{
+        await loaded(lab,0);
+        assert.deepEqual(ids,[mixed.sample_id]);
+        assert.match(await banner.innerText(),/different detection or score/);
+        assert.equal(await page.locator("#sonarStatus").innerText(),"Sonar check unavailable");
+      }, {replay:blocked});
     for (const changed of [callRow("fin"),callRow("blue",.963)]) {
       await run(browser,"reject changed species or score",labUrl,callRow(),async ({loaded,banner}) => {
         await loaded(lab,0);

@@ -276,3 +276,45 @@ test("primary call then dedicated humpback then coda determine replay priority",
   row.whale_calls.humpback_extension.eligible=false;
   assert.equal(review.detection(row).kind,"coda");
 });
+
+const pings = {version:"sonar-1",status:"flagged",score:.967,
+  band_hz:[15500,22000],repetitions:5,period_s:1.225,span_s:4.9,blocked:[]};
+
+test("ping vetoes affect only listed calls, including the extra humpback detector", () => {
+  for (const clip of [callClip("blue"),callClip("fin"),callClip("right"),callClip("humpback"),humpbackClip()]) {
+    const key=review.detection(clip).species;
+    const blocked={...clip,sonar:{...pings,blocked:[key]}};
+    assert.equal(review.detection(blocked),null);
+    assert.ok(!review.featured(blocked));
+    assert.ok(!review.sameDetection(clip,blocked));
+    assert.match(review.prepare(blocked).interpretation.headline,/withheld/);
+    assert.ok(review.featured({...clip,sonar:{...pings,blocked:["coda"]}}));
+    assert.ok(review.featured({...clip,sonar:pings}));
+  }
+});
+test("a blocked coda cannot reappear through the library or a replay", () => {
+  const mixed={...callClip("fin"),...candidate,sonar:{...pings,blocked:["coda"]}};
+  assert.equal(review.detection(mixed).species,"fin");
+  assert.equal(review.prepare(mixed).codas.length,0);
+  assert.ok(!review.isCandidate({...mixed,codas:undefined,n_codas:1,n_clicks:3}));
+  const callBlocked={...pings,blocked:["fin"]};
+  assert.equal(review.detection({...mixed,sonar:callBlocked}).kind,"coda");
+  assert.equal(review.detection({...mixed,sonar:review.mergeSonar(callBlocked,mixed.sonar)}),null);
+  assert.deepEqual(callBlocked.blocked,["fin"]);
+  assert.deepEqual(review.mergeSonar(undefined,mixed.sonar),mixed.sonar);
+  assert.deepEqual(review.mergeSonar({status:"none",blocked:[]},mixed.sonar),mixed.sonar);
+  assert.equal(review.prepare({...mixed,inference_engine:"onnx_browser"}).sonar,undefined);
+});
+test("sonar-like interference scores are distinct from missing or invalid screens", () => {
+  assert.match(review.sonar({sonar:pings}).detail,/0\.967 .*15500–22000 Hz .*1\.225 s/);
+  const extended={...pings,peak_hz:17700,waveform_match:.98,context_windows:3,span_s:125};
+  assert.match(review.sonar({sonar:extended}).detail,/Peak 17700 Hz .*Waveform match 0\.980 .*3 windows .*125 s/);
+  assert.match(review.sonar({sonar:{...pings,status:"possible"}}).summary,/Possible pings/);
+  assert.match(review.sonar({sonar:{...pings,status:"none",score:0}}).summary,/No ping flag .*0\.000/);
+  for(const sonar of [null,undefined,{...pings,status:"unavailable"},{...pings,version:"v0"}]){
+    const result=review.sonar({sonar});
+    assert.equal(result.alert,false);
+    assert.equal(result.compact,"Sonar check unavailable");
+  }
+  assert.doesNotMatch(review.sonar({sonar:{...pings,score:1.1,period_s:-1}}).detail,/score|Interval/);
+});

@@ -176,6 +176,7 @@
       sample_id: data.dataset_sample_id || data.sample_id || null,
       detection_review: data.detection_review,
       whale_calls: data.whale_calls,
+      sonar: data.sonar,
       secondary_min: data.secondary_min,
       duplicate_excluded: data.duplicate_excluded,
       recording_utc: data.recording_utc,
@@ -302,6 +303,7 @@
       decoderCategoryBadge: $("decoderCategoryBadge"),
       decoderConfidencePill: $("decoderConfidencePill"),
       vesselGuardBar: $("vesselGuardBar"),
+      sonarStatus: $("sonarStatus"),
       vesselStatusPill: $("vesselStatusPill"),
       aisMapLink: $("aisMapLink"),
       shipArrivalPanel: $("shipArrivalPanel"),
@@ -395,6 +397,7 @@
       latestWhaleHeadline: $("latestWhaleHeadline"),
       latestWhaleSub: $("latestWhaleSub"),
       latestWhaleNote: $("latestWhaleNote"),
+      latestSonar: $("latestSonar"),
       latestBannerPlayBtn: $("latestBannerPlayBtn"),
       latestFastBtn: $("latestFastBtn"),
       latestBannerArchiveBtn: $("latestBannerArchiveBtn"),
@@ -680,6 +683,7 @@
     }
 
     function updateColumnTelemetry(data, codas, station, loc) {
+      showSonarStatus(els.sonarStatus, data);
       var presetId = data && data.is_upload ? "upload" : ((data && data.preset) || state.preset);
       var meta = STATION_HUMAN_META[presetId] || null;
       var interp = (data && data.interpretation && typeof data.interpretation === "object")
@@ -2746,11 +2750,14 @@
         if (!it) continue;
         if (/^det_seed_/.test(it.id)) continue;
         var key = (it.inference_engine || "server") + ":" + (Review.replayId(it) || it.id);
+        if (seen[key]) {
+          seen[key].sonar = Review.mergeSonar(seen[key].sonar, it.sonar);
+          continue;
+        }
         if (it.id && seen["id:" + it.id]) continue;
-        if (seen[key]) continue;
-        if (it.id) seen["id:" + it.id] = true;
-        seen[key] = true;
         var copy = Object.assign({}, it);
+        if (it.id) seen["id:" + it.id] = true;
+        seen[key] = copy;
         if (copy.id && Object.prototype.hasOwnProperty.call(state.localLabels, copy.id)) {
           copy.human_label = state.localLabels[copy.id];
         }
@@ -2777,6 +2784,7 @@
         if (filterKey === "live") return Boolean(it.is_live || LIVE_PRESETS[it.preset]);
         if (filterKey === "verified") return it.human_label === "confirmed" || it.human_label === "false_positive" || it.human_label === "vessel";
         if (filterKey === "vessels") return Review.vessel(it) === "Vessel flagged";
+        if (filterKey === "pings") return Review.sonar(it).alert;
         return true;
       });
     }
@@ -2804,6 +2812,7 @@
         empty.className = "eop-feed-empty";
         empty.textContent = state.feedMinPresence > 0
           ? ("No clips match this filter. Lower the minimum score or switch tabs.")
+          : state.feedFilter === "pings" ? "No ping flags in the current list."
           : (state.feedFilter === "verified"
             ? "No labeled clips in view. Use ✓, ✕ or 🚢 to label a clip."
             : (state.feedFilter === "vessels"
@@ -2890,7 +2899,10 @@
           var count = Review.isCandidate(item) ? item.n_codas : 0;
           rhy.textContent = (item.n_clicks || 0) + (item.n_clicks === 1 ? " pick · " : " picks · ") + count + (count === 1 ? " candidate" : " candidates");
           if (hit && hit.kind === "call") rhy.textContent = "Call cutoff " + Review.format(hit.threshold);
-          rhy.title = "Species unverified · " + Review.vessel(item);
+          var screen = Review.sonar(item);
+          if (screen.alert) rhy.classList.add("ping-warning");
+          rhy.textContent += " · " + screen.compact;
+          rhy.title = "Species unverified · " + Review.vessel(item) + " · " + screen.detail;
           meanCol.appendChild(headRow);
           meanCol.appendChild(rhy);
 
@@ -3034,6 +3046,7 @@
         throw new Error("Saved clip did not match this entry. Playback canceled.");
       }
       if (item.duplicate_excluded) payload.duplicate_excluded = true;
+      payload.sonar = Review.mergeSonar(payload.sonar, item.sonar);
       if (item.human_label === "vessel" || item.human_label === "false_positive") payload.human_label = item.human_label;
       if (Review.detection(item) && !Review.sameDetection(item, payload)) {
         throw new Error("The saved recording has a different detection or score.");
@@ -3051,7 +3064,7 @@
       syncTheaterTabs(state.preset);
       await applyPayload(payload, { autoplay: autoplay, skipFeedRefresh: true });
       if (latest && reqId === state.requestSeq) {
-        renderLatestWhaleBanner(Object.assign({}, item, {recording_utc: payload.recording_utc}));
+        renderLatestWhaleBanner(Object.assign({}, item, {recording_utc: payload.recording_utc, sonar: payload.sonar}));
       }
     }
 
@@ -3921,9 +3934,10 @@
       var sample = Object.prototype.hasOwnProperty.call(info, "latest_candidate")
         ? info.latest_candidate : info.latest_clean_live;
       if (!Review.featured(sample, info.featured_min_score)) return null;
+      var hit = Review.detection(sample);
       var veto = state.feedItems.some(function (row) {
         return Review.replayId(row) === Review.replayId(sample) &&
-          Review.excluded(row);
+          (Review.excluded(row) || Review.blockedBySonar(row, hit.species || hit.kind));
       });
       return veto ? null : sample;
     }
@@ -4010,6 +4024,28 @@
       canvas.hidden = false;
     }
 
+    function showSonarStatus(button, sample) {
+      button.hidden = !sample;
+      if (!sample) return;
+      var screen = Review.sonar(sample);
+      button.textContent = button === els.latestSonar ? screen.summary : screen.compact;
+      if (button === els.latestSonar && screen.alert && sample.sonar) {
+        var s = sample.sonar;
+        if (s.period_s > 0 && Number.isInteger(s.repetitions) && s.repetitions > 1) {
+          var hint = document.createElement("span");
+          hint.className = "ping-timing";
+          hint.textContent = s.repetitions + " peaks · " + s.period_s + " s apart";
+          if (screen.blocked.length === 1 && screen.blocked[0] === "coda") {
+            hint.textContent += " · Coda alerts withheld";
+          }
+          button.appendChild(hint);
+        }
+      }
+      button.classList.toggle("ping-warning", screen.alert);
+      button.title = screen.detail + " · Open acoustic evidence";
+      button.setAttribute("aria-label", button.title);
+    }
+
     function renderLatestWhaleBanner(sample, message) {
       if (!els.latestWhaleBanner) return;
       var archived = sample && !sample.is_live;
@@ -4021,11 +4057,13 @@
       els.latestWhaleAge.textContent = !sample ? "" : original || (archived ? archiveDate(sample.archive_date)
         : formatLatestAge(sample.age_s, sample.utc_timestamp));
       els.latestWhaleHeadline.textContent = hit ? Review.headline(sample) : "No saved whale candidate available";
+      var scoreType = hit && hit.kind === "call" ? "Call" : "Coda review";
       els.latestWhaleSub.textContent = hit ?
-        (sample.station_name || sample.preset) + " · Score " + Review.format(hit.score) : message;
+        (sample.station_name || sample.preset) + " · " + scoreType + " score " + Review.format(hit.score) : message;
       var minimum = state.latestWhale && state.latestWhale.featured_min_score;
       var cutoff = Math.max(.90, Number.isFinite(minimum) ? minimum : 0, hit && hit.threshold || 0);
-      els.latestWhaleNote.textContent = "Cutoff " + Review.format(cutoff) + " · Uncalibrated score · Species unverified";
+      showSonarStatus(els.latestSonar, sample);
+      els.latestWhaleNote.textContent = scoreType + " cutoff " + Review.format(cutoff) + " · Uncalibrated scores · Species unverified";
       els.latestWhaleNote.hidden = !sample;
       renderLatestSpectrum(hit);
       els.latestFastBtn.hidden = !(hit && ["blue","fin"].includes(hit.species) && state.sofarAudioB64 &&
@@ -4131,7 +4169,7 @@
           state.latestWhale = {};
         }
         var sample = latestCandidate(info);
-        var message = info ? "No recording passed the high-score and vessel checks." :
+        var message = info ? "No recording passed the score and interference checks." :
           "The saved recording index is temporarily unavailable.";
         if (sample) {
           try {
@@ -4411,6 +4449,14 @@
         setDrawerTab(btn.getAttribute("data-tab"));
       });
     }
+
+    [els.latestSonar, els.sonarStatus].forEach(function (button) {
+      button.addEventListener("click", function () {
+        setDrawerOpen(true, "decoder");
+        els.decoderBullets.focus({preventScroll: true});
+        els.decoderBullets.scrollIntoView({block: "nearest"});
+      });
+    });
 
     if (els.colChipDepth) {
       els.colChipDepth.addEventListener("click", function () {
