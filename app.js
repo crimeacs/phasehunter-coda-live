@@ -4325,7 +4325,9 @@
       els.latestBannerArchiveBtn.addEventListener("click", function () {
         dismissLatestBanner();
         if (state.preset !== DEFAULT_PRESET) {
-          selectPreset(DEFAULT_PRESET, 0);
+          selectPreset(DEFAULT_PRESET, 0, { autoplay: true });
+        } else {
+          engine.play().catch(function () {});
         }
       });
     }
