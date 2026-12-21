@@ -276,3 +276,83 @@ test("primary call then dedicated humpback then coda determine replay priority",
   row.whale_calls.humpback_extension.eligible=false;
   assert.equal(review.detection(row).kind,"coda");
 });
+
+const pings = {version:"sonar-1",status:"flagged",score:.967,
+  band_hz:[15500,22000],repetitions:5,period_s:1.225,span_s:4.9,blocked:[]};
+
+test("ping vetoes affect only listed calls, including the extra humpback detector", () => {
+  for (const clip of [callClip("blue"),callClip("fin"),callClip("right"),callClip("humpback"),humpbackClip()]) {
+    const key=review.detection(clip).species;
+    const blocked={...clip,sonar:{...pings,blocked:[key]}};
+    assert.equal(review.detection(blocked),null);
+    assert.ok(!review.featured(blocked));
+    assert.ok(!review.sameDetection(clip,blocked));
+    assert.match(review.prepare(blocked).interpretation.headline,/withheld/);
+    assert.ok(review.featured({...clip,sonar:{...pings,blocked:["coda"]}}));
+    assert.ok(review.featured({...clip,sonar:pings}));
+  }
+});
+test("a blocked coda cannot reappear through the library or a replay", () => {
+  const mixed={...callClip("fin"),...candidate,sonar:{...pings,blocked:["coda"]}};
+  assert.equal(review.detection(mixed).species,"fin");
+  assert.equal(review.prepare(mixed).codas.length,0);
+  assert.ok(!review.isCandidate({...mixed,codas:undefined,n_codas:1,n_clicks:3}));
+  const callBlocked={...pings,blocked:["fin"]};
+  assert.equal(review.detection({...mixed,sonar:callBlocked}).kind,"coda");
+  assert.equal(review.detection({...mixed,sonar:review.mergeSonar(callBlocked,mixed.sonar)}),null);
+  assert.deepEqual(callBlocked.blocked,["fin"]);
+  assert.deepEqual(review.mergeSonar(undefined,mixed.sonar),mixed.sonar);
+  assert.deepEqual(review.mergeSonar({status:"none",blocked:[]},mixed.sonar),mixed.sonar);
+  assert.equal(review.prepare({...mixed,inference_engine:"onnx_browser"}).sonar,undefined);
+});
+test("sonar-like interference scores are distinct from missing or invalid screens", () => {
+  assert.match(review.sonar({sonar:pings}).detail,/0\.967 .*15500–22000 Hz .*1\.225 s/);
+  const extended={...pings,peak_hz:17700,waveform_match:.98,context_windows:3,span_s:125};
+  assert.match(review.sonar({sonar:extended}).detail,/Peak 17700 Hz .*Waveform match 0\.980 .*3 windows .*125 s/);
+  assert.match(review.sonar({sonar:{...pings,status:"possible"}}).summary,/Possible pings/);
+  assert.match(review.sonar({sonar:{...pings,status:"none",score:0}}).summary,/No ping flag .*0\.000/);
+  for(const sonar of [null,undefined,{...pings,status:"unavailable"},{...pings,version:"v0"}]){
+    const result=review.sonar({sonar});
+    assert.equal(result.alert,false);
+    assert.equal(result.compact,"Sonar check unavailable");
+  }
+  assert.doesNotMatch(review.sonar({sonar:{...pings,score:1.1,period_s:-1}}).detail,/score|Interval/);
+});
+
+require("../replay_focus.js");
+const focus = globalThis.ReplayFocus;
+test("coda jump uses the first accepted triplet, including a zero start", () => {
+  const clip = {duration_s:6, codas:[
+    {click_times_s:[3,3.1,3.2]},
+    {click_times_s:[.1,1,1.2,1.4], accepted_starts_s:[1]},
+    {click_times_s:[.25,.5,.7], multi_whale_overlap:true}
+  ]};
+  assert.equal(review.firstCodaStart(clip),1);
+  clip.codas.push({click_times_s:[0,.14,.3]});
+  assert.equal(review.firstCodaStart(clip),0);
+  assert.equal(review.firstCodaStart({duration_s:1,codas:[group]}),null);
+});
+test("acoustic cue window follows the reviewed call offset and rejects a different window", () => {
+  const a = {...callClip(), duration_s:12, offset_s:90};
+  const b = structuredClone(a);
+  const hit = review.detection(a);
+  assert.equal(focus.windowStart(a,hit),null);
+  a.whale_calls.verification.blue.offset_s = 3;
+  b.whale_calls.verification.blue.offset_s = 6;
+  assert.equal(focus.windowStart(a,hit),3);
+  assert.equal(review.sameDetection(a,b),false);
+  b.whale_calls.verification.blue.offset_s = 7;
+  assert.equal(focus.windowStart(b,hit),null);
+  b.whale_calls.humpback_extension = {offset_s:6};
+  assert.equal(focus.windowStart(b,{version:"humpback-1"}),6);
+});
+test("fast track sample rate and duration must match the physical clock", () => {
+  const audio = require("../boot_s09.json").infrasound.audio_10x_wav_b64;
+  assert.equal(focus.lowSamples(audio,6).length,2400);
+  assert.equal(focus.lowSamples(audio,5),null);
+  assert.equal(focus.lowSamples(audio.substring(0,6000),6),null);
+  assert.equal(focus.lowSamples("bad",6),null);
+  const changed = Buffer.from(audio,"base64");
+  changed.writeUInt32LE(8000,24);
+  assert.equal(focus.lowSamples(changed.toString("base64"),6),null);
+});

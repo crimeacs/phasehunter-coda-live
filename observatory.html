@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="styles.css?v=calls4" />
+  <link rel="stylesheet" href="styles.css?v=focus1" />
 </head>
 <body>
 <div class="cockpit" id="phApp">
@@ -102,7 +102,7 @@
 
     <!-- RIGHT PANE: THREE.JS 3D UNDERWATER OCEAN COLUMN -->
     <section class="pane pane-column ph-sphere-panel" id="spherePanel" aria-label="3D underwater acoustic water column">
-      <!-- Compact 38px Column Header -->
+      <!-- Station and interference status -->
       <div class="column-header">
         <div class="col-entity">
           <span class="col-id" id="columnStationTitle">Norway 4-Ch 3D Array</span>
@@ -111,6 +111,7 @@
         </div>
 
         <div class="col-actions">
+          <button type="button" class="ping-status" id="sonarStatus" aria-controls="tabDecoder" hidden></button>
           <div class="eop-vessel-bar" id="vesselGuardBar" aria-label="Vessel Guard acoustic status and AIS link">
             <span class="eop-vessel-chip is-clear" id="vesselStatusPill" title="Two-Layer Vessel Guard (DEMON 2–25 Hz cavitation + 40–400 Hz shipping floor)">Vessel unknown</span>
             <a class="eop-ais-pill" id="aisMapLink" href="https://www.vesselfinder.com/?lat=69.3100&amp;lon=16.1200&amp;zoom=11" target="_blank" rel="noopener noreferrer" title="Open live VesselFinder AIS shipping map">AIS &#8599;</a>
@@ -162,7 +163,11 @@
       </div>
       <h1 class="latest-whale-headline" id="latestWhaleHeadline">Latest whale candidate</h1>
       <p class="latest-whale-sub" id="latestWhaleSub"></p>
-      <canvas id="latestSpectrum" width="748" height="184" role="img" hidden></canvas>
+      <button type="button" class="ping-status" id="latestSonar" aria-controls="tabDecoder" hidden></button>
+      <button type="button" id="latestJump" class="latest-jump" aria-controls="stagePanel" hidden>
+        <canvas id="latestSpectrum" width="748" height="184" role="img" hidden></canvas>
+        <span id="jumpCaption"></span>
+      </button>
       <p class="latest-whale-note" id="latestWhaleNote" hidden></p>
       <div class="latest-banner-actions">
         <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Listen</button>
@@ -225,7 +230,7 @@
                 </div>
               </div>
 
-              <ul class="eop-evidence-list" id="decoderBullets" aria-label="Acoustic evidence">
+              <ul class="eop-evidence-list" id="decoderBullets" aria-label="Acoustic evidence" tabindex="-1">
                 <li>Awaiting hydrophone inference payload from Modal GPU…</li>
               </ul>
             </div>
@@ -369,6 +374,7 @@
               <button type="button" class="eop-filter-chip" data-filter="live" aria-pressed="false">Live</button>
               <button type="button" class="eop-filter-chip" data-filter="verified" aria-pressed="false">Labeled</button>
               <button type="button" class="eop-filter-chip" data-filter="vessels" aria-pressed="false">&#128674; Vessels</button>
+              <button type="button" class="eop-filter-chip" data-filter="pings" aria-pressed="false">Ping flags</button>
             </div>
 
             <div class="eop-feed-pr-bar" id="feedPrBar" aria-label="Whale score filter">
@@ -592,6 +598,12 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
     <!-- Top 80px: Bioluminescent Waterfall + Probability Ribbon -->
     <div class="spec-area">
       <canvas id="plot" width="1200" height="80" aria-label="Bioluminescent acoustic waterfall spectrogram and onset probability ribbon"></canvas>
+      <div class="focus-bar" id="focusBar" hidden>
+        <button id="jumpDetection" type="button" aria-controls="plot"></button>
+        <span id="focusStation"></span>
+        <span id="focusClock"></span>
+        <button id="toggleFull" type="button" aria-controls="plot" hidden>Full spectrum</button>
+      </div>
       <div id="plotTooltip" class="ph-canvas-tooltip" hidden></div>
 
       <div id="status" class="spec-hud-left ph-status-bar" role="status" aria-live="polite">Initializing Ear of Poseidon hydrophone stream…</div>
@@ -664,16 +676,17 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
   <div id="toast" class="ph-toast" role="status" aria-live="polite" hidden></div>
 </div>
 
-<script src="evidence.js?v=calls4"></script>
+<script src="evidence.js?v=focus1"></script>
 <script src="hud.js?v=latest1"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="sphere3d.js?v=latest1"></script>
-<script src="spectrogram.js?v=latest1"></script>
+<script src="spectrogram.js?v=focus1"></script>
 <script src="coda_dna.js?v=latest1"></script>
-<script src="whale_audio.js?v=latest1"></script>
+<script src="whale_audio.js?v=focus1"></script>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
 <script src="onnx_browser.js?v=latest1"></script>
-<script src="ocean_map.js?v=latest1"></script>
-<script src="app.js?v=calls4"></script>
+<script src="ocean_map.js?v=focus1"></script>
+<script src="replay_focus.js?v=focus1"></script>
+<script src="app.js?v=focus1"></script>
 </body>
 </html>

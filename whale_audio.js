@@ -327,7 +327,9 @@
       if (!this._buffer) return false;
       const ctx = this._ensureContext();
       if (ctx.state === "suspended") {
+        const buffer = this._buffer;
         await ctx.resume();
+        if (this._buffer !== buffer) return false;
       }
 
       const dur = this._buffer.duration;
@@ -1507,9 +1509,11 @@
     const sp = url.searchParams;
 
     if (params.preset !== undefined) {
+      sp.delete("sample");
       if (params.preset) sp.set("preset", String(params.preset));
       else sp.delete("preset");
     }
+    if (params.sample) sp.set("sample", params.sample);
     if (params.offset !== undefined) {
       sp.delete("offset_s");
       if (params.offset !== null && Number.isFinite(Number(params.offset))) {

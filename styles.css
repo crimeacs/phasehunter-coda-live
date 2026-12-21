@@ -613,23 +613,25 @@ a:hover {
 
 .pane-column {
   display: grid;
-  grid-template-rows: 38px minmax(0, 1fr);
+  grid-template-rows: minmax(38px, auto) minmax(0, 1fr);
   background: #030912;
 }
 
 .column-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px;
+  padding: 5px 10px;
   background: #070f19;
   border-bottom: 1px solid var(--border);
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
 .col-entity {
   display: flex;
+  flex: 1 1 330px;
   align-items: center;
   gap: 7px;
   min-width: 0;
@@ -662,6 +664,9 @@ a:hover {
 }
 
 .col-badge {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: 8.5px;
   font-weight: 700;
@@ -671,7 +676,7 @@ a:hover {
   padding: 1px 6px;
   border-radius: var(--radius-sm);
   white-space: nowrap;
-  flex-shrink: 0;
+  flex-shrink: 1;
 }
 
 .col-badge.is-3d {
@@ -684,14 +689,44 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
 }
 
 .eop-vessel-bar {
   display: inline-flex;
+  margin-right: auto;
   align-items: center;
   gap: 4px;
 }
+
+.ping-status {
+  font: 600 9px/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  background: rgba(70, 120, 170, 0.08);
+  color: #bcd1df;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.ping-status::after { content: " ›"; }
+.ping-status:is(:hover, :focus-visible) { border-color: currentColor; }
+.ping-status.ping-warning {
+  color: #ffd283;
+  border-color: rgba(255, 196, 91, 0.4);
+  background: rgba(255, 176, 32, 0.08);
+}
+.latest-whale-banner .ping-status {
+  align-self: flex-start;
+  font-size: 10.5px;
+  padding: 4px 7px;
+}
+.latest-whale-banner .ping-status:has(.ping-timing)::after { content: ""; }
+.ping-timing { display: block; font-weight: 400; margin-top: 1px; }
+.ping-timing::after { content: "\00a0›"; }
+.eop-feed-rhythm.ping-warning { color: #ffd283; }
 
 .eop-vessel-chip {
   font-family: var(--font-mono);
@@ -3046,3 +3081,70 @@ input[type="range"]::-webkit-slider-thumb {
 
 #latestSpectrum { width: 100%; height: 92px; margin: 3px 0 0; }
 #latestSpectrum[hidden] { display: none; }
+
+/* Saved detections keep the instrument, acoustic cue and listening deck together. */
+.latest-jump {
+  width: 100%;
+  display: block;
+  color: #83ffcf;
+  padding: 0 0 2px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 4px;
+  font: 600 11px/1.4 var(--font-mono);
+  cursor: pointer;
+}
+.latest-jump:is(:hover,:focus-visible) { background: #0b2530; border-color: #2a8b82; }
+#latestSpectrum { display: block; height: auto; }
+.focus-bar {
+  position: absolute;
+  inset: 0 12px auto;
+  height: 33px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  color: #cee8f8;
+  font: 600 11px var(--font-mono);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.focus-bar button {
+  flex-shrink: 0;
+  font: inherit;
+  padding: 4px 8px;
+  border: 1px solid #275669;
+  color: #91eaff;
+  background: #071721;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#jumpDetection { color: #83ffcf; border-color: #17574e; }
+.focus-bar button:is(:hover,:focus-visible) { background: #103641; }
+#focusClock { color: #a9c6da; }
+#focusStation { text-overflow: ellipsis; overflow: hidden; }
+#toggleFull { margin-left: auto; }
+.is-band :is(.spec-layers,.spec-hud-left) { display: none; }
+.has-detection .spec-hud-left { display: none; }
+.acoustic-bar:not(.is-band) .focus-bar { left: 42%; right: auto; gap: 5px; }
+.acoustic-bar:not(.is-band) :is(#focusStation, #focusClock) { display: none; }
+@media (min-width: 901px) {
+  .latest-whale-banner { max-height: calc(100% - 66px); overflow-y: auto; }
+}
+@media (max-width: 900px) {
+  .has-detection #mainStage { display: contents; }
+  .has-detection .latest-whale-banner { order: 1; }
+  .has-detection .acoustic-bar { order: 2; grid-template-rows: 158px auto; }
+  .has-detection .pane-map { order: 3; }
+  .has-detection .pane-column { order: 4; }
+  .has-detection .inspector-drawer { z-index: 1600; }
+  .focus-bar { font-size: 10px; gap: 6px; inset-inline: 6px; }
+  .acoustic-bar:not(.is-band) .focus-bar { left: 6px; }
+  #focusClock { display: none; }
+}
+@media (max-width: 519px) {
+  .is-band .focus-bar { height: 45px; flex-wrap: wrap; align-content: center; row-gap: 2px; }
+  .is-band #focusStation { order: 3; flex-basis: 100%; text-align: center; }
+  .focus-bar button { padding: 4px 6px; }
+  .latest-whale-banner .ping-status { font-size: 10px; }
+  .has-detection .acoustic-bar:not(.is-band) .spec-layers { display: none; }
+}

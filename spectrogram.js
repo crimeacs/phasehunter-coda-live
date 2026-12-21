@@ -808,12 +808,13 @@
       var narrow = w < 520;
       var padL = narrow ? 40 : 52;
       var padR = narrow ? 12 : 18;
-      var padT = 28;
-      var padB = 26;
-      var gap = 25;
+      var focused = data && data.focus;
+      var padT = focused ? (narrow ? 50 : 36) : 28;
+      var padB = focused ? 20 : 26;
+      var gap = focused ? 0 : 25;
       var usableH = Math.max(100, h - padT - padB - gap);
-      var specH = Math.round(usableH * 0.625);
-      var probH = Math.max(40, usableH - specH);
+      var specH = focused ? h - padT - padB : Math.round(usableH * 0.625);
+      var probH = focused ? 0 : Math.max(40, usableH - specH);
       var plotW = Math.max(40, w - padL - padR);
       return {
         w: w,
@@ -1571,15 +1572,45 @@
       }
     }
 
+    // The card and the deck share one raster, one physical clock and one peak.
+    // A click-probability ribbon has no meaning on this low-frequency view.
+    function drawCallBand(g, L, d) {
+      var view = d.focus;
+      g.save();
+      g.fillStyle = '#03070c';
+      g.fillRect(0, 0, L.w, L.h);
+      g.drawImage(view.tile, L.plotX0, L.specTop, L.plotW, L.specH);
+      g.font = '10px ui-monospace, monospace';
+      g.fillStyle = '#bcd1df';
+      g.textAlign = 'right';
+      g.fillText(view.high + ' Hz', L.plotX0 - 5, L.specTop + 10);
+      g.fillText(view.low + ' Hz', L.plotX0 - 5, L.specBot - 2);
+      g.fillText(Math.round((view.high + view.low) / 2), L.plotX0 - 5, L.specTop + L.specH / 2 + 3);
+      g.textAlign = 'center';
+      var ticks = L.narrow ? 3 : 6;
+      for (var i = 0; i <= ticks; i++) {
+        var t = i * d.durationS / ticks, x = xOfTime(t);
+        g.fillStyle = 'rgba(178,226,249,.16)';
+        g.fillRect(x, L.specTop, 1, L.specH);
+        g.fillStyle = '#bcd1df';
+        g.fillText(Number(t.toFixed(2)) + ' s', x, L.specBot + 14);
+      }
+      g.fillStyle = 'rgba(111,255,209,.8)';
+      g.fillRect(xOfTime(view.time), L.specTop, 1, L.specH);
+      global.ReplayFocus.mark(g, view, d.durationS, L.plotX0, L.specTop, L.plotW, L.specH);
+      g.restore();
+    }
+
     function rebuildStaticLayer() {
       staticDirty = false;
       if (!staticCtx || !layout || cssW <= 0 || cssH <= 0) return;
-      if (tileDirty) buildSpectrogramTile();
+      if (tileDirty && !(data && data.focus)) buildSpectrogramTile();
 
       staticCanvas.width = canvas.width;
       staticCanvas.height = canvas.height;
       staticCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      if (data && data.focus) return drawCallBand(staticCtx, layout, data);
       drawBackgroundFrame(staticCtx, layout);
 
       if (data && opts.showSpectrogram !== false) {
@@ -2210,7 +2241,7 @@
         ['t', info.t.toFixed(3) + ' s', '#e2e8f0']
       ];
       if (info.f !== null) {
-        rows.push(['f', (info.f / 1000).toFixed(2) + ' kHz', '#5eead4']);
+        rows.push(['f', data.focus ? info.f.toFixed(1) + ' Hz' : (info.f / 1000).toFixed(2) + ' kHz', '#5eead4']);
       }
       if (data.clickProb.length) rows.push(['Click', info.pClick.toFixed(3), '#22d3ee']);
       if (data.codaProb.length) rows.push(['Start', info.pCoda.toFixed(3), '#34d399']);
@@ -2520,9 +2551,16 @@
     scheduleRender();
 
     return {
-      setData: function (nextData) {
+      setData: function (nextData, focus) {
         if (destroyed) return;
         data = normalizeData(nextData);
+        if (data && focus && focus.tile) {
+          data.focus = focus;
+          data.minHz = focus.low;
+          data.maxHz = focus.high;
+          data.clicks = data.codas = data.codaStarts = data.clickProb = data.codaProb = [];
+        }
+        layout = computeLayout(cssW, cssH);
         lastPlayheadS = null;
         clearRipples();
         highlightedCodaIdx = -1;

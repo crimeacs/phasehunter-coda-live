@@ -42,20 +42,85 @@
       ? "No vessel flag" : "Vessel unknown";
   }
 
-  function validGroup(group) {
-    if (!group || group.multi_whale_overlap) return false;
+  // Only the server can associate a ping train with a particular detector.
+  // A separate band can contain a genuine call in the same recording.
+  function blockedBySonar(item, key) {
+    var blocked = item && item.sonar && item.sonar.blocked;
+    return Array.isArray(blocked) && blocked.includes(key);
+  }
+  function mergeSonar(primary, fallback) {
+    if (!primary || !fallback) return primary || fallback;
+    var blocked = [primary, fallback].flatMap(function (s) {
+      return Array.isArray(s.blocked) ? s.blocked : [];
+    });
+    var priority = ["unavailable", "none", "possible", "flagged"];
+    var preferred = priority.indexOf(primary.status) >= priority.indexOf(fallback.status) ? primary : fallback;
+    return Object.assign({}, preferred,
+      {blocked: Array.from(new Set(blocked))});
+  }
+  function sonar(item) {
+    var s = item && item.sonar;
+    var valid = s && s.version === "sonar-1" && ["none","possible","flagged"].includes(s.status);
+    var status = valid ? s.status : "unavailable";
+    var value = valid ? score(s.score) : null;
+    var labels = {flagged:"Sonar-like pings", possible:"Possible pings", none:"No ping flag",
+      unavailable:"Sonar check unavailable"};
+    var label = labels[status];
+    var compact = label + (value === null ? "" : " " + format(value));
+    var summary = label + (value === null ? "" : " · Interference score " + format(value));
+    var details = [summary];
+    var alert = status === "possible" || status === "flagged";
+    if (alert) {
+      var band = s.band_hz;
+      if (Array.isArray(band) && band.length === 2 && band.every(Number.isFinite) &&
+          band[0] >= 0 && band[1] > band[0]) {
+        details.push("Strongest band " + band.join("–") + " Hz");
+      }
+      if (Number.isFinite(s.peak_hz) && s.peak_hz > 0) details.push("Peak " + s.peak_hz + " Hz");
+      if (Number.isInteger(s.repetitions) && s.repetitions > 1) details.push(s.repetitions + " peaks");
+      if (Number.isFinite(s.period_s) && s.period_s > 0) details.push("Interval " + s.period_s + " s");
+      if (score(s.waveform_match) !== null) details.push("Waveform match " + format(s.waveform_match));
+      if (Number.isInteger(s.context_windows) && s.context_windows > 0) {
+        details.push(s.context_windows + (s.context_windows === 1 ? " window" : " windows"));
+      }
+      if (Number.isFinite(s.span_s) && s.span_s > 0) details.push("Time span " + s.span_s + " s");
+      if (Array.isArray(s.mask_retained) && s.mask_retained.length) {
+        details.push("Call passed both checks with the ping band filtered out");
+      }
+      details.push("Source unverified");
+    }
+    var blocked = Object.keys(callNames).concat("coda").filter(function (key) {
+      return blockedBySonar(item, key);
+    });
+    if (blocked.length) details.push("Alerts withheld · " + blocked.join(", "));
+    return {compact:compact, summary:summary, detail:details.join(" · "), status:status,
+      alert:alert || blocked.length > 0, blocked:blocked};
+  }
+
+  function groupStart(group) {
+    if (!group || group.multi_whale_overlap) return;
     var times = group.click_times_s || (group.clicks || []).map(function (c) { return c.t; });
-    if (!Array.isArray(times) || times.length < 3) return false;
+    if (!Array.isArray(times) || times.length < 3) return;
     // The server may validate a triplet inside a longer group with echoes.
     // Keep the group if any accepted start has two valid successive gaps.
     var starts = group.accepted_starts_s;
     function validGap(dt) { return dt >= 0.012 - 1e-8 && dt <= 0.650 + 1e-8; }
-    return times.some(function (t, i) {
+    return times.find(function (t, i) {
       if (i + 2 >= times.length || !times.slice(i, i + 3).every(Number.isFinite) || t < 0) return false;
       if (starts !== undefined && (!Array.isArray(starts) ||
           !starts.some(function (s) { return Number.isFinite(s) && Math.abs(s - t) <= 0.0001; }))) return false;
       return validGap(times[i + 1] - t) && validGap(times[i + 2] - times[i + 1]);
     });
+  }
+
+  function validGroup(group) {
+    return Number.isFinite(groupStart(group));
+  }
+  function firstCodaStart(item) {
+    var starts = (item.codas || []).map(groupStart).filter(function (t) {
+      return Number.isFinite(t) && t < item.duration_s;
+    });
+    return starts.length ? Math.min.apply(null, starts) : null;
   }
 
   // The local ONNX preview has no server-side second stage. Show only aligned
@@ -93,7 +158,8 @@
   }
   function isCandidate(item) {
     var r = item && item.detection_review;
-    return Boolean(r && !excluded(item) && r.status === "candidate" && r.coda_candidate === true &&
+    return Boolean(r && !excluded(item) && !blockedBySonar(item, "coda") &&
+      r.status === "candidate" && r.coda_candidate === true &&
       item.inference_engine !== "onnx_browser" &&
       (Array.isArray(item.codas) ? item.codas.some(validGroup) : item.n_codas > 0 && item.n_clicks >= 3));
   }
@@ -106,7 +172,7 @@
       calls.scores && calls.thresholds && Array.isArray(calls.review_only) ? calls : null;
   }
   function reviewOnly(item, calls, species) {
-    return calls.review_only.includes(species) || (species === "right" &&
+    return blockedBySonar(item, species) || calls.review_only.includes(species) || (species === "right" &&
       /^(ooi_|orcasound_|mbari_|s08_hiceas|haro)/.test(item.preset || ""));
   }
   function verifiedVote(item, species) {
@@ -188,7 +254,10 @@
       var x = a.whale_calls.humpback_extension, y = b.whale_calls.humpback_extension;
       return x.vote === y.vote && x.offset_s === y.offset_s && x.guard_score === y.guard_score;
     }
-    return first.kind !== "call" || verifiedVote(a, first.species) === verifiedVote(b, first.species);
+    if (first.kind !== "call") return true;
+    var left = a.whale_calls.verification[first.species];
+    var right = b.whale_calls.verification[first.species];
+    return left.vote === right.vote && (left.offset_s == null || left.offset_s === right.offset_s);
   }
   function recordingUtc(item) {
     if (!item || !Number.isFinite(Date.parse(item.recording_utc))) return "";
@@ -199,6 +268,7 @@
     if (hit) return hit.kind === "call" ? hit.name + " call candidate" : "Coda candidate";
     if (item.human_label === "false_positive") return "Labeled false positive";
     if (item.duplicate_excluded) return "Recording excluded from candidates";
+    if (sonar(item).blocked.length) return "Possible interference · alerts withheld";
     if (item.inference_engine === "onnx_browser" && (item.codas || []).length) return "Local rhythm preview";
     var status = (item.detection_review || {}).status;
     if (status === "vessel_review") return item.detection_review.coda_candidate ? "Vessel flag · candidate withheld" : "Vessel flag · no candidate";
@@ -213,7 +283,8 @@
     var hit = detection(item);
     var call = hit && hit.kind === "call", candidate = hit && hit.kind === "coda";
     var starts = (item.coda_starts || []).length, rhythms = (item.codas || []).length;
-    var notes = callNotes(item).concat([
+    var screen = sonar(item);
+    var notes = [screen.detail].concat(callNotes(item), [
       "Click peak " + format(s.click) + " · Start peak " + format(s.start),
       "Coda presence " + format(s.presence) + " · Review score " + format(s.model),
       vessel(item) + " · Species unverified"
@@ -223,7 +294,8 @@
       headline: headline(item),
       category: call ? "call_candidate" : candidate ? "coda_candidate" : (local ? "local_preview" : "unverified"),
       confidence_label: "Species unverified",
-      summary: call ? "Call score " + format(hit.score) + " meets the " + format(hit.threshold) +
+      summary: !hit && screen.blocked.length ? "Possible ping interference limits alerts in this clip. Listen to check the source." :
+        call ? "Call score " + format(hit.score) + " meets the " + format(hit.threshold) +
         " cutoff. Listen to check the species." : starts + (starts === 1 ? " proposed start · " : " proposed starts · ") +
         rhythms + (local ? " local " : " candidate ") + (rhythms === 1 ? "rhythm. " : "rhythms. ") +
         (candidate ? "Listen to the clip to check the source." :
@@ -240,6 +312,7 @@
     if (data.inference_engine === "onnx_browser") {
       delete data.detection_review;
       delete data.whale_calls;
+      delete data.sonar;
       data.codas = localGroups(data.clicks, data.coda_starts, data.max_p_coda_present);
     } else {
       data.codas = isCandidate(data) && Array.isArray(data.codas) ? data.codas.filter(validGroup) : [];
@@ -269,7 +342,8 @@
       (!item.recording_utc || !data.recording_utc || Date.parse(data.recording_utc) === Date.parse(item.recording_utc)) &&
       (item.offset_s == null || data.offset_s === item.offset_s));
   }
-  root.WhaleReview = {scores: scores, format: format, vessel: vessel, isCandidate: isCandidate,
+  root.WhaleReview = {firstCodaStart: firstCodaStart, scores: scores, format: format, vessel: vessel, sonar: sonar,
+    blockedBySonar: blockedBySonar, mergeSonar: mergeSonar, isCandidate: isCandidate,
     headline: headline, interpret: interpret, prepare: prepare, localGroups: localGroups,
     excluded: excluded, detection: detection, sameDetection: sameDetection, callNotes: callNotes, recordingUtc: recordingUtc,
     replayId: replayId, matchesReplay: matchesReplay, featured: featured};

@@ -176,6 +176,7 @@
       sample_id: data.dataset_sample_id || data.sample_id || null,
       detection_review: data.detection_review,
       whale_calls: data.whale_calls,
+      sonar: data.sonar,
       secondary_min: data.secondary_min,
       duplicate_excluded: data.duplicate_excluded,
       recording_utc: data.recording_utc,
@@ -302,6 +303,7 @@
       decoderCategoryBadge: $("decoderCategoryBadge"),
       decoderConfidencePill: $("decoderConfidencePill"),
       vesselGuardBar: $("vesselGuardBar"),
+      sonarStatus: $("sonarStatus"),
       vesselStatusPill: $("vesselStatusPill"),
       aisMapLink: $("aisMapLink"),
       shipArrivalPanel: $("shipArrivalPanel"),
@@ -395,6 +397,7 @@
       latestWhaleHeadline: $("latestWhaleHeadline"),
       latestWhaleSub: $("latestWhaleSub"),
       latestWhaleNote: $("latestWhaleNote"),
+      latestSonar: $("latestSonar"),
       latestBannerPlayBtn: $("latestBannerPlayBtn"),
       latestFastBtn: $("latestFastBtn"),
       latestBannerArchiveBtn: $("latestBannerArchiveBtn"),
@@ -454,6 +457,7 @@
       songPlaying: false,
       songAudioEl: null,
       songAudioB64: null,
+      replayFocus: null,
       latestWhale: null,
       latestWhaleSampleId: null,
       latestWhaleBusy: false,
@@ -535,7 +539,8 @@
     if (root.EarOceanMap && typeof root.EarOceanMap.createMap === "function" && els.oceanMap) {
       oceanMap = root.EarOceanMap.createMap(els.oceanMap, {
         onSelectPreset: function (p) {
-          selectPreset(p, 0);
+          if (state.replayFocus && root.EarOceanMap.mapKey(state.data.preset) === p) jumpToDetection();
+          else selectPreset(p, 0);
         },
         cursorEl: els.mapCursorReadout,
         rosterEl: els.mapRosterList,
@@ -602,6 +607,7 @@
       }
       setTimeout(function () {
         if (oceanMap && typeof oceanMap.invalidateSize === "function") oceanMap.invalidateSize();
+        frameInstrument();
         if (sphere && typeof sphere.resize === "function") sphere.resize();
         if (spectrogram && typeof spectrogram.resize === "function") spectrogram.resize();
       }, 60);
@@ -679,7 +685,17 @@
       }
     }
 
+    function replayStation(data) {
+      var station = HUD && HUD.getStation(data);
+      // Only use an instrument ID supplied with the clip or fixed by this
+      // hydrophone preset. A variable OBS feed can switch between sensors.
+      var fixed = data.preset === "ooi_slope_live" || data.preset === "ooi_axial_live";
+      var ref = data.ref_des || (fixed && station && station.refDes);
+      return (data.station_name || data.preset) + (ref ? " · " + ref.split("/").pop() : "");
+    }
+
     function updateColumnTelemetry(data, codas, station, loc) {
+      showSonarStatus(els.sonarStatus, data);
       var presetId = data && data.is_upload ? "upload" : ((data && data.preset) || state.preset);
       var meta = STATION_HUMAN_META[presetId] || null;
       var interp = (data && data.interpretation && typeof data.interpretation === "object")
@@ -691,6 +707,7 @@
         var titleTxt = data && data.is_upload
           ? ("Uploaded Audio · " + (data.filename || data.source_label || "Custom WAV"))
           : ((meta && meta.title) || (data && data.station_name) || (station && station.shortTitle) || presetId);
+        if (data.replayed_sample) titleTxt = replayStation(data);
         els.columnStationTitle.textContent = titleTxt;
         els.columnStationTitle.title = titleTxt + " — Double-click or press C to copy shareable permalink";
       }
@@ -768,9 +785,11 @@
     }
 
     function copySharePermalink() {
-      var url = root.location.origin + root.location.pathname + "?preset=" + encodeURIComponent(state.preset) + "&offset=" + encodeURIComponent(state.offsetS);
+      var query = "?preset=" + encodeURIComponent(state.preset) + (state.replayFocus
+        ? "&sample=" + encodeURIComponent(state.data.sample_id) : "&offset=" + encodeURIComponent(state.offsetS));
+      var url = root.location.origin + root.location.pathname + query;
       var onCopied = function () {
-        showToast("Copied permalink: ?preset=" + state.preset + "&offset=" + state.offsetS, "ok");
+        showToast("Copied permalink " + query, "ok");
       };
       var fallbackCopy = function () {
         try {
@@ -820,15 +839,13 @@
         onSelectWhale: syncWhaleRoster,
         onSelectClick: function (clickRaw) {
           if (clickRaw && typeof clickRaw.t === "number" && isFinite(clickRaw.t)) {
-            engine.seek(clickRaw.t);
+            seekTrack(clickRaw.t);
             syncPlayhead(clickRaw.t);
             showToast("Seeked to click at +" + clickRaw.t.toFixed(2) + "s", "ok");
           }
         }
       });
-      sphere.setPlayheadGetter(function () {
-        return engine.getCurrentTime();
-      });
+      sphere.setPlayheadGetter(trackTime);
     }
 
     // ---- Per-Whale Turn-Taking Lanes ----
@@ -938,7 +955,7 @@
       var best = null;
       lane.clicks.forEach(function (c) { if (!best || Math.abs(c.t - tS) < Math.abs(best.t - tS)) best = c; });
       if (!best) return;
-      engine.seek(best.t);
+      seekTrack(best.t);
       syncPlayhead(best.t);
     }
 
@@ -1271,25 +1288,24 @@
         showCodas: true,
         tooltipEl: els.plotTooltip,
         onSeek: function (tS) {
-          engine.seek(tS);
+          seekTrack(tS);
           syncPlayhead(tS);
         },
         onSelectCoda: function (coda, idx) {
           handleLoopCodaByIndex(idx, coda);
         },
-        onSelectRange: function (startS, endS) {
-          handleLoopRange(startS, endS, -1);
+        onSelectRange: function (range) {
+          handleLoopRange(range.start_s, range.end_s, -1);
         }
       });
-      spectrogram.setPlayheadGetter(function () {
-        return engine.getCurrentTime();
-      });
+      spectrogram.setPlayheadGetter(trackTime);
     }
 
     // ---- Playhead Sync (60fps across Sphere3D, Spectrogram, CodaDNA, Timecode) ----
     function syncPlayhead(tS, durS) {
       var dur = typeof durS === "number" && isFinite(durS) && durS > 0 ? durS : state.durationS;
       var formatted = formatTimecode(tS, dur);
+      renderPreview(tS);
       if (els.timecode) {
         els.timecode.textContent = formatted;
       } else if (els.timeDisplay) {
@@ -1312,7 +1328,7 @@
     }
 
     engine.onTimeUpdate(function (tS, durS) {
-      syncPlayhead(tS, durS);
+      if (!state.sofarPlaying) syncPlayhead(tS * playbackScale(), durS * playbackScale());
     });
 
     engine.onCodaCross(function (marker) {
@@ -1336,7 +1352,7 @@
         els.playBtn.setAttribute("aria-pressed", st.playing ? "true" : "false");
       }
 
-      if (els.latestBannerPlayBtn && state.latestWhaleSampleId) {
+      if (els.latestBannerPlayBtn && state.replayFocus) {
         els.latestBannerPlayBtn.textContent = st.playing ? "❚❚ Pause" : "▶ Listen";
       }
       if (els.listenLatestBtn && !state.pendingLatest) {
@@ -1541,9 +1557,10 @@
       }
       stopSongAudio();
       stopSofarAudio();
+      if (engine.isPlaying()) engine.pause();
       try {
         var audio = new Audio("data:audio/wav;base64," + state.songAudioB64);
-        audio.volume = els.volumeSlider ? Math.max(0, Math.min(1, Number(els.volumeSlider.value) || 0.85)) : 0.85;
+        audio.volume = els.volumeSlider ? Math.max(0, Math.min(1, Number(els.volumeSlider.value))) : 0.85;
         state.songAudioEl = audio;
         state.songPlaying = true;
         updateSongPlayBtn();
@@ -1562,6 +1579,7 @@
         var p = audio.play();
         if (p && typeof p.catch === "function") {
           p.catch(function (err) {
+            if (state.songAudioEl !== audio) return;
             stopSongAudio();
             showToast("Isolated song playback blocked: " + (err && err.message ? err.message : "click again"), "error");
           });
@@ -1866,6 +1884,9 @@
     }
 
     function stopSofarAudio() {
+      var restore = state.sofarPlaying;
+      if (state.fastFrame) cancelAnimationFrame(state.fastFrame);
+      state.fastFrame = null;
       if (state.sofarAudioEl) {
         try {
           state.sofarAudioEl.onended = null;
@@ -1878,6 +1899,7 @@
       state.sofarPlaying = false;
       state.sofarLoopCount = 0;
       updateSofarPlayBtn();
+      if (restore) syncPlayhead(trackTime(), state.durationS);
     }
 
     function toggleSofarAudio() {
@@ -1891,11 +1913,13 @@
       }
       stopSofarAudio();
       stopSongAudio();
+      if (engine.isPlaying()) engine.pause();
       try {
         var audio = new Audio("data:audio/wav;base64," + state.sofarAudioB64);
-        audio.volume = els.volumeSlider ? Math.max(0, Math.min(1, Number(els.volumeSlider.value) || 0.85)) : 0.85;
+        audio.volume = els.volumeSlider ? Math.max(0, Math.min(1, Number(els.volumeSlider.value))) : 0.85;
         state.sofarAudioEl = audio;
         state.sofarPlaying = true;
+        followFastAudio();
         state.sofarLoopCount = 1;
         updateSofarPlayBtn();
 
@@ -1906,7 +1930,7 @@
             updateSofarPlayBtn();
             audio.currentTime = 0;
             audio.play().catch(function () {
-              stopSofarAudio();
+              if (state.sofarAudioEl === audio) stopSofarAudio();
             });
           } else {
             stopSofarAudio();
@@ -1921,6 +1945,7 @@
         var p = audio.play();
         if (p && typeof p.catch === "function") {
           p.catch(function (err) {
+            if (state.sofarAudioEl !== audio) return;
             stopSofarAudio();
             showToast("10× SOFAR playback blocked: " + (err && err.message ? err.message : "click again"), "error");
           });
@@ -2088,6 +2113,9 @@
       state.sofarAudioB64 = infra && typeof infra.audio_10x_wav_b64 === "string" && infra.audio_10x_wav_b64.length > 0
         ? infra.audio_10x_wav_b64
         : null;
+
+      if (data.replayed_sample && state.sofarAudioB64 &&
+          !root.ReplayFocus.lowSamples(state.sofarAudioB64, data.duration_s)) state.sofarAudioB64 = null;
 
       var pulses = infra && Array.isArray(infra.pulse_times_s) ? infra.pulse_times_s : [];
       var nPulses = pulses.length || (infra && typeof infra.n_pulses === "number" ? infra.n_pulses : 0);
@@ -2688,9 +2716,10 @@
 
       // Optimistic local update
       state.localLabels[item.id] = effective;
-      if (state.latestWhaleSampleId && state.latestWhaleSampleId === Review.replayId(item) &&
+      if (state.replayFocus && state.data.sample_id === Review.replayId(item) &&
           (effective === "false_positive" || effective === "vessel")) {
         state.latestWhaleSampleId = null;
+        clearDetection();
         dismissLatestBanner();
       }
       if (state.pendingLatest && Review.replayId(state.pendingLatest) === Review.replayId(item) &&
@@ -2746,11 +2775,14 @@
         if (!it) continue;
         if (/^det_seed_/.test(it.id)) continue;
         var key = (it.inference_engine || "server") + ":" + (Review.replayId(it) || it.id);
+        if (seen[key]) {
+          seen[key].sonar = Review.mergeSonar(seen[key].sonar, it.sonar);
+          continue;
+        }
         if (it.id && seen["id:" + it.id]) continue;
-        if (seen[key]) continue;
-        if (it.id) seen["id:" + it.id] = true;
-        seen[key] = true;
         var copy = Object.assign({}, it);
+        if (it.id) seen["id:" + it.id] = true;
+        seen[key] = copy;
         if (copy.id && Object.prototype.hasOwnProperty.call(state.localLabels, copy.id)) {
           copy.human_label = state.localLabels[copy.id];
         }
@@ -2777,6 +2809,7 @@
         if (filterKey === "live") return Boolean(it.is_live || LIVE_PRESETS[it.preset]);
         if (filterKey === "verified") return it.human_label === "confirmed" || it.human_label === "false_positive" || it.human_label === "vessel";
         if (filterKey === "vessels") return Review.vessel(it) === "Vessel flagged";
+        if (filterKey === "pings") return Review.sonar(it).alert;
         return true;
       });
     }
@@ -2804,6 +2837,7 @@
         empty.className = "eop-feed-empty";
         empty.textContent = state.feedMinPresence > 0
           ? ("No clips match this filter. Lower the minimum score or switch tabs.")
+          : state.feedFilter === "pings" ? "No ping flags in the current list."
           : (state.feedFilter === "verified"
             ? "No labeled clips in view. Use ✓, ✕ or 🚢 to label a clip."
             : (state.feedFilter === "vessels"
@@ -2890,7 +2924,10 @@
           var count = Review.isCandidate(item) ? item.n_codas : 0;
           rhy.textContent = (item.n_clicks || 0) + (item.n_clicks === 1 ? " pick · " : " picks · ") + count + (count === 1 ? " candidate" : " candidates");
           if (hit && hit.kind === "call") rhy.textContent = "Call cutoff " + Review.format(hit.threshold);
-          rhy.title = "Species unverified · " + Review.vessel(item);
+          var screen = Review.sonar(item);
+          if (screen.alert) rhy.classList.add("ping-warning");
+          rhy.textContent += " · " + screen.compact;
+          rhy.title = "Species unverified · " + Review.vessel(item) + " · " + screen.detail;
           meanCol.appendChild(headRow);
           meanCol.appendChild(rhy);
 
@@ -3022,6 +3059,8 @@
       if (bgRevalidateController) bgRevalidateController.abort();
       if (radio.isActive()) radio.stop({ pauseAudio: true });
       if (engine.isPlaying()) engine.pause();
+      stopSongAudio();
+      stopSofarAudio();
       setLiveModeState(false);
       state.loading = false;
       if (els.runBtn) els.runBtn.disabled = false;
@@ -3034,6 +3073,7 @@
         throw new Error("Saved clip did not match this entry. Playback canceled.");
       }
       if (item.duplicate_excluded) payload.duplicate_excluded = true;
+      payload.sonar = Review.mergeSonar(payload.sonar, item.sonar);
       if (item.human_label === "vessel" || item.human_label === "false_positive") payload.human_label = item.human_label;
       if (Review.detection(item) && !Review.sameDetection(item, payload)) {
         throw new Error("The saved recording has a different detection or score.");
@@ -3042,16 +3082,39 @@
           Boolean(item.is_live) !== Boolean(payload.is_live))) {
         throw new Error("The saved clip did not match the featured detection.");
       }
+      // Decode first. A slow or broken replay must never put the previous
+      // instrument's audio under a new station label or move a newer playhead.
+      var buffer = await engine.decodeBase64Wav(payload.audio_wav_b64);
+      if (reqId !== state.requestSeq) return;
+      var scale = payload.audio_time_compression_x === 10 ? 10 : 1;
+      if (!Number.isFinite(payload.duration_s) || Math.abs(buffer.duration * scale - payload.duration_s) > .05) {
+        throw new Error("Saved audio duration did not match this recording.");
+      }
+      var hit = Review.detection(payload);
+      var cue = await root.ReplayFocus.build(payload, hit, buffer);
+      if (hit && !cue) throw new Error("The detection time falls outside this recording.");
+      if (reqId !== state.requestSeq) return;
       state.activeMomentKey = null;
       if (!payload.recording_utc && Review.recordingUtc(item)) payload.recording_utc = item.recording_utc;
       state.preset = payload.preset;
       state.offsetS = payload.offset_s || 0;
       state.latestWhaleSampleId = latest ? id : null;
+      var url = new URL(root.location.href);
+      if (url.searchParams.has("sample") && (url.searchParams.get("sample") !== id || latest)) {
+        root.writeUrlParams({preset:state.preset, offset:null, sample:latest ? null : id});
+      }
       syncPresetUI(state.preset, state.offsetS);
-      syncTheaterTabs(state.preset);
-      await applyPayload(payload, { autoplay: autoplay, skipFeedRefresh: true });
-      if (latest && reqId === state.requestSeq) {
-        renderLatestWhaleBanner(Object.assign({}, item, {recording_utc: payload.recording_utc}));
+      await applyPayload(payload, { replayAudio: buffer, skipFeedRefresh: true });
+      if (reqId !== state.requestSeq) return;
+      if (cue) {
+        installDetection(cue);
+        renderLatestWhaleBanner(state.data);
+        renderPreview(cue.time);
+        revealDetection();
+      }
+      if (autoplay) {
+        try { await togglePlayback(); }
+        catch (_) { showToast("Select Listen to play this recording.", "error"); }
       }
     }
 
@@ -3117,7 +3180,9 @@
         spectrogram.setLoopRange({ start_s: s, end_s: e });
         if (state.loopingCodaIdx >= 0) spectrogram.highlightCoda(state.loopingCodaIdx);
       }
-      engine.loopSegment(s, e).catch(function (err) {
+      if (state.sofarPlaying) stopSofarAudio();
+      if (state.songPlaying) stopSongAudio();
+      engine.loopSegment(s / playbackScale(), e / playbackScale()).catch(function (err) {
         showToast("Playback blocked: " + (err && err.message ? err.message : "click Play"), "error");
       });
     }
@@ -3152,8 +3217,8 @@
       onSelectCoda: function (coda, idx) {
         if (!coda) return;
         if (spectrogram) spectrogram.highlightCoda(idx);
-        engine.seek(coda.t_start);
-        engine.play(coda.t_start).catch(function () {});
+        seekTrack(coda.t_start);
+        engine.play(coda.t_start / playbackScale()).catch(function () {});
       },
       onLoopCoda: function (info) {
         if (!info) {
@@ -3171,7 +3236,7 @@
         }
       },
       onSeek: function (tS) {
-        engine.seek(tS);
+        seekTrack(tS);
         syncPlayhead(tS);
       }
     };
@@ -3220,6 +3285,8 @@
     async function applyPayload(data, opts) {
       opts = opts || {};
       var rawPayload = data;
+      var sequence = state.requestSeq;
+      clearDetection();
       data = Review.prepare(data);
       if (data.inference_engine === "onnx_browser" || !data.replayed_sample ||
           !state.latestWhaleSampleId || data.sample_id !== state.latestWhaleSampleId) {
@@ -3418,7 +3485,9 @@
         }
         if (!opts.skipEngineLoad) {
           try {
-            await engine.loadBase64Wav(data.audio_wav_b64, data);
+            var decoded = opts.replayAudio || await engine.decodeBase64Wav(data.audio_wav_b64);
+            if (state.data !== data || sequence !== state.requestSeq) return;
+            engine.loadAudioBuffer(decoded, data);
             if (opts.autoplay) {
               await engine.play(0);
             }
@@ -3428,7 +3497,7 @@
         }
       }
 
-      syncPlayhead(engine.getCurrentTime(), state.durationS);
+      syncPlayhead(trackTime(), state.durationS);
       syncAudioDeckUI(engine.getState());
 
       var nClicks = Array.isArray(data.clicks) ? data.clicks.length : 0;
@@ -3612,6 +3681,7 @@
       state.preset = preset;
       state.offsetS = off;
       state.latestWhaleSampleId = null;
+      clearDetection();
       dismissLatestBanner();
       if (isLive) state.preferredLivePreset = preset;
       syncPresetUI(preset, off);
@@ -3921,9 +3991,10 @@
       var sample = Object.prototype.hasOwnProperty.call(info, "latest_candidate")
         ? info.latest_candidate : info.latest_clean_live;
       if (!Review.featured(sample, info.featured_min_score)) return null;
+      var hit = Review.detection(sample);
       var veto = state.feedItems.some(function (row) {
         return Review.replayId(row) === Review.replayId(sample) &&
-          Review.excluded(row);
+          (Review.excluded(row) || Review.blockedBySonar(row, hit.species || hit.kind));
       });
       return veto ? null : sample;
     }
@@ -3934,80 +4005,172 @@
         date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     }
 
-    // The saved 10× PCM track contains physical 400 Hz samples stamped at 4 kHz.
-    // Use its physical clock so the low sweep is visible alongside the 2–24 kHz panel.
-    function renderLatestSpectrum(hit) {
-      var canvas = $("latestSpectrum");
-      canvas.hidden = true;
-      if (!hit || !["blue","fin"].includes(hit.species) || !state.sofarAudioB64) return;
-      var raw;
-      try { raw = atob(state.sofarAudioB64); } catch (_) { return; }
-      if (raw.length < 364 || raw.slice(0,4) !== "RIFF" || raw.slice(8,12) !== "WAVE") return;
-      var bytes = Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
-      var data = new DataView(bytes.buffer);
-      if (data.getUint16(20,true) !== 1 || data.getUint16(22,true) !== 1 ||
-          data.getUint32(24,true) !== 4000 || data.getUint16(34,true) !== 16) return;
-      var at = 12;
-      while (at + 8 <= raw.length && raw.slice(at,at+4) !== "data") {
-        var size = data.getUint32(at+4,true);
-        at += 8 + size + (size % 2);
+    function playbackScale() {
+      return state.data && state.data.audio_time_compression_x === 10 ? 10 : 1;
+    }
+
+    function trackTime() {
+      return state.sofarPlaying && state.sofarAudioEl
+        ? state.sofarAudioEl.currentTime * 10 : engine.getCurrentTime() * playbackScale();
+    }
+
+    function seekTrack(t) {
+      if (state.sofarPlaying) stopSofarAudio();
+      if (state.songPlaying) stopSongAudio();
+      engine.seek(t / playbackScale());
+    }
+
+    function togglePlayback() {
+      if (state.sofarPlaying) stopSofarAudio();
+      if (state.songPlaying) stopSongAudio();
+      var cue = state.replayFocus;
+      if (!engine.isPlaying() && cue && !engine.getLoopState().active &&
+          (Math.abs(trackTime() - cue.time) < .001 || trackTime() >= state.durationS - .005)) {
+        // Give the ear a short lead-in so the rising edge isn't cut off.
+        return engine.play(Math.max(0, cue.time - .5) / playbackScale());
       }
-      if (at + 8 > raw.length) return;
-      var count = Math.floor(Math.min(raw.length-at-8,data.getUint32(at+4,true))/2);
-      if (count < 160 || count > 24000) return;
-      var pcm = new Float32Array(count);
-      for (var i = 0; i < count; i++) pcm[i] = data.getInt16(at+8+2*i,true)/32768;
-      var top = hit.species === "fin" ? 40 : 90;
-      var cols = 288, rows = 64, n = 160, peak = 0;
-      var power = new Float32Array(cols*rows);
-      var real = new Float32Array(n), imag = new Float32Array(n);
-      for (var r = 0; r < rows; r++) {
-        var hz = top - (top-10)*r/(rows-1);
-        for (var j = 0; j < n; j++) {
-          var w = .5 - .5*Math.cos(2*Math.PI*j/(n-1));
-          real[j] = w*Math.cos(2*Math.PI*hz*j/400);
-          imag[j] = w*Math.sin(2*Math.PI*hz*j/400);
-        }
-        for (var col = 0; col < cols; col++) {
-          var start = Math.round(col*(count-1)/(cols-1)) - n/2;
-          var a=0, b=0;
-          for (var k=Math.max(0,-start); k<Math.min(n,count-start); k++) {
-            a += pcm[start+k]*real[k];
-            b += pcm[start+k]*imag[k];
-          }
-          power[r*cols+col] = a*a+b*b;
-          peak = Math.max(peak,a*a+b*b);
-        }
-      }
-      if (!peak) return;
-      var tile = document.createElement("canvas");
-      tile.width = cols;
-      tile.height = rows;
-      var ctx = tile.getContext("2d"), out = canvas.getContext("2d");
-      if (!ctx || !out) return;
-      var pixels = ctx.createImageData(cols,rows);
-      for (var h=0; h<power.length; h++) {
-        var v = Math.max(0,1+Math.log10(Math.max(1e-9,power[h]/peak))/3.4);
-        pixels.data[4*h]   = 4 + 250*Math.pow(v,4);
-        pixels.data[4*h+1] = 14 + 242*Math.pow(v,1.65);
-        pixels.data[4*h+2] = 35 + 196*v;
-        pixels.data[4*h+3] = 255;
-      }
-      ctx.putImageData(pixels,0,0);
+      return engine.toggle();
+    }
+
+    function cueText(cue) {
+      return cue.label + (cue.tile ? " ≈ " + cue.time.toFixed(1) : " · " + cue.time.toFixed(2)) + " s";
+    }
+
+    function renderPreview(t) {
+      var cue = state.replayFocus, canvas = $("latestSpectrum");
+      if (!cue || !cue.tile || canvas.hidden || els.latestWhaleBanner.hidden) return;
+      var out = canvas.getContext("2d");
       out.clearRect(0,0,748,184);
-      out.drawImage(tile,86,0,660,146);
+      out.drawImage(cue.tile,86,0,660,146);
       out.fillStyle = "#bcd1df";
       out.font = "21px monospace";
       out.textAlign = "right";
-      out.fillText(top+" Hz",76,19);
-      out.fillText("10 Hz",76,144);
-      out.fillText((count/400).toFixed(1)+" s",744,174);
+      out.fillText(cue.high+" Hz",76,19);
+      out.fillText(cue.low+" Hz",76,144);
+      out.fillText(state.durationS.toFixed(1)+" s",744,174);
       out.textAlign = "left";
       out.fillText("0 s",86,174);
       out.textAlign = "center";
-      out.fillText((count/800).toFixed(1)+" s",416,174);
-      canvas.setAttribute("aria-label","Spectrogram of this recording from 10 to "+top+" Hz over "+(count/400).toFixed(1)+" seconds. Brighter colors indicate stronger sound.");
-      canvas.hidden = false;
+      out.fillText((state.durationS/2).toFixed(1)+" s",416,174);
+      out.fillStyle = "#facc15";
+      out.fillRect(86+660*t/state.durationS,0,2,146);
+      root.ReplayFocus.mark(out, cue, state.durationS, 86,0,660,146);
+    }
+
+    var fullPlotLabel = els.plot.getAttribute("aria-label");
+    function showDetectionBand(active) {
+      var cue = state.replayFocus, band = active && cue && cue.tile ? cue : null;
+      $("stagePanel").classList.toggle("is-band", Boolean(band));
+      $("toggleFull").textContent = band ? "Full spectrum" : "Call band";
+      $("toggleFull").hidden = !cue || !cue.tile;
+      els.plot.setAttribute("aria-label", band ? $("latestSpectrum").getAttribute("aria-label") : fullPlotLabel);
+      if (spectrogram) spectrogram.setData(state.data, band);
+    }
+
+    function clearDetection() {
+      if (!state.replayFocus) return;
+      var option = els.preset.querySelector("option[data-original]");
+      if (option) {
+        option.textContent = option.dataset.original;
+        delete option.dataset.original;
+      }
+      state.replayFocus = null;
+      $("latestJump").hidden = $("focusBar").hidden = true;
+      $("phApp").classList.remove("has-detection");
+      showDetectionBand(false);
+    }
+
+    function frameInstrument() {
+      if (state.replayFocus && oceanMap && oceanMap.focusStation) {
+        oceanMap.focusStation(state.data.preset, els.latestWhaleBanner);
+      }
+    }
+
+    function revealDetection() {
+      if (!state.replayFocus) return;
+      setDrawerOpen(false);
+      if (syncMapRosterToggle) syncMapRosterToggle(true);
+      if (state.viewMode === "column") setViewMode("split");
+      if (state.replayFocus.tile && !$("stagePanel").classList.contains("is-band")) showDetectionBand(true);
+      frameInstrument();
+      $("stagePanel").scrollIntoView({block:"nearest", inline:"nearest"});
+    }
+
+    function jumpToDetection() {
+      var cue = state.replayFocus;
+      if (!cue) return;
+      if (engine.getLoopState().active) handleStopLoop();
+      seekTrack(cue.time);
+      revealDetection();
+    }
+
+    function installDetection(cue) {
+      var data = state.data;
+      state.replayFocus = cue;
+      var station = replayStation(data);
+      var option = els.preset.selectedOptions[0];
+      if (option && option.value === data.preset) {
+        option.dataset.original = option.textContent;
+        option.textContent = "Replay · " + station;
+      }
+      var detail = cueText(cue);
+      var name = Review.detection(data).name || "Coda";
+      var start = Date.parse(data.recording_utc);
+      var clock = Number.isFinite(start) ? new Date(start + Math.round(cue.time*10)*100)
+        .toISOString().slice(0,21).replace("T"," ") + " UTC" : "";
+      var range = cue.tile ? cue.low + "–" + cue.high + " Hz" : "";
+      var hint = station + " · " + detail + (clock ? " · " + clock : "");
+      $("phApp").classList.add("has-detection");
+      $("latestJump").hidden = $("focusBar").hidden = false;
+      $("latestJump").title = $("jumpDetection").title = "Jump to " + hint;
+      $("jumpCaption").textContent = "Jump to " + detail.toLowerCase() + (cue.tile ? " · " + cue.frequency.toFixed(1) + " Hz" : "");
+      $("jumpDetection").textContent = "◎ " + detail;
+      $("focusStation").textContent = station + " · " + name + (range ? " · " + range : "");
+      $("focusClock").textContent = clock ? (cue.tile ? "≈ " : "") + clock : "";
+      $("latestSpectrum").hidden = !cue.tile;
+      if (cue.tile) {
+        $("latestSpectrum").setAttribute("aria-label", "Spectrogram from " + cue.low + " to " + cue.high + " Hz. " + hint);
+        engine.setFilterMode("raw");
+      }
+      showDetectionBand(true);
+      seekTrack(cue.time);
+    }
+
+    $("latestJump").addEventListener("click", jumpToDetection);
+    $("jumpDetection").addEventListener("click", jumpToDetection);
+    $("toggleFull").addEventListener("click", function () {
+      showDetectionBand(!$("stagePanel").classList.contains("is-band"));
+    });
+
+    // The low-frequency audio is a second player. Drive both charts from its
+    // physical clock for each pass and restore the paused track when it stops.
+    function followFastAudio() {
+      if (!state.sofarPlaying) return;
+      syncPlayhead(trackTime(), state.durationS);
+      state.fastFrame = requestAnimationFrame(followFastAudio);
+    }
+
+
+    function showSonarStatus(button, sample) {
+      button.hidden = !sample;
+      if (!sample) return;
+      var screen = Review.sonar(sample);
+      button.textContent = button === els.latestSonar ? screen.summary : screen.compact;
+      if (button === els.latestSonar && screen.alert && sample.sonar) {
+        var s = sample.sonar;
+        if (s.period_s > 0 && Number.isInteger(s.repetitions) && s.repetitions > 1) {
+          var hint = document.createElement("span");
+          hint.className = "ping-timing";
+          hint.textContent = s.repetitions + " peaks · " + s.period_s + " s apart";
+          if (screen.blocked.length === 1 && screen.blocked[0] === "coda") {
+            hint.textContent += " · Coda alerts withheld";
+          }
+          button.appendChild(hint);
+        }
+      }
+      button.classList.toggle("ping-warning", screen.alert);
+      button.title = screen.detail + " · Open acoustic evidence";
+      button.setAttribute("aria-label", button.title);
     }
 
     function renderLatestWhaleBanner(sample, message) {
@@ -4017,17 +4180,22 @@
       var hit = Review.detection(sample);
       var original = Review.recordingUtc(sample);
       els.latestWhaleEyebrowText.textContent = !sample ? "ALL STATIONS" :
+        !state.latestWhaleSampleId ? (archived ? "SAVED DETECTION · ARCHIVE" : "SAVED DETECTION") :
         archived ? "LATEST WHALE · ARCHIVE" : "LATEST WHALE · ALL STATIONS";
       els.latestWhaleAge.textContent = !sample ? "" : original || (archived ? archiveDate(sample.archive_date)
         : formatLatestAge(sample.age_s, sample.utc_timestamp));
       els.latestWhaleHeadline.textContent = hit ? Review.headline(sample) : "No saved whale candidate available";
+      var scoreType = hit && hit.kind === "call" ? "Call" : "Coda review";
       els.latestWhaleSub.textContent = hit ?
-        (sample.station_name || sample.preset) + " · Score " + Review.format(hit.score) : message;
+        (sample.station_name || sample.preset) + " · " + scoreType + " score " + Review.format(hit.score) : message;
       var minimum = state.latestWhale && state.latestWhale.featured_min_score;
-      var cutoff = Math.max(.90, Number.isFinite(minimum) ? minimum : 0, hit && hit.threshold || 0);
-      els.latestWhaleNote.textContent = "Cutoff " + Review.format(cutoff) + " · Uncalibrated score · Species unverified";
+      var cutoff = hit && (hit.threshold || (sample.detection_review || {}).model_threshold);
+      if (state.latestWhaleSampleId) cutoff = Math.max(.90, Number.isFinite(minimum) ? minimum : 0, cutoff || 0);
+      showSonarStatus(els.latestSonar, sample);
+      els.latestWhaleNote.textContent = (Number.isFinite(cutoff) ? scoreType + " cutoff " + Review.format(cutoff) + " · " : "") +
+        "Uncalibrated scores · Species unverified";
       els.latestWhaleNote.hidden = !sample;
-      renderLatestSpectrum(hit);
+      $("latestJump").hidden = !sample || !state.replayFocus;
       els.latestFastBtn.hidden = !(hit && ["blue","fin"].includes(hit.species) && state.sofarAudioB64 &&
         sample.preset !== "ooi_axial_obs_live");
       els.latestBannerPlayBtn.hidden = !sample;
@@ -4040,6 +4208,7 @@
     function dismissLatestBanner() {
       if (els.latestWhaleBanner) els.latestWhaleBanner.hidden = true;
       if (state.sofarPlaying) stopSofarAudio();
+      frameInstrument();
     }
 
     async function fetchLatestWhale() {
@@ -4131,7 +4300,7 @@
           state.latestWhale = {};
         }
         var sample = latestCandidate(info);
-        var message = info ? "No recording passed the high-score and vessel checks." :
+        var message = info ? "No recording passed the score and interference checks." :
           "The saved recording index is temporarily unavailable.";
         if (sample) {
           try {
@@ -4155,15 +4324,16 @@
 
     if (els.latestBannerClose) els.latestBannerClose.addEventListener("click", dismissLatestBanner);
     els.latestFastBtn.addEventListener("click", function () {
-      if (!state.latestWhaleSampleId || !state.sofarAudioB64) return;
+      if (!state.replayFocus || !state.sofarAudioB64) return;
+      revealDetection();
       if (engine.isPlaying()) engine.pause();
       toggleSofarAudio();
     });
     if (els.latestBannerPlayBtn) {
       els.latestBannerPlayBtn.addEventListener("click", function () {
-        if (!state.latestWhaleSampleId) return;
-        stopSofarAudio();
-        engine.toggle().catch(function () { showToast("Unable to play the saved recording.", "error"); });
+        if (!state.replayFocus) return;
+        if (!engine.isPlaying()) revealDetection();
+        togglePlayback().catch(function () { showToast("Unable to play the saved recording.", "error"); });
       });
     }
     if (els.latestBannerArchiveBtn) {
@@ -4412,6 +4582,14 @@
       });
     }
 
+    [els.latestSonar, els.sonarStatus].forEach(function (button) {
+      button.addEventListener("click", function () {
+        setDrawerOpen(true, "decoder");
+        els.decoderBullets.focus({preventScroll: true});
+        els.decoderBullets.scrollIntoView({block: "nearest"});
+      });
+    });
+
     if (els.colChipDepth) {
       els.colChipDepth.addEventListener("click", function () {
         setDrawerOpen(true, "dataset");
@@ -4557,7 +4735,7 @@
     // ---- Wire Audio "Whale Ear" Deck ----
     if (els.playBtn) {
       els.playBtn.addEventListener("click", function () {
-        engine.toggle().catch(function (err) {
+        togglePlayback().catch(function (err) {
           showToast("Audio error: " + (err && err.message ? err.message : String(err)), "error");
         });
       });
@@ -4632,7 +4810,7 @@
         if (!rect.width) return;
         var frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
         var tS = frac * (state.durationS > 0 ? state.durationS : 6.0);
-        engine.seek(tS);
+        seekTrack(tS);
         syncPlayhead(tS);
       });
     }
@@ -4650,12 +4828,13 @@
         if (!rect.width) return;
         var frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
         var tS = frac * (state.durationS > 0 ? state.durationS : 6.0);
-        engine.seek(tS);
+        seekTrack(tS);
         syncPlayhead(tS);
       });
     }
 
     root.addEventListener("resize", function () {
+      frameInstrument();
       renderSongCanvas(state.songPlayheadS);
       renderSofarCanvas(state.sofarPlayheadS);
     });
@@ -4777,7 +4956,7 @@
     if (typeof root.bindKeyboardShortcuts === "function") {
       root.bindKeyboardShortcuts({
         onTogglePlay: function () {
-          engine.toggle().catch(function () {});
+          togglePlayback().catch(function () {});
         },
         onNextWindow: function () {
           stepWindow(WINDOW_STEP_S);
@@ -4829,7 +5008,15 @@
     // Explicit archive links, offsets and stream controls retain their original meaning.
     var preferLatest = (!params.preset || LIVE_PRESETS[bootPreset]) &&
       params.offset === null && !params.radio && !liveOnly;
-    if (preferLatest) {
+    var pinned = new URLSearchParams(root.location.search).get("sample");
+    if (pinned && !liveOnly && !params.radio) {
+      // A saved detection link never falls back to a different clip or station.
+      setStatus("Opening saved detection…", "");
+      openReplay({preset:params.preset, sample_id:pinned}, false, false).catch(function (err) {
+        setStatus(err.message || "Saved detection unavailable.", "error");
+        showToast(err.message || "Saved detection unavailable.", "error");
+      });
+    } else if (preferLatest) {
       setLivePill("CHECKING RECORDINGS…", "is-idle");
       setStatus("Looking for the latest whale candidate across all stations…", "");
       showLatest(false, requestedLive);
