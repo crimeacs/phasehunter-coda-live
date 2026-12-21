@@ -526,6 +526,57 @@
       ".eom-ship-tt-tag--approaching { color: #fbbf24; }",
       ".eom-ship-tt-tag--distant { color: #94a3b8; }",
 
+      /* Salish Sea Multi-Node Corroboration Corridor */
+      ".eom-corridor-line {",
+      "  animation: eom-corridor-flow 1.8s linear infinite;",
+      "}",
+      ".eom-corridor-line--ship {",
+      "  filter: drop-shadow(0 0 6px rgba(255, 92, 119, 0.85));",
+      "}",
+      ".eom-corridor-line--bio {",
+      "  filter: drop-shadow(0 0 7px rgba(167, 139, 250, 0.92));",
+      "}",
+      ".eom-corridor-line--neutral {",
+      "  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.8));",
+      "}",
+      ".eom-corridor-label-icon {",
+      "  background: transparent !important;",
+      "  border: none !important;",
+      "}",
+      ".eom-corridor-pill {",
+      "  position: absolute;",
+      "  left: 0;",
+      "  top: 0;",
+      "  transform: translate(-50%, -50%);",
+      "  padding: 3px 8px;",
+      "  border-radius: 999px;",
+      "  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);",
+      "  font-size: 9.5px;",
+      "  font-weight: 700;",
+      "  letter-spacing: 0.03em;",
+      "  white-space: nowrap;",
+      "  font-variant-numeric: tabular-nums;",
+      "  background: rgba(5, 11, 22, 0.92);",
+      "  backdrop-filter: blur(8px);",
+      "  -webkit-backdrop-filter: blur(8px);",
+      "  pointer-events: none;",
+      "}",
+      ".eom-corridor-pill--ship {",
+      "  color: #fcd34d;",
+      "  border: 1px solid rgba(255, 92, 119, 0.72);",
+      "  box-shadow: 0 0 14px rgba(255, 92, 119, 0.42), 0 4px 12px rgba(0, 0, 0, 0.7);",
+      "}",
+      ".eom-corridor-pill--bio {",
+      "  color: #ddd6fe;",
+      "  border: 1px solid rgba(34, 211, 238, 0.78);",
+      "  box-shadow: 0 0 16px rgba(167, 139, 250, 0.55), 0 4px 12px rgba(0, 0, 0, 0.7);",
+      "}",
+      ".eom-corridor-pill--neutral {",
+      "  color: #67e8f9;",
+      "  border: 1px solid rgba(34, 211, 238, 0.55);",
+      "  box-shadow: 0 0 12px rgba(34, 211, 238, 0.35), 0 4px 12px rgba(0, 0, 0, 0.7);",
+      "}",
+
       /* Palantir-style Compact Station Roster Rows */
       ".eom-roster-row {",
       "  width: 100%;",
@@ -673,8 +724,12 @@
       "  0%, 100% { opacity: 0.85; }",
       "  50% { opacity: 0.42; }",
       "}",
+      "@keyframes eom-corridor-flow {",
+      "  from { stroke-dashoffset: 28; }",
+      "  to { stroke-dashoffset: 0; }",
+      "}",
       "@media (prefers-reduced-motion: reduce) {",
-      "  .eom-marker-pulse, .eom-marker-lock, .eom-sofar-ring, .eom-ship-pulse { animation: none !important; }",
+      "  .eom-marker-pulse, .eom-marker-lock, .eom-sofar-ring, .eom-ship-pulse, .eom-corridor-line { animation: none !important; }",
       "}"
     ].join("\n");
 
@@ -857,6 +912,125 @@
     return null;
   }
 
+  /* ── Salish Sea Multi-Node Corroboration Corridor Helpers ────────────────── */
+  function resolveSalishStation(val) {
+    if (!val) return null;
+    if (typeof val === "object") {
+      if (Number.isFinite(Number(val.lat)) && Number.isFinite(Number(val.lon))) {
+        return {
+          id: val.id || val.preset || val.station || "salish_node",
+          label: val.label || val.name || val.station || "Salish Node",
+          lat: Number(val.lat),
+          lon: Number(val.lon)
+        };
+      }
+      var nested = val.preset || val.station || val.id || val.name || val.node;
+      if (nested) return resolveSalishStation(nested);
+      return null;
+    }
+    var raw = String(val).trim();
+    if (STATIONS[raw]) return STATIONS[raw];
+    var low = raw.toLowerCase();
+    if (low.indexOf("bush") >= 0) return STATIONS.orcasound_bush_point_live;
+    if (low.indexOf("townsend") >= 0 || low === "pt" || low === "pt_townsend") return STATIONS.orcasound_port_townsend_live;
+    if (low.indexOf("lab") >= 0 || low.indexOf("haro") >= 0 || low === "orcasound") return STATIONS.orcasound_lab_live;
+    return null;
+  }
+
+  function normalizeCorridor(corroborateData) {
+    if (!corroborateData || typeof corroborateData !== "object") return null;
+    if (corroborateData.ok === false) return null;
+
+    var src = corroborateData;
+    if (Array.isArray(corroborateData.pairs) && corroborateData.pairs.length > 0 && !corroborateData.node_a && !corroborateData.station_a) {
+      var firstPair = corroborateData.pairs[0];
+      if (firstPair && typeof firstPair === "object") {
+        src = Object.assign({}, corroborateData, firstPair);
+      }
+    } else if (corroborateData.best_pair && typeof corroborateData.best_pair === "object") {
+      src = Object.assign({}, corroborateData, corroborateData.best_pair);
+    } else if (corroborateData.corridor && typeof corroborateData.corridor === "object") {
+      src = Object.assign({}, corroborateData, corroborateData.corridor);
+    }
+
+    var attr = String(src.attribution || corroborateData.attribution || "").toLowerCase().trim();
+    var isShip = attr === "ais_ship_confirmed";
+    var isBio = attr === "corroborated_biological_candidate";
+    var explicitCorroborated = Boolean(
+      src.corroborated ||
+      corroborateData.corroborated ||
+      src.is_corroborated ||
+      isShip ||
+      isBio
+    );
+
+    if (!explicitCorroborated) return null;
+
+    var stA = resolveSalishStation(src.node_a || src.station_a || src.from_station || src.source_station);
+    var stB = resolveSalishStation(src.node_b || src.station_b || src.to_station || src.target_station);
+
+    if ((!stA || !stB) && Array.isArray(src.pair) && src.pair.length >= 2) {
+      stA = stA || resolveSalishStation(src.pair[0]);
+      stB = stB || resolveSalishStation(src.pair[1]);
+    }
+    if ((!stA || !stB) && Array.isArray(src.stations) && src.stations.length >= 2) {
+      stA = stA || resolveSalishStation(src.stations[0]);
+      stB = stB || resolveSalishStation(src.stations[1]);
+    }
+    if ((!stA || !stB) && Array.isArray(src.nodes) && src.nodes.length >= 2) {
+      stA = stA || resolveSalishStation(src.nodes[0]);
+      stB = stB || resolveSalishStation(src.nodes[1]);
+    }
+    if (!stA || !stB || stA.id === stB.id) {
+      stA = STATIONS.orcasound_bush_point_live;
+      stB = STATIONS.orcasound_port_townsend_live;
+    }
+
+    var freqRaw = src.freq_hz != null ? src.freq_hz
+      : (src.peak_freq_hz != null ? src.peak_freq_hz
+        : (src.matched_freq_hz != null ? src.matched_freq_hz
+          : (src.shared_freq_hz != null ? src.shared_freq_hz : src.tonal_hz)));
+    var freqHz = (freqRaw != null && Number.isFinite(Number(freqRaw))) ? Number(freqRaw) : null;
+
+    var snrRaw = src.delta_snr_db != null ? src.delta_snr_db
+      : (src.snr_diff_db != null ? src.snr_diff_db
+        : (src.corroboration_snr_db != null ? src.corroboration_snr_db : src.snr_db));
+    var deltaSnrDb = (snrRaw != null && Number.isFinite(Number(snrRaw))) ? Number(snrRaw) : null;
+
+    var vesselObj = src.matched_vessel || src.ais_vessel || src.vessel || null;
+    var vesselName = String(
+      src.vessel_name ||
+      src.ship_name ||
+      (vesselObj && typeof vesselObj === "object" ? (vesselObj.name || vesselObj.ship_name || vesselObj.vessel_name || "") : (vesselObj || "")) ||
+      ""
+    ).trim();
+
+    var mode = isShip ? "ship" : (isBio ? "bio" : "neutral");
+    var labelParts = [];
+    if (isBio) {
+      labelParts.push("Whale Corridor Candidate");
+      if (freqHz != null) labelParts.push(freqHz.toFixed(1) + " Hz");
+      if (deltaSnrDb != null) labelParts.push("ΔSNR " + (deltaSnrDb >= 0 ? "+" : "") + deltaSnrDb.toFixed(1) + " dB");
+    } else {
+      if (freqHz != null) labelParts.push(freqHz.toFixed(1) + " Hz");
+      if (deltaSnrDb != null) labelParts.push("ΔSNR " + (deltaSnrDb >= 0 ? "+" : "") + deltaSnrDb.toFixed(1) + " dB");
+      if (vesselName) labelParts.push(vesselName.toUpperCase());
+      if (!labelParts.length) {
+        labelParts.push(isShip ? "AIS Ship Confirmed" : "Multi-Node Corroboration");
+      }
+    }
+
+    return {
+      stationA: stA,
+      stationB: stB,
+      attribution: attr || "corroborated",
+      mode: mode,
+      label: labelParts.join(" · "),
+      midLat: (stA.lat + stB.lat) / 2,
+      midLon: (stA.lon + stB.lon) / 2
+    };
+  }
+
   function ensureShipLegendItem(containerEl) {
     if (typeof document === "undefined" || !containerEl) return;
     var pane = containerEl.parentElement;
@@ -964,6 +1138,7 @@
       activePayload: null,
       ships: [],
       shipStation: null,
+      corridor: null,
       centerLat: THEATERS.global.center[0],
       centerLon: THEATERS.global.center[1],
       zoom: THEATERS.global.zoom,
@@ -1073,6 +1248,21 @@
         svg.appendChild(ring);
       }
 
+      if (state.corridor) {
+        var cA = project(state.corridor.stationA.lat, state.corridor.stationA.lon);
+        var cB = project(state.corridor.stationB.lat, state.corridor.stationB.lon);
+        var cLine = document.createElementNS(svgNS, "line");
+        cLine.setAttribute("x1", (cA.x * 10).toFixed(1));
+        cLine.setAttribute("y1", (cA.y * 5).toFixed(1));
+        cLine.setAttribute("x2", (cB.x * 10).toFixed(1));
+        cLine.setAttribute("y2", (cB.y * 5).toFixed(1));
+        cLine.setAttribute("stroke", state.corridor.mode === "ship" ? "#ff6b6b" : (state.corridor.mode === "bio" ? "#a78bfa" : "#22d3ee"));
+        cLine.setAttribute("stroke-width", "2.4");
+        cLine.setAttribute("stroke-dasharray", "8 6");
+        cLine.setAttribute("class", "eom-corridor-line eom-corridor-line--" + state.corridor.mode);
+        svg.appendChild(cLine);
+      }
+
       // Render clickable markers
       pinsLayer.innerHTML = "";
       STATION_KEYS.forEach(function (key) {
@@ -1143,6 +1333,11 @@
         state.shipStation = activeStation || (state.activeKey ? STATIONS[state.activeKey] : null);
         render();
       },
+      setCorridor: function (corroborateData) {
+        if (state.destroyed) return;
+        state.corridor = normalizeCorridor(corroborateData);
+        render();
+      },
       flyToTheater: function (theaterKey) {
         if (state.destroyed) return;
         var th = resolveTheater(theaterKey);
@@ -1184,6 +1379,7 @@
       return {
         setActivePreset: function (presetKey) { rosterApi.setActive(presetKey); },
         setShips: function () {},
+        setCorridor: function () {},
         flyToTheater: function () {},
         invalidateSize: function () {},
         destroy: function () { rosterApi.destroy(); }
@@ -1242,6 +1438,7 @@
     var markers = Object.create(null);
     var sofarLayer = L.layerGroup().addTo(map);
     var shipLayer = L.layerGroup().addTo(map);
+    var corridorLayer = L.layerGroup().addTo(map);
 
     function makeDivIcon(station, isActive) {
       return L.divIcon({
@@ -1373,6 +1570,49 @@
       }
     }
 
+    function updateCorridor(corroborateData) {
+      corridorLayer.clearLayers();
+      var corr = normalizeCorridor(corroborateData);
+      if (!corr) return;
+
+      var ptA = [corr.stationA.lat, corr.stationA.lon];
+      var ptB = [corr.stationB.lat, corr.stationB.lon];
+      var glowColor = corr.mode === "ship" ? "#ff5c77" : (corr.mode === "bio" ? "#a78bfa" : "#22d3ee");
+      var dashColor = corr.mode === "ship" ? "#fbbf24" : (corr.mode === "bio" ? "#22d3ee" : "#5eead4");
+
+      // Soft outer glow corridor
+      L.polyline([ptA, ptB], {
+        color: glowColor,
+        weight: 6.5,
+        opacity: 0.24,
+        interactive: false
+      }).addTo(corridorLayer);
+
+      // Glowing dashed multi-node corroboration corridor
+      L.polyline([ptA, ptB], {
+        color: dashColor,
+        weight: 2.6,
+        opacity: 0.94,
+        dashArray: "8 6",
+        interactive: false,
+        className: "eom-corridor-line eom-corridor-line--" + corr.mode
+      }).addTo(corridorLayer);
+
+      // Midpoint tactical label pill
+      var midIcon = L.divIcon({
+        className: "eom-corridor-label-icon",
+        html: '<div class="eom-corridor-pill eom-corridor-pill--' + corr.mode + '">' + escapeHtml(corr.label) + "</div>",
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
+      });
+
+      L.marker([corr.midLat, corr.midLon], {
+        icon: midIcon,
+        interactive: false,
+        zIndexOffset: 920
+      }).addTo(corridorLayer);
+    }
+
     function updateCursorForStation(key) {
       if (!cursorEl) return;
       var st = key && STATIONS[key] ? STATIONS[key] : null;
@@ -1461,6 +1701,11 @@
         updateShips(vessels, activeStation);
       },
 
+      setCorridor: function (corroborateData) {
+        if (state.destroyed) return;
+        updateCorridor(corroborateData);
+      },
+
       flyToTheater: function (theaterKey) {
         if (state.destroyed) return;
         var theater = resolveTheater(theaterKey);
@@ -1483,6 +1728,7 @@
         map.off("mouseout", onMapMouseOut);
         sofarLayer.clearLayers();
         shipLayer.clearLayers();
+        corridorLayer.clearLayers();
         map.remove();
         rosterApi.destroy();
         containerEl.classList.remove("eom-host", "eom-grid-fallback");

@@ -16,6 +16,8 @@
   var FEED_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/feed";
   var LABEL_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/label";
   var DATASET_API = DETECT_API + "/dataset";
+  var CORROBORATE_API = DETECT_API + "/corroborate";
+  var CORROBORATE_CACHE_MS = 15000;
   var FALLBACK_PR_CURVE = [
     { threshold: 0.05, precision: 0.42, recall: 0.97, f1: 0.586 },
     { threshold: 0.15, precision: 0.56, recall: 0.94, f1: 0.702 },
@@ -445,6 +447,10 @@
       shipArrivalPanel: $("shipArrivalPanel"),
       shipArrivalSummary: $("shipArrivalSummary"),
       shipArrivalList: $("shipArrivalList"),
+      corroborateCard: $("corroborateCard"),
+      corroborateBadge: $("corroborateBadge"),
+      corroborateSummary: $("corroborateSummary"),
+      corroborateMeta: $("corroborateMeta"),
       decoderHeadline: $("decoderHeadline"),
       decoderSummary: $("decoderSummary"),
       decStatClicks: $("decStatClicks"),
@@ -2460,6 +2466,199 @@
       }
     }
 
+    // ---- Salish Sea Multi-Node Corroborator (GET /corroborate, 15s cache) ----
+    var corroborateCache = {
+      data: null,
+      ts: 0,
+      promise: null
+    };
+
+    function isSalishPreset(presetId) {
+      return typeof presetId === "string" && presetId.indexOf("orcasound_") === 0;
+    }
+
+    function formatSalishNodeName(val) {
+      if (!val) return "";
+      var raw = typeof val === "object" ? (val.label || val.name || val.preset || val.station || val.id || "") : String(val);
+      var low = String(raw).toLowerCase();
+      if (low.indexOf("bush") >= 0) return "Bush Point";
+      if (low.indexOf("townsend") >= 0 || low === "pt") return "Port Townsend";
+      if (low.indexOf("lab") >= 0 || low.indexOf("haro") >= 0) return "Orcasound Lab";
+      return String(raw).trim();
+    }
+
+    function renderCorroborateCard(corrData, opts) {
+      opts = opts || {};
+      if (!els.corroborateCard || !els.corroborateBadge || !els.corroborateSummary || !els.corroborateMeta) return;
+
+      while (els.corroborateMeta.firstChild) {
+        els.corroborateMeta.removeChild(els.corroborateMeta.firstChild);
+      }
+
+      if (opts.loading) {
+        els.corroborateCard.className = "eop-corroborate-card";
+        els.corroborateBadge.className = "eop-corr-badge is-idle";
+        els.corroborateBadge.textContent = "SCANNING";
+        els.corroborateSummary.textContent = "Checking Bush Point ↔ Port Townsend ↔ Orcasound Lab acoustic corridor…";
+        return;
+      }
+
+      if (!corrData || typeof corrData !== "object" || corrData.ok === false) {
+        els.corroborateCard.className = "eop-corroborate-card";
+        els.corroborateBadge.className = "eop-corr-badge is-idle";
+        els.corroborateBadge.textContent = "STANDBY";
+        els.corroborateSummary.textContent = "Monitoring Salish Sea multi-node corridor (Bush Point ↔ Port Townsend ↔ Orcasound Lab).";
+        return;
+      }
+
+      var src = corrData;
+      if (Array.isArray(corrData.pairs) && corrData.pairs.length > 0 && !corrData.node_a && !corrData.station_a) {
+        if (corrData.pairs[0] && typeof corrData.pairs[0] === "object") {
+          src = Object.assign({}, corrData, corrData.pairs[0]);
+        }
+      } else if (corrData.best_pair && typeof corrData.best_pair === "object") {
+        src = Object.assign({}, corrData, corrData.best_pair);
+      } else if (corrData.corridor && typeof corrData.corridor === "object") {
+        src = Object.assign({}, corrData, corrData.corridor);
+      }
+
+      var attr = String(src.attribution || corrData.attribution || "").toLowerCase().trim();
+      var isShip = attr === "ais_ship_confirmed";
+      var isBio = attr === "corroborated_biological_candidate";
+      var isCorroborated = Boolean(src.corroborated || corrData.corroborated || src.is_corroborated || isShip || isBio);
+
+      var nodeA = formatSalishNodeName(src.node_a || src.station_a || (Array.isArray(src.pair) ? src.pair[0] : (Array.isArray(src.stations) ? src.stations[0] : "")));
+      var nodeB = formatSalishNodeName(src.node_b || src.station_b || (Array.isArray(src.pair) ? src.pair[1] : (Array.isArray(src.stations) ? src.stations[1] : "")));
+      var pairLabel = (nodeA && nodeB) ? (nodeA + " ↔ " + nodeB) : "Bush Point ↔ Port Townsend";
+
+      var freqRaw = src.freq_hz != null ? src.freq_hz
+        : (src.peak_freq_hz != null ? src.peak_freq_hz
+          : (src.matched_freq_hz != null ? src.matched_freq_hz
+            : (src.shared_freq_hz != null ? src.shared_freq_hz : src.tonal_hz)));
+      var freqHz = (freqRaw != null && isFinite(Number(freqRaw))) ? Number(freqRaw) : null;
+
+      var snrRaw = src.delta_snr_db != null ? src.delta_snr_db
+        : (src.snr_diff_db != null ? src.snr_diff_db
+          : (src.corroboration_snr_db != null ? src.corroboration_snr_db : src.snr_db));
+      var deltaSnrDb = (snrRaw != null && isFinite(Number(snrRaw))) ? Number(snrRaw) : null;
+
+      var vesselObj = src.matched_vessel || src.ais_vessel || src.vessel || null;
+      var vesselName = String(
+        src.vessel_name ||
+        src.ship_name ||
+        (vesselObj && typeof vesselObj === "object" ? (vesselObj.name || vesselObj.ship_name || vesselObj.vessel_name || "") : (vesselObj || "")) ||
+        ""
+      ).trim();
+
+      if (isShip) {
+        els.corroborateCard.className = "eop-corroborate-card is-ship";
+        els.corroborateBadge.className = "eop-corr-badge is-ship";
+        els.corroborateBadge.textContent = "AIS SHIP CONFIRMED";
+        els.corroborateSummary.textContent = src.summary || corrData.summary ||
+          (pairLabel + " corroborated narrowband transit" + (vesselName ? (" — matched to " + vesselName.toUpperCase()) : " matched to AIS vessel") + ".");
+      } else if (isBio) {
+        els.corroborateCard.className = "eop-corroborate-card is-bio";
+        els.corroborateBadge.className = "eop-corr-badge is-bio";
+        els.corroborateBadge.textContent = "WHALE CORRIDOR CANDIDATE";
+        els.corroborateSummary.textContent = src.summary || corrData.summary ||
+          (pairLabel + " corroborated tonal signal with no matching AIS vessel in corridor — biological candidate.");
+      } else if (isCorroborated) {
+        els.corroborateCard.className = "eop-corroborate-card";
+        els.corroborateBadge.className = "eop-corr-badge";
+        els.corroborateBadge.textContent = "CORROBORATED";
+        els.corroborateSummary.textContent = src.summary || corrData.summary || (pairLabel + " multi-node acoustic match detected.");
+      } else {
+        els.corroborateCard.className = "eop-corroborate-card is-clear";
+        els.corroborateBadge.className = "eop-corr-badge is-clear";
+        els.corroborateBadge.textContent = "CLEAR CORRIDOR";
+        els.corroborateSummary.textContent = src.summary || corrData.summary ||
+          "No cross-hydrophone tonal match currently active across Bush Point, Port Townsend & Orcasound Lab.";
+      }
+
+      var chips = [];
+      if (isCorroborated) {
+        chips.push({ text: pairLabel, hi: false });
+      }
+      if (freqHz != null) {
+        chips.push({ text: freqHz.toFixed(1) + " Hz", hi: true });
+      }
+      if (deltaSnrDb != null) {
+        chips.push({ text: "ΔSNR " + (deltaSnrDb >= 0 ? "+" : "") + deltaSnrDb.toFixed(1) + " dB", hi: true });
+      }
+      if (vesselName) {
+        chips.push({ text: vesselName.toUpperCase(), hi: true });
+      }
+      var lagRaw = src.time_lag_s != null ? src.time_lag_s : (src.dt_s != null ? src.dt_s : src.lag_s);
+      if (lagRaw != null && isFinite(Number(lagRaw))) {
+        chips.push({ text: "Δt " + Number(lagRaw).toFixed(1) + " s", hi: false });
+      }
+
+      for (var ci = 0; ci < chips.length; ci++) {
+        var chipEl = document.createElement("span");
+        chipEl.className = "eop-corr-chip" + (chips[ci].hi ? " is-highlight" : "");
+        chipEl.textContent = chips[ci].text;
+        els.corroborateMeta.appendChild(chipEl);
+      }
+    }
+
+    function refreshSalishCorroboration(presetId) {
+      if (!isSalishPreset(presetId)) {
+        if (els.corroborateCard) els.corroborateCard.hidden = true;
+        if (oceanMap && typeof oceanMap.setCorridor === "function") {
+          oceanMap.setCorridor(null);
+        }
+        return;
+      }
+
+      if (els.corroborateCard) els.corroborateCard.hidden = false;
+
+      var now = Date.now();
+      if (corroborateCache.data && (now - corroborateCache.ts) < CORROBORATE_CACHE_MS) {
+        renderCorroborateCard(corroborateCache.data);
+        if (oceanMap && typeof oceanMap.setCorridor === "function") {
+          oceanMap.setCorridor(corroborateCache.data);
+        }
+        return;
+      }
+
+      if (!corroborateCache.data) {
+        renderCorroborateCard(null, { loading: true });
+      }
+
+      if (!corroborateCache.promise) {
+        corroborateCache.promise = fetch(CORROBORATE_API)
+          .then(function (res) {
+            if (!res.ok) return null;
+            return res.json();
+          })
+          .then(function (corrData) {
+            corroborateCache.promise = null;
+            if (corrData && typeof corrData === "object") {
+              corroborateCache.data = corrData;
+              corroborateCache.ts = Date.now();
+            }
+            return corrData;
+          })
+          .catch(function () {
+            corroborateCache.promise = null;
+            return null;
+          });
+      }
+
+      corroborateCache.promise.then(function (corrData) {
+        if (!isSalishPreset(state.preset)) {
+          if (oceanMap && typeof oceanMap.setCorridor === "function") {
+            oceanMap.setCorridor(null);
+          }
+          return;
+        }
+        renderCorroborateCard(corrData);
+        if (oceanMap && typeof oceanMap.setCorridor === "function") {
+          oceanMap.setCorridor(corrData);
+        }
+      });
+    }
+
     // ---- Real-Time "All Previous Detections" Live Feed ----
     function getItemConfidence(item) {
       if (!item) return 0;
@@ -3211,7 +3410,7 @@
       if (data.is_upload || (station && station.mode === "UPLOAD")) {
         setLivePill("UPLOAD · CUSTOM", "is-upload");
       } else if ((station && station.mode === "LIVE") || LIVE_PRESETS[presetId]) {
-        setLivePill("LIVE OCEAN NETWORK", "is-live");
+        setLivePill(radio.isActive() ? "LIVE CONTINUOUS · advancing +6s" : "LIVE OCEAN NETWORK", "is-live");
       } else if (loc.is3D) {
         setLivePill("LIVE 3D ARRAY · NORWAY", "is-live");
       } else {
@@ -3320,11 +3519,12 @@
       rhythm.current = rememberRhythms(data);
       renderRhythmMatcher();
 
-      // Update Dark Bathymetric Ocean Map + Live Ship Arrivals + Bottom Telemetry Chips + Drawer Badge
+      // Update Dark Bathymetric Ocean Map + Live Ship Arrivals + Salish Sea Corroborator + Bottom Telemetry Chips + Drawer Badge
       if (oceanMap && typeof oceanMap.setActivePreset === "function") {
         oceanMap.setActivePreset(state.preset, data);
       }
       renderShipArrivals(data, station);
+      refreshSalishCorroboration(presetId);
       updateColumnTelemetry(data, codas, station, loc);
       updateDrawerCountBadge();
 
@@ -3508,8 +3708,11 @@
       return data;
     }
 
-    async function fetchWindow(preset, offsetS, signal) {
+    async function fetchWindow(preset, offsetS, signal, fetchOpts) {
       var url = DETECT_API + "?preset=" + encodeURIComponent(preset) + "&offset_s=" + encodeURIComponent(offsetS);
+      if (fetchOpts && fetchOpts.fresh) {
+        url += "&fresh=1";
+      }
       var res = await fetch(url, { signal: signal });
       var data = null;
       try {
@@ -3572,7 +3775,9 @@
       }
 
       // 1. Instant LRU Cache Hit (Archive = Infinity TTL; Live = 30s fresh, 90s stale-while-revalidate)
-      if (!opts.forceNetwork) {
+      // Bypass cache when forceNetwork, fresh, or live continuous OceanRadio is active
+      var wantFresh = Boolean(opts.fresh || (isLive && (opts.forceNetwork || radio.isActive())));
+      if (!opts.forceNetwork && !wantFresh) {
         var cached = cacheGet(key);
         var freshness = getCacheFreshness(cached);
         if (freshness === "fresh" || freshness === "stale") {
@@ -3632,18 +3837,24 @@
         }
 
         if (!data) {
-          data = await fetchWindow(preset, off, ctrl ? ctrl.signal : undefined);
+          data = await fetchWindow(preset, off, ctrl ? ctrl.signal : undefined, wantFresh ? { fresh: true } : undefined);
         }
         if (reqId !== state.requestSeq) return false;
 
-        cacheSet(key, data, isLive);
+        if (!wantFresh) {
+          cacheSet(key, data, isLive);
+        }
 
         data = await maybeRescoreOnnx(data, preset, reqId);
         if (!data || reqId !== state.requestSeq) return false;
 
+        if (isLive && typeof data.next_offset_s === "number" && isFinite(data.next_offset_s)) {
+          state.offsetS = data.next_offset_s;
+        }
+
         await applyPayload(data, { autoplay: Boolean(opts.autoplay) });
         if (radio.isActive()) {
-          radio.setOffset(off);
+          radio.setOffset(isLive && typeof data.next_offset_s === "number" && isFinite(data.next_offset_s) ? data.next_offset_s : off);
         }
         scheduleBackgroundPrefetch();
         return true;
@@ -3692,7 +3903,7 @@
       }
       state.activeMomentKey = null;
       if (LIVE_PRESETS[state.preset]) {
-        loadStream(state.preset, 0, { autoplay: engine.isPlaying(), forceNetwork: true });
+        loadStream(state.preset, 0, { autoplay: engine.isPlaying(), forceNetwork: true, fresh: true });
         return;
       }
       var nextOff = state.offsetS + deltaS;
@@ -3707,16 +3918,28 @@
       maxOffsetS: 580,
       prefetchAtProgress: 0.35,
       fetchFn: function (offsetS, signal) {
-        var reqOff = LIVE_PRESETS[state.preset] ? 0 : offsetS;
-        return fetchWindow(state.preset, reqOff, signal);
+        var isLive = Boolean(LIVE_PRESETS[state.preset]);
+        var reqOff = isLive ? 0 : offsetS;
+        return fetchWindow(state.preset, reqOff, signal, isLive ? { fresh: true } : undefined);
       },
       onWindowChange: async function (payload, info) {
-        state.offsetS = LIVE_PRESETS[state.preset] ? 0 : info.offsetS;
+        var isLive = Boolean(LIVE_PRESETS[state.preset]);
+        if (isLive) {
+          if (payload && typeof payload.next_offset_s === "number" && isFinite(payload.next_offset_s)) {
+            state.offsetS = payload.next_offset_s;
+          } else {
+            state.offsetS = (Number(state.offsetS) || 0) + WINDOW_STEP_S;
+          }
+        } else {
+          state.offsetS = (info && typeof info.offsetS === "number" && isFinite(info.offsetS))
+            ? info.offsetS
+            : ((payload && typeof payload.next_offset_s === "number" && isFinite(payload.next_offset_s)) ? payload.next_offset_s : state.offsetS);
+        }
         syncPresetUI(state.preset, state.offsetS);
         if (typeof root.writeUrlParams === "function") {
           root.writeUrlParams({
             preset: state.preset,
-            offset: LIVE_PRESETS[state.preset] ? null : state.offsetS,
+            offset: isLive ? null : state.offsetS,
             radio: true
           });
         }
@@ -3726,16 +3949,31 @@
             finalPayload = await root.EarOnnxEngine.rescoreLoadedAudio(payload.audio_wav_b64, payload);
           } catch (_) {}
         }
-        applyPayload(finalPayload, { skipEngineLoad: true });
+        await applyPayload(finalPayload, { skipEngineLoad: true });
+        if (LIVE_PRESETS[state.preset] && radio.isActive()) {
+          setLivePill("LIVE CONTINUOUS · advancing +6s", "is-live");
+        }
       },
       onPrefetchState: function (status, info) {
+        var nextOff = (info && info.nextOffsetS != null) ? info.nextOffsetS : (info && info.offsetS != null ? info.offsetS : 0);
         if (status === "fetching") {
-          setStatus("Ocean Radio: prefetching next +6s window" + (LIVE_PRESETS[state.preset] ? " (LIVE)…" : (" (+" + info.offsetS + "s)…")), "");
+          setStatus("Ocean Radio: prefetching next +6s window" + (LIVE_PRESETS[state.preset] ? " (LIVE · fresh)…" : (" (+" + nextOff + "s)…")), "");
         } else if (status === "ready") {
           setStatus("Ocean Radio: next window ready — zero-gap swap armed", "ok");
         }
       },
       onStateChange: function (active) {
+        if (active) {
+          if (typeof engine.setLoop === "function") {
+            engine.setLoop(false);
+          }
+          handleStopLoop();
+          if (LIVE_PRESETS[state.preset]) {
+            setLivePill("LIVE CONTINUOUS · advancing +6s", "is-live");
+          }
+        } else if (LIVE_PRESETS[state.preset]) {
+          setLivePill("LIVE OCEAN NETWORK", "is-live");
+        }
         if (els.radioBtn) {
           els.radioBtn.classList.toggle("is-active", active);
           els.radioBtn.setAttribute("aria-pressed", active ? "true" : "false");
@@ -3790,7 +4028,7 @@
         var connected = false;
         for (var i = 0; i < targetPresets.length; i++) {
           var p = targetPresets[i];
-          var ok = await loadStream(p, 0, { autoplay: true });
+          var ok = await loadStream(p, 0, { autoplay: true, forceNetwork: true, fresh: true });
           if (ok) {
             connected = true;
             break;

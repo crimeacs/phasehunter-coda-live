@@ -1357,6 +1357,124 @@ a:hover {
   font-weight: 500;
 }
 
+/* Salish Sea Multi-Node Corroborator */
+.eop-corroborate-card {
+  margin-top: 2px;
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background: rgba(4, 9, 17, 0.88);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.eop-corroborate-card.is-ship {
+  border-color: rgba(255, 92, 119, 0.45);
+  background: linear-gradient(90deg, rgba(255, 92, 119, 0.1) 0%, rgba(4, 9, 17, 0.92) 100%);
+  box-shadow: inset 2px 0 0 #ff6b6b;
+}
+.eop-corroborate-card.is-bio {
+  border-color: rgba(167, 139, 250, 0.52);
+  background: linear-gradient(90deg, rgba(167, 139, 250, 0.13) 0%, rgba(0, 229, 255, 0.06) 55%, rgba(4, 9, 17, 0.92) 100%);
+  box-shadow: inset 2px 0 0 #a78bfa;
+}
+.eop-corroborate-card.is-clear {
+  border-color: rgba(18, 232, 138, 0.28);
+}
+
+.eop-corr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.eop-corr-title {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.eop-corroborate-card.is-ship .eop-corr-title {
+  color: #ffb020;
+}
+.eop-corroborate-card.is-bio .eop-corr-title {
+  color: #c4b5fd;
+}
+
+.eop-corr-badge {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(0, 229, 255, 0.1);
+  color: var(--cyan);
+}
+.eop-corr-badge.is-ship {
+  border-color: rgba(255, 92, 119, 0.58);
+  background: rgba(255, 92, 119, 0.18);
+  color: #ff99ab;
+}
+.eop-corr-badge.is-bio {
+  border-color: rgba(167, 139, 250, 0.62);
+  background: rgba(167, 139, 250, 0.2);
+  color: #ddd6fe;
+}
+.eop-corr-badge.is-clear {
+  border-color: rgba(18, 232, 138, 0.38);
+  background: rgba(18, 232, 138, 0.1);
+  color: #82ffc8;
+}
+.eop-corr-badge.is-idle {
+  border-color: rgba(138, 165, 194, 0.3);
+  background: rgba(138, 165, 194, 0.08);
+  color: var(--ink-dim);
+}
+
+.eop-corr-summary {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.eop-corr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+.eop-corr-meta:empty {
+  display: none;
+}
+
+.eop-corr-chip {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(8, 16, 29, 0.9);
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+.eop-corroborate-card.is-ship .eop-corr-chip.is-highlight {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fcd34d;
+}
+.eop-corroborate-card.is-bio .eop-corr-chip.is-highlight {
+  border-color: rgba(0, 229, 255, 0.45);
+  color: #67e8f9;
+}
+
 .eop-ship-db {
   color: var(--cyan);
   font-weight: 600;
