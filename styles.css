@@ -87,7 +87,7 @@ a:hover {
 
 .cockpit {
   display: grid;
-  grid-template-rows: 46px minmax(0, 1fr) 126px;
+  grid-template-rows: 46px minmax(0, 1fr) 210px;
   width: 100vw;
   height: 100vh;
   overflow: hidden;
@@ -2107,7 +2107,7 @@ a:hover {
   background: #04080e;
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-rows: 80px 46px;
+  grid-template-rows: 158px 52px;
   overflow: hidden;
   z-index: 900;
 }
@@ -2115,7 +2115,7 @@ a:hover {
 .spec-area {
   position: relative;
   width: 100%;
-  height: 80px;
+  height: 158px;
   background: #03070c;
   overflow: hidden;
 }
@@ -2452,7 +2452,7 @@ input[type="range"]::-webkit-slider-thumb {
 
   .acoustic-bar {
     height: auto;
-    grid-template-rows: 80px auto;
+    grid-template-rows: 150px auto;
   }
 
   .transport {
@@ -2487,4 +2487,33 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .ct-chip--note {
   flex: 1.85 1 180px;
+}
+
+
+/* Generous acoustic-bar Play button & zero overlap on 3D canvas HUD */
+.column-canvas-wrap .ph-s3d-hud {
+  padding-bottom: 58px !important;
+}
+#playBtn.tbtn {
+  min-width: 96px;
+  padding: 0 14px;
+  height: 34px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border-color: rgba(18, 232, 138, 0.65);
+  background: rgba(18, 232, 138, 0.16);
+  color: #dcffef;
+  box-shadow: 0 0 12px rgba(18, 232, 138, 0.18);
+}
+#playBtn.tbtn:hover {
+  background: rgba(18, 232, 138, 0.26);
+  border-color: var(--green);
+}
+#playBtn.tbtn::after {
+  content: " LISTEN";
+  font-size: 10.5px;
+  margin-left: 5px;
+}
+#playBtn.tbtn.is-playing::after {
+  content: " PAUSE";
 }
