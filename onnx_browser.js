@@ -1,5 +1,5 @@
 /* Ear of Poseidon — Zero-Server On-Device ONNX Inference Engine
- * Runs PhaseHunter-Coda v3 (2.67M params, opset 17, 10.36 MB) 100% locally in the browser
+ * Runs PhaseHunter-Coda v4 (2.67M params, opset 17, 10.36 MB) 100% locally in the browser
  * via onnxruntime-web WASM (single-threaded, zero COOP/COEP headers required).
  *
  * Implements the exact 8-step ThreeBandEnvelopeFrontend DSP pipeline from
@@ -16,7 +16,7 @@
   var ONNX_URL = "https://huggingface.co/crimeacs/PhaseHunter-Coda/resolve/main/phasehunter_coda_v4.onnx";
   var WASM_PATHS = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
   var MODEL_SIZE_BYTES = 10862056;
-  var MODEL_VERSION = "PhaseHunter-Coda v3 (ONNX in-browser)";
+  var MODEL_VERSION = "PhaseHunter-Coda v4 (ONNX in-browser)";
 
   // Exact ThreeBandEnvelopeFrontend parameters from onnx_export_spec.json
   var ENV_RATE_HZ = 1000.0;
@@ -355,7 +355,7 @@
       var cand = candidates[c];
       var tooClose = false;
       for (var k = 0; k < kept.length; k++) {
-        if (Math.abs(cand.idx - kept[k].idx) < minSepFrames) {
+        if (Math.abs(cand.idx - kept[k].idx) <= minSepFrames) {
           tooClose = true;
           break;
         }
@@ -956,7 +956,7 @@
       sessionCache = session;
 
       if (typeof onProgress === "function") {
-        onProgress({ phase: "ready", pct: 100, message: "PhaseHunter-Coda v3 ONNX ready" });
+        onProgress({ phase: "ready", pct: 100, message: "PhaseHunter-Coda v4 ONNX ready" });
       }
       return session;
     })();
@@ -1140,52 +1140,7 @@
     var songBand = computeSongBandSummary(samples, sr, durationS);
     var infrasound = computeInfrasoundSummary(samples, sr, durationS);
 
-    var nClicks = clicks.length;
-    var nCodas = codaStarts.length;
-    var caveat = "Acoustic pattern match from cetacean bioacoustics literature — not a literal translation.";
-    var interpretation;
-    if (nCodas > 0 && maxPCodaStartPresent >= CODA_THR) {
-      interpretation = {
-        headline: "On-Device ONNX: Sperm Whale Coda (" + nCodas + " start" + (nCodas === 1 ? "" : "s") + ")",
-        category: "social_coda",
-        confidence_label: maxPCodaStartPresent >= 0.75 ? "High" : "Moderate",
-        summary: "PhaseHunter-Coda v3 running locally in your browser detected " + nClicks + " clicks and " + nCodas + " coda start(s) (max P(coda)=" + (maxPCodaStartPresent * 100).toFixed(1) + "%) in " + Math.round(inferenceMs) + " ms with 0 ms server time.",
-        evidence_bullets: [
-          nClicks + " broadband clicks & " + nCodas + " coda start(s) detected on-device",
-          "Max coda presence probability p=" + maxPCodaStartPresent.toFixed(3),
-          "Zero-server WASM inference (" + Math.round(inferenceMs) + " ms local, 0 ms server)"
-        ],
-        caveat: caveat
-      };
-    } else if (nClicks >= 3) {
-      interpretation = {
-        headline: "On-Device ONNX: Echolocation Click Train (" + nClicks + " clicks)",
-        category: "echolocation_clicks",
-        confidence_label: maxPClickPresent >= 0.75 ? "High" : "Moderate",
-        summary: "PhaseHunter-Coda v3 running locally in your browser detected " + nClicks + " impulsive clicks without a confirmed social coda start (max P(coda)=" + (maxPCodaStartPresent * 100).toFixed(1) + "%).",
-        evidence_bullets: [
-          nClicks + " clicks detected over " + durationS.toFixed(1) + " s on-device",
-          "Max coda presence probability p=" + maxPCodaStartPresent.toFixed(3),
-          "Zero-server WASM inference (" + Math.round(inferenceMs) + " ms local, 0 ms server)"
-        ],
-        caveat: caveat
-      };
-    } else {
-      interpretation = {
-        headline: "On-Device ONNX: Quiet Ocean Window",
-        category: "ambient_quiet",
-        confidence_label: "High",
-        summary: "No sperm whale codas detected locally in this " + durationS.toFixed(1) + " s clip (" + nClicks + " click candidate(s), max P(coda)=" + (maxPCodaStartPresent * 100).toFixed(1) + "%).",
-        evidence_bullets: [
-          nClicks + " click(s) above threshold; max P(coda)=" + maxPCodaStartPresent.toFixed(3),
-          "Analyzed 100% locally in browser WASM (zero audio uploaded)",
-          "Inference time: " + Math.round(inferenceMs) + " ms local · 0 ms server"
-        ],
-        caveat: caveat
-      };
-    }
-
-    return {
+    return root.WhaleReview.prepare({
       ok: true,
       is_upload: Boolean(opts.is_upload !== undefined ? opts.is_upload : true),
       mode: opts.mode || "UPLOAD",
@@ -1225,9 +1180,8 @@
       server_ms: 0,
       inference_ms: inferenceMs,
       model_version: MODEL_VERSION,
-      interpretation: interpretation,
       utc_timestamp: new Date().toISOString()
-    };
+    });
   }
 
   // ---- Helper: Decode AudioBuffer via WebAudio ----
@@ -1337,8 +1291,9 @@
     }
     base.clicks = finalClicks;
     base.coda_starts = res.coda_starts;
-    // Clear server-precomputed codas only if not 3D-annotated, or let CodaDNA re-group from fresh coda_starts
-    base.codas = [];
+    base.coda_ends = [];
+    base.coda_end_prob = [];
+    base.multi_whale_hint = false;
     base.max_p_coda_present = res.max_p_coda_present;
     base.max_p_click_present = res.max_p_click_present;
     base.window_presence = res.window_presence;
@@ -1348,10 +1303,7 @@
     base.server_ms = 0;
     base.inference_ms = res.inference_ms;
     base.model_version = MODEL_VERSION;
-    // Allow app.js renderDecoder to recompute fresh interpretation from ONNX outputs
-    base.interpretation = null;
-
-    return base;
+    return root.WhaleReview.prepare(base);
   }
 
   root.EarOnnxEngine = {

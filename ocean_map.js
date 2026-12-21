@@ -116,7 +116,7 @@
     },
     mbari_2022_whales: {
       id: "mbari_2022_whales",
-      label: "MBARI 256 kHz 3-Whale",
+      label: "MBARI 256 kHz archive",
       region: "MBARI MARS Monterey Canyon",
       lat: 36.7125,
       lon: -122.1868,
@@ -1012,14 +1012,14 @@
     }
 
     var attr = String(src.attribution || corroborateData.attribution || "").toLowerCase().trim();
-    var isShip = attr === "ais_ship_confirmed";
-    var isBio = attr === "corroborated_biological_candidate";
+    var isShip = attr === "ais_ship_candidate" || attr === "ais_ship_confirmed";
+    var isTone = attr === "unverified_tonal_match" || attr === "corroborated_biological_candidate";
     var explicitCorroborated = Boolean(
       src.corroborated ||
       corroborateData.corroborated ||
       src.is_corroborated ||
       isShip ||
-      isBio
+      isTone
     );
 
     if (!explicitCorroborated) return null;
@@ -1063,10 +1063,10 @@
       ""
     ).trim();
 
-    var mode = isShip ? "ship" : (isBio ? "bio" : "neutral");
+    var mode = isShip ? "ship" : (isTone ? "bio" : "neutral");
     var labelParts = [];
-    if (isBio) {
-      labelParts.push("Whale Corridor Candidate");
+    if (isTone) {
+      labelParts.push("Shared tone · source unknown");
       if (freqHz != null) labelParts.push(freqHz.toFixed(1) + " Hz");
       if (deltaSnrDb != null) labelParts.push("ΔSNR " + (deltaSnrDb >= 0 ? "+" : "") + deltaSnrDb.toFixed(1) + " dB");
     } else {
@@ -1074,7 +1074,7 @@
       if (deltaSnrDb != null) labelParts.push("ΔSNR " + (deltaSnrDb >= 0 ? "+" : "") + deltaSnrDb.toFixed(1) + " dB");
       if (vesselName) labelParts.push(vesselName.toUpperCase());
       if (!labelParts.length) {
-        labelParts.push(isShip ? "AIS Ship Confirmed" : "Multi-Node Corroboration");
+        labelParts.push(isShip ? "Nearby AIS vessel" : "Multi-Node Corroboration");
       }
     }
 

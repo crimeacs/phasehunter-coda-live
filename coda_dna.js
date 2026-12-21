@@ -1015,7 +1015,7 @@
   }
 
   /* --------------------------------------------------------------------------
-   * Normalization (v1 coda_starts + clicks OR upgraded v2 codas[])
+   * Normalization of decoded groups only
    * ------------------------------------------------------------------------ */
 
   function normalizeClicksList(rawClicks) {
@@ -1128,11 +1128,6 @@
     }
 
     var windowClicks = normalizeClicksList(data.clicks);
-    var extraTimes = [];
-    for (var ec = 0; ec < windowClicks.length; ec++) {
-      extraTimes.push(windowClicks[ec].t);
-    }
-
     var codas = [];
 
     // Path A: Upgraded v2 API (`data.codas`)
@@ -1238,18 +1233,8 @@
           ? Math.max(0, clickTimes[clickTimes.length - 1] - clickTimes[0])
           : (tEnd > tStart ? (tEnd - tStart) : (apiDurationMs !== null && apiDurationMs > 0 ? apiDurationMs / 1000 : 0));
 
-        var pCoda = firstNum(raw, ['p', 'p_coda', 'p_coda_start', 'max_p', 'confidence']);
-        if (pCoda !== null) {
-          pCoda = clamp(pCoda, 0, 1);
-        } else {
-          var maxCp = null;
-          for (var cpi = 0; cpi < clickProbs.length; cpi++) {
-            if (isFiniteNum(clickProbs[cpi]) && (maxCp === null || clickProbs[cpi] > maxCp)) {
-              maxCp = clickProbs[cpi];
-            }
-          }
-          pCoda = maxCp;
-        }
+        var pCoda = firstNum(raw, ['p_coda_start']);
+        if (pCoda !== null) pCoda = clamp(pCoda, 0, 1);
 
         var explicitN = firstNum(raw, ['n_clicks', 'click_count']);
         var nClicks = explicitN !== null && explicitN >= 0
@@ -1262,11 +1247,10 @@
         var apiId = firstStr(raw, ['id']);
         var rawMultiHint = Boolean(raw.multi_whale_hint || data.multi_whale_hint || (apiRhythm !== null && /multi[-\s]?whale/i.test(apiRhythm)));
 
-        extraTimes.push(tStart, tEnd);
 
         codas.push({
           id: apiId !== null ? apiId : ('api-' + (codas.length + 1)),
-          source: 'api',
+          source: data.inference_engine === 'onnx_browser' ? 'derived' : 'api',
           anchor_t: tStart,
           t_start: tStart,
           t_end: tEnd,
@@ -1288,119 +1272,6 @@
       }
 
       codas.sort(function (a, b) { return a.t_start - b.t_start; });
-      return finalizeClusterColors(codas, data);
-    }
-
-    // Path B: Legacy v1 API (`data.coda_starts` + `data.clicks`)
-    if (Array.isArray(data.coda_starts) && data.coda_starts.length > 0) {
-      var starts = [];
-      for (var sIdx = 0; sIdx < data.coda_starts.length; sIdx++) {
-        var stObj = data.coda_starts[sIdx];
-        var stT = null;
-        var stP = null;
-        if (typeof stObj === 'number' && isFinite(stObj)) {
-          stT = stObj;
-        } else if (stObj && typeof stObj === 'object') {
-          stT = firstNum(stObj, ['t', 't_start', 'start_s', 'time_s']);
-          stP = firstNum(stObj, ['p', 'p_coda', 'max_p', 'prob']);
-        }
-        if (stT !== null && stT >= 0) {
-          starts.push({
-            t: stT,
-            p: stP !== null ? clamp(stP, 0, 1) : null,
-            cluster: (stObj && typeof stObj === 'object') ? firstStr(stObj, ['whale_id', 'cluster_id', 'cluster', 'speaker_id']) : null
-          });
-          extraTimes.push(stT);
-        }
-      }
-
-      starts.sort(function (a, b) { return a.t - b.t; });
-      var durationS = inferDurationS(data, extraTimes);
-      var clickCursor = 0;
-
-      for (var j = 0; j < starts.length; j++) {
-        var st = starts[j];
-        var winStart = Math.max(0, st.t - 0.03);
-        var nextStart = (j + 1 < starts.length) ? starts[j + 1].t : Infinity;
-        var rawUpper = Math.min(nextStart - 0.02, st.t + 1.85, durationS);
-        var winEnd = rawUpper >= winStart ? rawUpper : Math.min(durationS, Math.max(winStart, nextStart - 0.005));
-
-        // Advance cursor deterministically so adjacent codas never double-claim a pick
-        while (clickCursor < windowClicks.length && windowClicks[clickCursor].t < winStart) {
-          clickCursor += 1;
-        }
-
-        var selected = [];
-        var scan = clickCursor;
-        while (scan < windowClicks.length && windowClicks[scan].t <= winEnd) {
-          var cand = windowClicks[scan];
-          if (selected.length >= 3 && (cand.t - selected[selected.length - 1].t) > 0.85) {
-            break;
-          }
-          selected.push(cand);
-          scan += 1;
-        }
-        clickCursor = scan;
-
-        var cTimes = [];
-        var cProbs = [];
-        for (var sc = 0; sc < selected.length; sc++) {
-          cTimes.push(selected[sc].t);
-          cProbs.push(selected[sc].p);
-        }
-
-        var dIcis = buildIcisFromTimes(cTimes);
-        var dStart = cTimes.length > 0 ? cTimes[0] : st.t;
-        var dEnd = cTimes.length > 0 ? cTimes[cTimes.length - 1] : st.t;
-        var dSpan = cTimes.length >= 2 ? Math.max(0, dEnd - dStart) : 0;
-        var dRhythm = classifyRhythm(dIcis);
-        if (cTimes.length === 0) {
-          dRhythm = {
-            code: 'No picks',
-            label: 'No picks',
-            category: 'empty',
-            detail: 'No picked clicks fell inside the association window around this coda_start.',
-            groups: null,
-            median_s: null,
-            mean_s: null,
-            cv: null,
-            trend: 'none',
-            derived: true
-          };
-        }
-
-        var dPeakP = st.p;
-        if (dPeakP === null) {
-          for (var dp = 0; dp < cProbs.length; dp++) {
-            if (isFiniteNum(cProbs[dp]) && (dPeakP === null || cProbs[dp] > dPeakP)) {
-              dPeakP = cProbs[dp];
-            }
-          }
-        }
-
-        codas.push({
-          id: 'derived-' + (j + 1),
-          source: 'derived',
-          anchor_t: st.t,
-          t_start: dStart,
-          t_end: dEnd,
-          duration_s: dSpan,
-          p_coda: dPeakP,
-          n_clicks: cTimes.length,
-          click_times_s: cTimes,
-          click_probs: cProbs,
-          clicks_reconstructed: false,
-          icis_s: dIcis,
-          mean_ici_s: meanOf(dIcis),
-          median_ici_s: medianOf(dIcis),
-          rhythm_code: dRhythm.code,
-          rhythm_source: 'derived',
-          rhythm_info: dRhythm,
-          cluster: st.cluster,
-          multi_whale_hint: Boolean(data.multi_whale_hint)
-        });
-      }
-
       return finalizeClusterColors(codas, data);
     }
 
@@ -2286,7 +2157,7 @@
     lines.push('Start: ' + coda.t_start.toFixed(4) + ' s | End: ' + coda.t_end.toFixed(4) + ' s | Span: ' + Math.round(coda.duration_s * 1000) + ' ms');
     lines.push('Clicks: ' + coda.n_clicks + ' | Rhythm (' + (coda.rhythm_source === 'api' ? 'API pattern' : 'descriptive geometry') + '): ' + coda.rhythm_code);
     if (isFiniteNum(coda.p_coda)) {
-      lines.push('Peak P(coda): ' + (coda.p_coda * 100).toFixed(1) + '%');
+      lines.push('Start score: ' + (coda.p_coda * 100).toFixed(1) + '%');
     }
     if (coda.cluster !== null) {
       lines.push('Cluster (no identity implied): ' + coda.cluster);
@@ -2319,10 +2190,10 @@
     svg.appendChild(svgEl('circle', { cx: 34, cy: 34, r: 2.5, fill: '#7dd3fc' }));
     wrap.appendChild(svg);
 
-    wrap.appendChild(el('h3', 'ph-empty-title', 'No codas above threshold'));
+    wrap.appendChild(el('h3', 'ph-empty-title', 'No candidate rhythm'));
     wrap.appendChild(el('p', 'ph-empty-sub',
-      'No candidate coda sequences crossed the active detection threshold in this window. ' +
-      'Sparse echolocation clicks or quiet ambient passages can still appear on the spectrogram.'
+      'Amber markers indicate proposed starts. A start alone cannot establish a rhythm. ' +
+      'Click picks can come from multiple sources, including vessels.'
     ));
 
     var clicksCount = (data && Array.isArray(data.clicks)) ? data.clicks.length : 0;
@@ -2336,18 +2207,18 @@
     stats.appendChild(statClicks);
 
     var statMaxP = el('span', 'ph-empty-stat');
-    statMaxP.appendChild(el('span', 'ph-empty-stat-k', 'Max P(coda)'));
+    statMaxP.appendChild(el('span', 'ph-empty-stat-k', 'Coda presence'));
     statMaxP.appendChild(el('span', null, maxP !== null ? formatProb(maxP) : '—'));
     stats.appendChild(statMaxP);
 
     var statThr = el('span', 'ph-empty-stat');
-    statThr.appendChild(el('span', 'ph-empty-stat-k', 'Threshold'));
+    statThr.appendChild(el('span', 'ph-empty-stat-k', 'Start threshold'));
     statThr.appendChild(el('span', null, thr !== null ? formatThr(thr) : 'active'));
     stats.appendChild(statThr);
 
     wrap.appendChild(stats);
     wrap.appendChild(el('p', 'ph-empty-tip',
-      'Try switching to a confirmed encounter moment or stepping +6s to inspect the next acoustic window.'
+      'Try a different archive offset or step +6s to inspect another clip.'
     ));
 
     containerEl.appendChild(wrap);
@@ -2427,7 +2298,7 @@
         );
         originBadge.title = coda.source === 'api'
           ? 'Coda bounds and timing supplied directly by the backend API.'
-          : 'ICIs grouped client-side from coda_starts and nearby click picks (max 1.85s span, 0.85s gap cap after 3 clicks).';
+          : 'Unverified local rhythm. At least three click picks align with a proposed start.';
         headRight.appendChild(originBadge);
 
         head.appendChild(headLeft);
@@ -2460,7 +2331,7 @@
           { k: 'Start', v: formatSec(coda.t_start, true) },
           { k: 'Span', v: coda.duration_s > 0 ? formatMs(coda.duration_s) : '—' },
           { k: 'Mean ICI', v: coda.mean_ici_s !== null ? formatMs(coda.mean_ici_s) : '—' },
-          { k: 'Peak P(coda)', v: coda.p_coda !== null ? formatProb(coda.p_coda) : '—' }
+          { k: 'Start score', v: coda.p_coda !== null ? formatProb(coda.p_coda) : '—' }
         ];
         for (var mi = 0; mi < metaItems.length; mi++) {
           var cell = el('div', 'ph-meta-cell');
@@ -2547,7 +2418,7 @@
           ? 'Pattern label reported by API (descriptive timing metadata, not a semantic label).'
           : ('Client-side descriptive rhythm geometry: ' + (coda.rhythm_info ? coda.rhythm_info.detail : coda.rhythm_code) + ' Not a semantic label.');
         if (coda.source === 'derived') {
-          noteText += ' Grouped deterministically from coda_starts and nearby picks (window [-0.03s, +1.85s], capped at 0.85s gap after 3 clicks).';
+          noteText += ' Local preview only. The first pick is within 45 ms of the proposed start, with successive gaps of 12–650 ms.';
         }
         details.appendChild(el('p', 'ph-detail-note', noteText));
 

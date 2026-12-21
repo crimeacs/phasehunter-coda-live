@@ -101,7 +101,7 @@
      * @param {Object} [options]
      * @param {number} [options.playbackRate=1.0]     Initial speed (1.0, 0.5, 0.25)
      * @param {'raw'|'whale'} [options.filterMode='raw'] Initial filter mode
-     * @param {boolean} [options.sonarPing=true]      Enable synthesized sonar chime on coda starts
+     * @param {boolean} [options.sonarPing=false]      Enable synthesized sonar chime on coda starts
      * @param {number} [options.volume=0.9]           Master volume (0..1.5)
      * @param {number} [options.highpassHz=1500]      Whale Ear highpass cutoff (Hz)
      * @param {number} [options.bandpassHz=4500]      Whale Ear bandpass center (Hz)
@@ -128,7 +128,7 @@
       this._playing = false;
       this._playbackRate = Number.isFinite(options.playbackRate) ? options.playbackRate : 1.0;
       this._filterMode = VALID_FILTERS.includes(options.filterMode) ? options.filterMode : "raw";
-      this._sonarPing = options.sonarPing !== undefined ? Boolean(options.sonarPing) : true;
+      this._sonarPing = options.sonarPing !== undefined ? Boolean(options.sonarPing) : false;
       this._volume = Number.isFinite(options.volume) ? options.volume : 0.9;
 
       // Accurate playhead tracking across live playbackRate changes
@@ -259,7 +259,7 @@
     /**
      * Load a base64-encoded WAV from the Modal API into the engine.
      * @param {string} base64Str
-     * @param {Object} [metadata] Optional API payload (extracts `coda_starts` if present)
+     * @param {Object} [metadata] Optional API payload (extracts decoded groups if present)
      * @returns {Promise<AudioBuffer>}
      */
     async loadBase64Wav(base64Str, metadata = null) {
@@ -299,10 +299,8 @@
       this._loopEnd = audioBuffer ? audioBuffer.duration : 0;
       this._lastTickTime = -1;
 
-      if (metadata && Array.isArray(metadata.coda_starts)) {
-        this.setCodaMarkers(metadata.coda_starts);
-      } else if (metadata && Array.isArray(metadata.codas)) {
-        this.setCodaMarkers(metadata.codas);
+      if (metadata && Array.isArray(metadata.codas)) {
+        this.setCodaMarkers(metadata.codas.map(function (cd) { return cd.start_s; }));
       } else {
         this._codaMarkers = [];
       }

@@ -1,5 +1,5 @@
 /* Ear of Poseidon — Live Deep-Ocean Whale Observatory Integrator
- * Powered by PhaseHunter-Coda v3 · Zero build step, zero external CDNs.
+ * Powered by PhaseHunter-Coda · Zero build step, zero external CDNs.
  * Connects:
  *   - Modal Live GET /detect, GET /feed & POST /detect_upload APIs
  *   - window.WhaleUI.HUD (hud.js)
@@ -20,18 +20,7 @@
   var DATASET_REPLAY_API = DETECT_API + "/dataset/replay/";
   var CORROBORATE_API = DETECT_API + "/corroborate";
   var CORROBORATE_CACHE_MS = 15000;
-  var FALLBACK_PR_CURVE = [
-    { threshold: 0.05, precision: 0.42, recall: 0.97, f1: 0.586 },
-    { threshold: 0.15, precision: 0.56, recall: 0.94, f1: 0.702 },
-    { threshold: 0.25, precision: 0.66, recall: 0.91, f1: 0.765 },
-    { threshold: 0.35, precision: 0.72, recall: 0.86, f1: 0.784 },
-    { threshold: 0.45, precision: 0.76, recall: 0.80, f1: 0.779 },
-    { threshold: 0.55, precision: 0.82, recall: 0.73, f1: 0.772 },
-    { threshold: 0.65, precision: 0.88, recall: 0.64, f1: 0.741 },
-    { threshold: 0.75, precision: 0.93, recall: 0.53, f1: 0.675 },
-    { threshold: 0.85, precision: 0.97, recall: 0.39, f1: 0.556 },
-    { threshold: 0.92, precision: 0.99, recall: 0.24, f1: 0.386 }
-  ];
+  var Review = root.WhaleReview;
   var DEFAULT_PRESET = "s09_norway_3d";
   var BOOT_SNAPSHOT_URL = "boot_s09.json";
   var WINDOW_STEP_S = 6;
@@ -140,130 +129,7 @@
     return "3D Tetrahedral Array";
   }
 
-  function buildFallbackInterpretation(data, codas, station) {
-    var caveat = "Acoustic pattern match from cetacean bioacoustics literature — not a literal translation.";
-    var clicks = Array.isArray(data && data.clicks) ? data.clicks : [];
-    var nClicks = clicks.length;
-    var nCodas = Array.isArray(codas) ? codas.length : 0;
-    var maxP = typeof data.max_p_coda_present === "number" ? data.max_p_coda_present : 0;
-    var preset = data.preset || "";
-    var is3D = Boolean(data.is_3d || (data.array_geometry && data.array_geometry.is_3d));
-    var durS = typeof data.duration_s === "number" && isFinite(data.duration_s) ? data.duration_s : 6.0;
-
-    if (is3D && nClicks >= 5) {
-      return {
-        headline: "Deep Foraging Sweep — 3D Localized Click Choir",
-        category: "foraging_sweep",
-        confidence_label: nClicks >= 12 ? "High" : "Moderate",
-        summary: "4-channel tetrahedral TDOA localized " + nClicks + " coherent sperm whale clicks across this " + durS.toFixed(1) + " s window, consistent with coordinated deep-water foraging echolocation.",
-        evidence_bullets: [
-          nClicks + " broadband clicks localized in 3D azimuth & elevation",
-          compute3DBearingSummary(data),
-          "Max coda presence probability p=" + maxP.toFixed(3)
-        ],
-        caveat: caveat
-      };
-    }
-
-    if (nCodas > 0 && maxP >= 0.45) {
-      var multi = Boolean(data.multi_whale_hint || codas.some(function (c) { return c && c.multi_whale_overlap; }));
-      var codes = codas.slice(0, 3).map(function (c) { return c.rhythm_code || c.rhythm || "coda"; }).join(", ");
-      return {
-        headline: multi ? ("Multi-Whale Coda Dialogue (" + codes + ")") : ("Sperm Whale Social Coda (" + codes + ")"),
-        category: multi ? "multi_whale_dialogue" : "social_coda",
-        confidence_label: maxP >= 0.75 ? "High" : "Moderate",
-        summary: "Structured sperm whale coda rhythm detected (max p=" + maxP.toFixed(2) + "). Distinct inter-click interval patterns act as culturally learned vocal clan identity badges during social exchanges.",
-        evidence_bullets: [
-          nClicks + " clicks grouped into " + nCodas + " decoded coda(s) (max p=" + maxP.toFixed(2) + ")",
-          "Decoded rhythm pattern(s): " + codes,
-          multi ? "Overlapping click bursts indicate multiple vocalizing whales" : "Single-whale structured coda timing"
-        ],
-        caveat: caveat
-      };
-    }
-
-    if (preset.indexOf("orcasound_") === 0) {
-      return {
-        headline: nClicks >= 3 ? ("Salish Sea Live — " + nClicks + " Broadband Clicks") : "Salish Sea Live — Coastal Ambient Soundscape",
-        category: "coastal_live",
-        confidence_label: nClicks >= 3 ? "Moderate" : "High",
-        summary: "Live Salish Sea coastal hydrophone streaming 48 kHz audio (" + nClicks + " click candidate(s), max coda p=" + maxP.toFixed(2) + ").",
-        evidence_bullets: [
-          "Live 48 kHz HLS segment from " + ((station && station.region) || "Salish Sea, WA"),
-          nClicks + " impulsive transient(s) detected above click threshold",
-          "No sperm whale social coda structure active in this slice"
-        ],
-        caveat: caveat
-      };
-    }
-
-    if (nClicks >= 3) {
-      return {
-        headline: "Echolocation Click Train — " + nClicks + " Clicks",
-        category: "echolocation_clicks",
-        confidence_label: maxP >= 0.30 ? "High" : "Moderate",
-        summary: "Detected " + nClicks + " broadband impulsive clicks without a confirmed social coda start (max p=" + maxP.toFixed(2) + "), consistent with foraging echolocation or distant whales.",
-        evidence_bullets: [
-          nClicks + " clicks detected over " + durS.toFixed(1) + " s",
-          "Max coda presence probability p=" + maxP.toFixed(3),
-          "No social coda start exceeded confirmation threshold"
-        ],
-        caveat: caveat
-      };
-    }
-
-    var infra = data && data.infrasound && typeof data.infrasound === "object" ? data.infrasound : null;
-    var infraPulses = infra && Array.isArray(infra.pulse_times_s) ? infra.pulse_times_s.length : 0;
-    var infraSnr = infra && typeof infra.snr_db === "number" && isFinite(infra.snr_db) ? infra.snr_db : 0;
-    if (infra && (infraPulses > 0 && infraSnr >= 6.0)) {
-      var pkHz = typeof infra.peak_freq_hz === "number" && isFinite(infra.peak_freq_hz) ? infra.peak_freq_hz.toFixed(1) + " Hz" : "10–120 Hz";
-      return {
-        headline: "SOFAR Infrasound Waveguide Call (" + pkHz + ")",
-        category: "sofar_infrasound",
-        confidence_label: infraSnr >= 9.0 ? "High" : "Moderate",
-        summary: "Strong low-frequency energy detected in the 10–120 Hz SOFAR waveguide (" + infraPulses + " pulse(s), SNR +" + infraSnr.toFixed(1) + " dB), consistent with long-range blue or fin whale calls propagating up to 2,000 km.",
-        evidence_bullets: [
-          "Peak infrasound frequency: " + pkHz + " (SOFAR SNR +" + infraSnr.toFixed(1) + " dB)",
-          infraPulses + " low-frequency pulse(s) detected in the 14–32 Hz baleen band",
-          "Use 'Hear 10× Infrasound' below the spectrogram to listen shifted into human hearing"
-        ],
-        caveat: caveat
-      };
-    }
-
-    var song = data && data.song_band && typeof data.song_band === "object" ? data.song_band : null;
-    var songTon = song && typeof song.peak_tonality_db === "number" && isFinite(song.peak_tonality_db) ? song.peak_tonality_db : 0;
-    var songUnits = song && Array.isArray(song.units) ? song.units.length : 0;
-    if (song && (song.song_status === "active_song" || (songUnits > 0 && songTon >= 18.0))) {
-      var domContour = (typeof song.dominant_contour === "string" && song.dominant_contour.trim()) ? song.dominant_contour.trim() : "Harmonic moan";
-      var songPkHz = typeof song.peak_hz === "number" && isFinite(song.peak_hz) ? song.peak_hz.toFixed(1) + " Hz" : "120–1,500 Hz";
-      return {
-        headline: "Harmonic Whale Song (" + domContour + ")",
-        category: "whale_song",
-        confidence_label: songTon >= 24.0 ? "High" : "Moderate",
-        summary: "Clear 120–1,500 Hz tonal contour detected (" + domContour + ", peak " + songPkHz + ", +" + songTon.toFixed(1) + " dB tonality), consistent with humpback or orca vocalizations propagating 20–150 km.",
-        evidence_bullets: [
-          "Dominant contour: " + domContour + " (peak " + songPkHz + ")",
-          "Peak tonality: +" + songTon.toFixed(1) + " dB across " + songUnits + " tonal unit(s)",
-          "Use 'Isolate 120–1,500 Hz Song' below the spectrogram to hear the isolated moan"
-        ],
-        caveat: caveat
-      };
-    }
-
-    return {
-      headline: "Quiet Ocean Window — No Whale Codas",
-      category: "ambient_quiet",
-      confidence_label: "High",
-      summary: "No sperm whale codas active in this " + durS.toFixed(1) + " s window (" + nClicks + " click candidate(s), max p=" + maxP.toFixed(3) + ").",
-      evidence_bullets: [
-        nClicks + " click(s) above threshold; max coda presence p=" + maxP.toFixed(3),
-        "Background spectrum consistent with ambient seafloor acoustics",
-        "PhaseHunter-Coda v3 suppresses periodic seafloor instrument pings"
-      ],
-      caveat: caveat
-    };
-  }
+  var buildFallbackInterpretation = Review.interpret;
 
   function buildLocalFeedItem(data, codas, station) {
     var preset = data.is_upload ? "upload" : (data.preset || DEFAULT_PRESET);
@@ -276,18 +142,6 @@
     var depthM = typeof data.depth_m === "number" ? data.depth_m : (station && typeof station.depthM === "number" ? station.depthM : null);
     var offS = typeof data.offset_s === "number" && isFinite(data.offset_s) ? Math.round(data.offset_s * 10) / 10 : 0;
 
-    var rhythmLabel;
-    if (nCodas > 0) {
-      var codes = codas.slice(0, 2).map(function (c) { return c.rhythm_code || c.rhythm || "coda"; }).join(", ");
-      rhythmLabel = codes + " (" + nClicks + " clicks)";
-    } else if (nClicks > 0) {
-      rhythmLabel = "Click Train (" + nClicks + " clicks)";
-    } else if (preset.indexOf("orcasound_") === 0) {
-      rhythmLabel = "Coastal Ambient (0 clicks)";
-    } else {
-      rhythmLabel = "Quiet Seafloor (0 clicks)";
-    }
-
     var bearingSummary;
     if (is3D) {
       bearingSummary = compute3DBearingSummary(data);
@@ -297,16 +151,7 @@
       bearingSummary = "Omnidirectional" + (depthM ? (" · " + Math.round(depthM).toLocaleString() + " m") : "");
     }
 
-    var maxPCoda = typeof data.max_p_coda_present === "number" && isFinite(data.max_p_coda_present) ? data.max_p_coda_present : 0;
-    var maxPClick = 0;
-    for (var ci = 0; ci < clicks.length; ci++) {
-      var cp = clicks[ci] && typeof clicks[ci].p === "number" && isFinite(clicks[ci].p) ? clicks[ci].p : 0;
-      if (cp > maxPClick) maxPClick = cp;
-    }
-    var sofarActive = Boolean(data.infrasound && data.infrasound.sofar_status === "active_call");
-    var songActive = Boolean(data.song_band && data.song_band.song_status === "active_song");
-    var confScore = Math.max(maxPCoda, maxPClick, sofarActive ? 0.85 : 0, songActive ? 0.80 : 0);
-
+    var scores = Review.scores(data);
     var tsUtc = data.utc_timestamp || new Date().toISOString();
     return {
       id: "local_" + preset + "_" + offS + "_" + Date.now(),
@@ -321,13 +166,14 @@
       is_upload: Boolean(data.is_upload),
       n_clicks: nClicks,
       n_codas: nCodas,
-      max_p_coda: maxPCoda,
-      max_p_click: maxPClick,
-      confidence_score: Math.round(confScore * 10000) / 10000,
-      vessel_status: (data.vessel_check && data.vessel_check.status) ? String(data.vessel_check.status) : "clear",
+      sample_id: data.dataset_sample_id || data.sample_id || null,
+      detection_review: data.detection_review,
+      inference_engine: data.inference_engine,
+      max_p_coda: scores.presence,
+      max_p_click: scores.click,
+      vessel_status: (data.vessel_check && data.vessel_check.status) ? String(data.vessel_check.status) : "unknown",
       acoustic_vessel_prob: (data.vessel_check && typeof data.vessel_check.acoustic_vessel_prob === "number") ? data.vessel_check.acoustic_vessel_prob : 0,
       human_label: null,
-      rhythm_label: rhythmLabel,
       bearing_summary: bearingSummary,
       headline: interp.headline || data.title || preset,
       category: interp.category || "ambient_quiet",
@@ -470,11 +316,7 @@
       feedConfSlider: $("feedConfSlider"),
       feedConfVal: $("feedConfVal"),
       feedConfPresets: $("feedConfPresets"),
-      prCurveCanvas: $("prCurveCanvas"),
-      prPrec: $("prPrec"),
-      prRec: $("prRec"),
-      prF1: $("prF1"),
-      prLivePrec: $("prLivePrec"),
+      feedLabelCounts: $("feedLabelCounts"),
       feedList: $("feedList"),
       datasetPanel: $("datasetPanel"),
       dsSamples: $("dsSamples"),
@@ -581,7 +423,7 @@
       drawerTab: "decoder",
       feedPollTimer: null,
       feedFilter: "all",
-      feedMinConf: 50,
+      feedMinPresence: 0,
       feedMetrics: null,
       localLabels: {},
       feedItems: [],
@@ -700,7 +542,7 @@
       orcasound_lab_live: { title: "Orcasound Lab · Haro Strait Live", depth: "12 m coastal" },
       orcasound_bush_point_live: { title: "Bush Point · Puget Sound Live", depth: "15 m coastal" },
       orcasound_port_townsend_live: { title: "Port Townsend · Salish Sea Live", depth: "10 m coastal" },
-      mbari_2022_whales: { title: "Monterey Canyon · MBARI 3-Whale Coda", depth: "891 m canyon" },
+      mbari_2022_whales: { title: "Monterey Canyon · MBARI archive", depth: "891 m canyon" },
       mbari_2025_discovery: { title: "Monterey Canyon · MBARI 2025 Discovery", depth: "891 m canyon" },
       mbari_2022_quiet: { title: "Monterey Canyon · MBARI Quiet Control", depth: "891 m canyon" }
     };
@@ -782,7 +624,7 @@
           renderSongCanvas(state.songPlayheadS);
           renderSofarCanvas(state.sofarPlayheadS);
         } else if (valid === "detections") {
-          updatePrPanel();
+          updateScorePanel();
         }
       }, 40);
     }
@@ -848,22 +690,22 @@
       var clicks = Array.isArray(data && data.clicks) ? data.clicks : [];
       var nClicks = clicks.length;
       var nCodas = Array.isArray(codas) ? codas.length : 0;
-      var whales = (Sphere3D && data) ? Sphere3D.summarizeWhales(data) : [];
+      var whales = (Sphere3D && data && loc && loc.is3D) ? Sphere3D.summarizeWhales(data) : [];
       var isObs3C = Boolean(data && (data.localization_mode === "obs_3c_polarization" || (loc && loc.mode === "obs_3c_polarization")));
-      var signalTxt = "Quiet";
+      var signalTxt = "0 picks";
       if (isObs3C && nClicks > 0) {
         var obsPeak = data.infrasound && typeof data.infrasound.peak_freq_hz === "number" && isFinite(data.infrasound.peak_freq_hz)
           ? Math.round(data.infrasound.peak_freq_hz) + " Hz"
           : "3C";
         signalTxt = nClicks + " polarized " + obsPeak;
       } else if (whales.length > 0 && nClicks > 0) {
-        signalTxt = whales.length + (whales.length === 1 ? " whale" : " whales") + " · " + nClicks + (nClicks === 1 ? " click" : " clicks");
+        signalTxt = whales.length + (whales.length === 1 ? " cluster" : " clusters") + " · " + nClicks + (nClicks === 1 ? " click" : " clicks");
       } else if (nClicks > 0) {
-        signalTxt = nClicks + (nClicks === 1 ? " click" : " clicks") + (nCodas > 0 ? (" · " + nCodas + " coda" + (nCodas === 1 ? "" : "s")) : "");
+        signalTxt = nClicks + (nClicks === 1 ? " click" : " clicks") + (nCodas > 0 ? (" · " + nCodas + " rhythm" + (nCodas === 1 ? "" : "s")) : "");
       } else if (data && data.infrasound && data.infrasound.sofar_status === "active_call") {
-        signalTxt = "SOFAR call active";
+        signalTxt = "Low frequency signal";
       } else if (data && data.song_band && data.song_band.song_status === "active_song") {
-        signalTxt = "Tonal song active";
+        signalTxt = "Tonal signal";
       }
       setChipValue(els.colChipSignal, signalTxt);
 
@@ -878,7 +720,7 @@
       var infraPeak = infra && typeof infra.peak_freq_hz === "number" && isFinite(infra.peak_freq_hz)
         ? infra.peak_freq_hz
         : (infra && typeof infra.peak_hz === "number" && isFinite(infra.peak_hz) ? infra.peak_hz : null);
-      var sofarTxt = "Quiet";
+      var sofarTxt = infra ? "No peak flagged" : "Unavailable";
       if (infra && (infra.sofar_status === "active_call" || infra.has_call || (infraPulses > 0 && infraSnr !== null && infraSnr >= 4.0) || (infraSnr !== null && infraSnr >= 6.0))) {
         var hzPart = infraPeak !== null ? (infraPeak.toFixed(1) + " Hz") : "10–120 Hz";
         var snrPart = infraSnr !== null ? (" · " + (infraSnr > 0 ? "+" : "") + infraSnr.toFixed(1) + " dB") : "";
@@ -891,17 +733,17 @@
       var songUnits = song && Array.isArray(song.units) ? song.units : [];
       var songTon = song && typeof song.peak_tonality_db === "number" && isFinite(song.peak_tonality_db) ? song.peak_tonality_db : null;
       var songPeak = song && typeof song.peak_hz === "number" && isFinite(song.peak_hz) && song.peak_hz > 0 ? song.peak_hz : null;
-      var songTxt = "Quiet";
+      var songTxt = song ? "No tone flagged" : "Unavailable";
       if (song && (song.song_status === "active_song" || song.song_status === "faint_moan" || songUnits.length > 0 || (songTon !== null && songTon >= 16.0))) {
         var firstU = songUnits.length ? songUnits[0] : null;
         if (firstU && isFinite(Number(firstU.f_start_hz)) && isFinite(Number(firstU.f_end_hz)) && Number(firstU.f_start_hz) > 0 && Number(firstU.f_end_hz) > 0) {
-          songTxt = Math.round(Number(firstU.f_start_hz)) + "→" + Math.round(Number(firstU.f_end_hz)) + " Hz moan";
+          songTxt = Math.round(Number(firstU.f_start_hz)) + "→" + Math.round(Number(firstU.f_end_hz)) + " Hz tone";
         } else if (song.dominant_contour && String(song.dominant_contour).trim()) {
           songTxt = String(song.dominant_contour).trim();
         } else if (songPeak !== null) {
           songTxt = Math.round(songPeak) + " Hz tonal";
         } else {
-          songTxt = "Active song";
+          songTxt = "Tonal signal";
         }
       }
       setChipValue(els.colChipSong, songTxt);
@@ -939,7 +781,7 @@
     var engine = new root.WhaleAudioEngine({
       playbackRate: 1.0,
       filterMode: "raw",
-      sonarPing: true,
+      sonarPing: false,
       volume: els.volumeSlider ? Number(els.volumeSlider.value) || 0.85 : 0.85
     });
 
@@ -988,12 +830,12 @@
       }
       return ref.t + FOLLOW_UP_S > durationS
         ? { kind: "cut", text: "Window ends before 2 s" }
-        : { kind: "none", text: "No other whale within 2 s" };
+        : { kind: "none", text: "No other cluster within 2 s" };
     }
 
     function renderTurnLanes(data, is3D) {
       if (!els.turnLanes || !els.turnLanesWrap || !Sphere3D) return;
-      var whales = Sphere3D.summarizeWhales(data);
+      var whales = is3D ? Sphere3D.summarizeWhales(data) : [];
       var byKey = {};
       els.turnLanes.textContent = "";
       turn.durationS = state.durationS;
@@ -1116,7 +958,7 @@
       if (els.turnFollowUp) {
         var at = ref.label + " (click at " + ref.t.toFixed(2) + " s)";
         els.turnFollowUp.textContent = res.kind === "follow"
-          ? "Other whale vocalizes +" + (res.gap < 0.01 ? res.gap.toFixed(3) : res.gap.toFixed(2)) + " s after " + at + ": " + res.next.label
+          ? "Another cluster has a pick +" + (res.gap < 0.01 ? res.gap.toFixed(3) : res.gap.toFixed(2)) + " s after " + at + ": " + res.next.label
           : (res.kind === "unknown" ? "One hydrophone: a second caller cannot be identified" : res.text + " after " + at);
         if (res.kind === "cut") els.turnFollowUp.textContent = "Window ends before 2 s after " + at + "; follow-up unknown";
         els.turnFollowUp.className = "eop-lanes-callout is-" + res.kind;
@@ -1138,6 +980,7 @@
     function rhythmKey(preset, offset) { return preset + "@" + (Number(offset) || 0); }
 
     function extractRhythms(data) {
+      data = Review.prepare(data);
       return (Array.isArray(data.codas) ? data.codas : []).map(function (cd) {
         // rhythm_icis_ms has echo doublets removed by the backend; multi-whale merges are not one animal's rhythm.
         var gaps = Array.isArray(cd.rhythm_icis_ms) && cd.rhythm_icis_ms.length ? cd.rhythm_icis_ms : cd.icis_ms;
@@ -1372,15 +1215,15 @@
 
     function renderWhaleRoster(data, is3D) {
       if (!els.whaleRosterList || !Sphere3D) return;
-      var whales = Sphere3D.summarizeWhales(data);
+      var whales = is3D ? Sphere3D.summarizeWhales(data) : [];
       els.whaleRosterList.textContent = "";
       whales.forEach(function (w) { els.whaleRosterList.appendChild(makeWhaleCard(w, is3D)); });
       if (els.whaleRosterCount) {
         els.whaleRosterCount.textContent = whales.length + (whales.length === 1 ? " cluster" : " clusters");
       }
       if (els.whaleRosterNote) {
-        els.whaleRosterNote.textContent = !whales.length
-          ? "No whale clicks in this window."
+        els.whaleRosterNote.textContent = !is3D ? "One channel. Source count unavailable." : !whales.length
+          ? "No clustered picks in this window."
           : (is3D
             ? "Select a whale to isolate it in 3D. Drawn whales are enlarged and head the way their bearing sweeps. Clusters group clicks by bearing and are not confirmed individuals. "
             : "This station has one hydrophone, so whales cannot be separated or placed by bearing. ") +
@@ -1476,7 +1319,7 @@
       }
 
       if (els.listenLatestBtn) {
-        els.listenLatestBtn.innerHTML = st.playing
+        els.listenLatestBtn.innerHTML = st.playing && state.latestWhaleSampleId
           ? '<span class="listen-glyph" aria-hidden="true">&#10074;&#10074;</span> LISTENING'
           : '<span class="listen-glyph" aria-hidden="true">((&bull;))</span> LISTEN: LATEST';
       }
@@ -1637,7 +1480,7 @@
     drawVuMeterFrame(0, 0);
 
     // ---- Humpback & Orca Song Band (120–1,500 Hz · 20–150 km) ----
-    var DEFAULT_SONG_NOTE = "Mid-frequency tonal whale song (120–1,500 Hz) travels ~20–150 km; peak humpback/orca band.";
+    var DEFAULT_SONG_NOTE = "This band includes animal sounds, vessel noise and other tones. The source is unverified.";
 
     function updateSongPlayBtn() {
       if (!els.songPlayBtn) return;
@@ -1942,7 +1785,7 @@
           rawStatus.indexOf("active") >= 0 ||
           (nUnits >= 1 && tonalityDb !== null && tonalityDb >= 18.0)
         ) {
-          badgeLabel = "ACTIVE SONG";
+          badgeLabel = "TONAL SIGNAL";
           badgeCls = "is-active";
         } else if (
           rawStatus === "faint_moan" ||
@@ -1950,7 +1793,7 @@
           (tonalityDb !== null && tonalityDb >= 14.0) ||
           nUnits >= 1
         ) {
-          badgeLabel = "FAINT MOAN";
+          badgeLabel = "WEAK TONE";
           badgeCls = "is-faint";
         }
         els.songStatusBadge.textContent = badgeLabel;
@@ -2241,7 +2084,7 @@
           (infra && infra.has_call) ||
           (nPulses >= 1 && snrDb !== null && snrDb >= 6.0)
         ) {
-          badgeLabel = "ACTIVE CALL";
+          badgeLabel = "LOW BAND SIGNAL";
           badgeCls = "is-active";
         } else if (
           rawStatus.indexOf("elev") >= 0 ||
@@ -2307,14 +2150,10 @@
       // Two-Layer Vessel Guard status chip + Live AIS Map pill
       var vCheck = (data && data.vessel_check && typeof data.vessel_check === "object") ? data.vessel_check : null;
       if (els.vesselStatusPill) {
-        var vStatus = vCheck && vCheck.status ? String(vCheck.status) : "clear";
-        var vProbPct = vCheck && typeof vCheck.acoustic_vessel_prob === "number" ? Math.round(vCheck.acoustic_vessel_prob * 100) : 0;
-        var vCls = vStatus === "vessel_likely" ? "is-likely" : (vStatus === "vessel_possible" ? "is-possible" : "is-clear");
-        var vTxt = vStatus === "vessel_likely"
-          ? ("🚢 Vessel Likely · " + vProbPct + "%")
-          : (vStatus === "vessel_possible" ? ("Vessel Possible · " + vProbPct + "%") : "Vessel Guard: Clear");
+        var vTxt = Review.vessel(data);
         els.vesselStatusPill.textContent = vTxt;
-        els.vesselStatusPill.className = "eop-vessel-chip " + vCls;
+        els.vesselStatusPill.className = "eop-vessel-chip " + (vTxt === "Vessel flagged" ? "is-possible" : "");
+        els.vesselStatusPill.title = vTxt;
         if (vCheck) {
           els.vesselStatusPill.title = "DEMON peak " + (vCheck.demon_peak_hz || 0) + " Hz (+" + (vCheck.demon_snr_db || 0) +
             " dB) · 40–400 Hz steadiness " + Math.round((vCheck.steadiness_frac || 0) * 100) +
@@ -2342,13 +2181,12 @@
       var clicks = Array.isArray(data && data.clicks) ? data.clicks : [];
       var nClicks = clicks.length;
       var nCodas = Array.isArray(codas) ? codas.length : 0;
-      var maxP = typeof data.max_p_coda_present === "number" ? data.max_p_coda_present : 0;
       var depthM = typeof data.depth_m === "number" ? data.depth_m : (station && typeof station.depthM === "number" ? station.depthM : null);
       var is3D = Boolean((loc && loc.is3D) || data.is_3d || (data.array_geometry && data.array_geometry.is_3d));
       var isLive = Boolean(data.mode === "LIVE" || LIVE_PRESETS[data.preset || state.preset]);
 
       if (els.decStatClicks) {
-        els.decStatClicks.textContent = nClicks + (nClicks === 1 ? " click" : " clicks") + (nCodas > 0 ? (" · " + nCodas + " coda" + (nCodas === 1 ? "" : "s")) : "");
+        els.decStatClicks.textContent = nClicks + (nClicks === 1 ? " click" : " clicks") + (nCodas > 0 ? (" · " + nCodas + " rhythm" + (nCodas === 1 ? "" : "s")) : "");
       }
 
       if (els.decStatRhythm) {
@@ -2359,19 +2197,19 @@
           var medIci = data.ici_summary && typeof data.ici_summary.median_ms === "number" ? Math.round(data.ici_summary.median_ms) + " ms ICI" : "Click Train";
           els.decStatRhythm.textContent = medIci;
         } else {
-          els.decStatRhythm.textContent = (data.preset || "").indexOf("orcasound_") === 0 ? "Coastal Ambient" : "Ambient Quiet";
+          els.decStatRhythm.textContent = "No rhythm";
         }
       }
 
       if (els.decStatBearing) {
         els.decStatBearing.textContent = is3D
           ? compute3DBearingSummary(data)
-          : (isLive ? "Omnidirectional Live" : "Omnidirectional Proxy");
+          : (isLive && !data.replayed_sample ? "Omnidirectional Live" : "Omnidirectional Proxy");
       }
 
       if (els.decStatDepthConf) {
         var depthTxt = depthM ? (Math.round(depthM).toLocaleString() + " m") : (is3D ? "~10 m array" : "Seafloor");
-        els.decStatDepthConf.textContent = depthTxt + " · p=" + (maxP * 100).toFixed(0) + "%";
+        els.decStatDepthConf.textContent = depthTxt + " · " + Review.format(Review.scores(data).presence);
       }
 
       // Evidence Bullets
@@ -2381,7 +2219,7 @@
         }
         var bullets = Array.isArray(interp.evidence_bullets) && interp.evidence_bullets.length
           ? interp.evidence_bullets.slice(0, 4)
-          : ["Signal analyzed by PhaseHunter-Coda v3."];
+          : ["Signal analyzed by PhaseHunter-Coda."];
         for (var i = 0; i < bullets.length; i++) {
           var li = document.createElement("li");
           li.textContent = String(bullets[i]);
@@ -2454,7 +2292,7 @@
         var primaryShip = audibleVessels[0] || vessels[0] || {};
         var shipName = String(primaryShip.name || primaryShip.ship_name || primaryShip.vessel_name || "AIS VESSEL").trim();
         var shortName = shipName.length > 18 ? (shipName.slice(0, 17) + "…") : shipName;
-        els.vesselStatusPill.textContent = "🚢 SHIP AUDIBLE (" + shortName + ")";
+        els.vesselStatusPill.textContent = "🚢 AIS NEARBY (" + shortName + ")";
         els.vesselStatusPill.className = "eop-vessel-chip is-alert";
       }
 
@@ -2469,7 +2307,7 @@
       if (vessels.length > 0) {
         var sumText = vessels.length + (vessels.length === 1 ? " ship" : " ships") + " within " + radiusKm + " km";
         if (audibleCount > 0) {
-          sumText += " · " + audibleCount + " AUDIBLE NOW";
+          sumText += " · " + audibleCount + " in estimated range";
           els.shipArrivalSummary.className = "eop-ship-summary is-audible";
         } else if (approachingCount > 0) {
           sumText += " · " + approachingCount + " APPROACHING";
@@ -2480,10 +2318,10 @@
         }
         els.shipArrivalSummary.textContent = sumText;
       } else if (hasLiveAis) {
-        els.shipArrivalSummary.textContent = "0 ships within " + radiusKm + " km · Clear shipping lane";
+        els.shipArrivalSummary.textContent = "No AIS matches within " + radiusKm + " km";
         els.shipArrivalSummary.className = "eop-ship-summary is-clear";
       } else {
-        els.shipArrivalSummary.textContent = "Acoustic DEMON Active · Add free WSDOT/OpenWaters AIS key for live US ship tracks";
+        els.shipArrivalSummary.textContent = data.replayed_sample ? "Saved clip · AIS snapshot only" : "AIS data unavailable";
         els.shipArrivalSummary.className = "eop-ship-summary is-clear";
       }
 
@@ -2496,7 +2334,7 @@
         emptyDiv.className = "eop-ship-empty";
         emptyDiv.textContent = hasLiveAis
           ? "No AIS vessels currently within acoustic detection range of this hydrophone."
-          : "DEMON 2–25 Hz cavitation guard active — live AIS tracks appear automatically when feed is connected.";
+          : "No vessel tracks available for this clip.";
         els.shipArrivalList.appendChild(emptyDiv);
         return;
       }
@@ -2657,13 +2495,13 @@
       }
 
       var attr = String(src.attribution || corrData.attribution || "").toLowerCase().trim();
-      var isShip = attr === "ais_ship_confirmed";
-      var isBio = attr === "corroborated_biological_candidate";
-      var isCorroborated = Boolean(src.corroborated || corrData.corroborated || src.is_corroborated || isShip || isBio);
+      var isShip = attr === "ais_ship_candidate" || attr === "ais_ship_confirmed";
+      var isTone = attr === "unverified_tonal_match" || attr === "corroborated_biological_candidate";
+      var isCorroborated = Boolean(src.corroborated || corrData.corroborated || src.is_corroborated || isShip || isTone);
 
       var nodeA = formatSalishNodeName(src.node_a || src.station_a || (Array.isArray(src.pair) ? src.pair[0] : (Array.isArray(src.stations) ? src.stations[0] : "")));
       var nodeB = formatSalishNodeName(src.node_b || src.station_b || (Array.isArray(src.pair) ? src.pair[1] : (Array.isArray(src.stations) ? src.stations[1] : "")));
-      var pairLabel = (nodeA && nodeB) ? (nodeA + " ↔ " + nodeB) : "Bush Point ↔ Port Townsend";
+      var pairLabel = (nodeA && nodeB) ? (nodeA + " ↔ " + nodeB) : "Monitoring stations";
 
       var freqRaw = src.freq_hz != null ? src.freq_hz
         : (src.peak_freq_hz != null ? src.peak_freq_hz
@@ -2687,25 +2525,25 @@
       if (isShip) {
         els.corroborateCard.className = "eop-corroborate-card is-ship";
         els.corroborateBadge.className = "eop-corr-badge is-ship";
-        els.corroborateBadge.textContent = "AIS SHIP CONFIRMED";
-        els.corroborateSummary.textContent = src.summary || corrData.summary ||
+        els.corroborateBadge.textContent = "AIS MATCH";
+        els.corroborateSummary.textContent =
           (pairLabel + " corroborated narrowband transit" + (vesselName ? (" — matched to " + vesselName.toUpperCase()) : " matched to AIS vessel") + ".");
-      } else if (isBio) {
+      } else if (isTone) {
         els.corroborateCard.className = "eop-corroborate-card is-bio";
         els.corroborateBadge.className = "eop-corr-badge is-bio";
-        els.corroborateBadge.textContent = "WHALE CORRIDOR CANDIDATE";
-        els.corroborateSummary.textContent = src.summary || corrData.summary ||
-          (pairLabel + " corroborated tonal signal with no matching AIS vessel in corridor — biological candidate.");
+        els.corroborateBadge.textContent = "SHARED TONE";
+        els.corroborateSummary.textContent =
+          (pairLabel + " share a tone with no matching AIS record. Source unknown.");
       } else if (isCorroborated) {
         els.corroborateCard.className = "eop-corroborate-card";
         els.corroborateBadge.className = "eop-corr-badge";
-        els.corroborateBadge.textContent = "CORROBORATED";
-        els.corroborateSummary.textContent = src.summary || corrData.summary || (pairLabel + " multi-node acoustic match detected.");
+        els.corroborateBadge.textContent = "SHARED TONE";
+        els.corroborateSummary.textContent =  (pairLabel + " multi-node acoustic match detected.");
       } else {
         els.corroborateCard.className = "eop-corroborate-card is-clear";
         els.corroborateBadge.className = "eop-corr-badge is-clear";
-        els.corroborateBadge.textContent = "CLEAR CORRIDOR";
-        els.corroborateSummary.textContent = src.summary || corrData.summary ||
+        els.corroborateBadge.textContent = "NO MATCH";
+        els.corroborateSummary.textContent =
           "No cross-hydrophone tonal match currently active across Bush Point, Port Townsend & Orcasound Lab.";
       }
 
@@ -2780,7 +2618,7 @@
       }
 
       corroborateCache.promise.then(function (corrData) {
-        if (!isSalishPreset(state.preset)) {
+        if (!isSalishPreset(state.preset) || (state.data && state.data.replayed_sample)) {
           if (oceanMap && typeof oceanMap.setCorridor === "function") {
             oceanMap.setCorridor(null);
           }
@@ -2794,202 +2632,12 @@
     }
 
     // ---- Real-Time "All Previous Detections" Live Feed ----
-    function getItemConfidence(item) {
-      if (!item) return 0;
-      if (typeof item.confidence_score === "number" && isFinite(item.confidence_score)) {
-        return Math.max(0, Math.min(1, item.confidence_score));
-      }
-      var pCoda = typeof item.max_p_coda === "number" && isFinite(item.max_p_coda) ? item.max_p_coda : 0;
-      var pClick = typeof item.max_p_click === "number" && isFinite(item.max_p_click) ? item.max_p_click : 0;
-      return Math.max(0, Math.min(1, Math.max(pCoda, pClick)));
-    }
-
-    function getActivePrCurve() {
-      var curve = state.feedMetrics && Array.isArray(state.feedMetrics.pr_curve) && state.feedMetrics.pr_curve.length
-        ? state.feedMetrics.pr_curve
-        : FALLBACK_PR_CURVE;
-      return curve.slice().sort(function (a, b) {
-        return (Number(a.threshold) || 0) - (Number(b.threshold) || 0);
-      });
-    }
-
-    function interpolatePrPoint(curve, tau) {
-      if (!curve || !curve.length) {
-        return { threshold: tau, precision: 0.72, recall: 0.86, f1: 0.784 };
-      }
-      var t = Math.max(0, Math.min(1, Number(tau) || 0));
-      if (t <= curve[0].threshold) {
-        return {
-          threshold: t,
-          precision: Number(curve[0].precision) || 0,
-          recall: Number(curve[0].recall) || 0,
-          f1: Number(curve[0].f1) || 0
-        };
-      }
-      var last = curve[curve.length - 1];
-      if (t >= last.threshold) {
-        return {
-          threshold: t,
-          precision: Number(last.precision) || 0,
-          recall: Number(last.recall) || 0,
-          f1: Number(last.f1) || 0
-        };
-      }
-      for (var i = 0; i < curve.length - 1; i++) {
-        var p0 = curve[i];
-        var p1 = curve[i + 1];
-        if (t >= p0.threshold && t <= p1.threshold) {
-          var span = Math.max(1e-6, p1.threshold - p0.threshold);
-          var alpha = (t - p0.threshold) / span;
-          var prec = p0.precision + (p1.precision - p0.precision) * alpha;
-          var rec = p0.recall + (p1.recall - p0.recall) * alpha;
-          var f1 = (prec + rec) > 1e-6 ? (2 * prec * rec) / (prec + rec) : 0;
-          return { threshold: t, precision: prec, recall: rec, f1: f1 };
-        }
-      }
-      return {
-        threshold: t,
-        precision: Number(last.precision) || 0,
-        recall: Number(last.recall) || 0,
-        f1: Number(last.f1) || 0
-      };
-    }
-
-    function drawPrCurve(curve, opPt) {
-      var canvas = els.prCurveCanvas;
-      if (!canvas || !canvas.getContext) return;
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var w = 150;
-      var h = 48;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-      }
-      var ctx = canvas.getContext("2d");
-      ctx.save();
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, w, h);
-
-      var padL = 10;
-      var padR = 8;
-      var padT = 6;
-      var padB = 8;
-      var pw = w - padL - padR;
-      var ph = h - padT - padB;
-
-      function xOf(rec) {
-        return padL + Math.max(0, Math.min(1, rec)) * pw;
-      }
-      function yOf(prec) {
-        return padT + (1 - Math.max(0, Math.min(1, prec))) * ph;
-      }
-
-      // Subtle guide lines & axes
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(padL, padT);
-      ctx.lineTo(padL, padT + ph);
-      ctx.lineTo(padL + pw, padT + ph);
-      ctx.moveTo(padL, yOf(0.5));
-      ctx.lineTo(padL + pw, yOf(0.5));
-      ctx.moveTo(xOf(0.5), padT);
-      ctx.lineTo(xOf(0.5), padT + ph);
-      ctx.stroke();
-
-      // Sort curve by ascending recall for smooth left-to-right PR plot
-      var pts = (curve || []).slice().sort(function (a, b) {
-        return (Number(a.recall) || 0) - (Number(b.recall) || 0);
-      });
-
-      if (pts.length >= 2) {
-        // Shaded area under PR curve
-        var areaGrad = ctx.createLinearGradient(0, padT, 0, padT + ph);
-        areaGrad.addColorStop(0, "rgba(34, 211, 238, 0.34)");
-        areaGrad.addColorStop(1, "rgba(34, 211, 238, 0.02)");
-        ctx.beginPath();
-        ctx.moveTo(xOf(pts[0].recall), padT + ph);
-        for (var i = 0; i < pts.length; i++) {
-          ctx.lineTo(xOf(pts[i].recall), yOf(pts[i].precision));
-        }
-        ctx.lineTo(xOf(pts[pts.length - 1].recall), padT + ph);
-        ctx.closePath();
-        ctx.fillStyle = areaGrad;
-        ctx.fill();
-
-        // Glowing cyan curve
-        ctx.save();
-        ctx.beginPath();
-        for (var j = 0; j < pts.length; j++) {
-          var px = xOf(pts[j].recall);
-          var py = yOf(pts[j].precision);
-          if (j === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.strokeStyle = "#22d3ee";
-        ctx.lineWidth = 2;
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
-        ctx.shadowColor = "rgba(34, 211, 238, 0.78)";
-        ctx.shadowBlur = 6;
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Operating-point crosshair + glowing dot
-      if (opPt) {
-        var ox = xOf(opPt.recall);
-        var oy = yOf(opPt.precision);
-        var isEmerald = opPt.precision >= 0.80;
-        var dotColor = isEmerald ? "#34d399" : "#fbbf24";
-        var haloColor = isEmerald ? "rgba(52, 211, 153, 0.32)" : "rgba(251, 191, 36, 0.34)";
-
-        ctx.save();
-        ctx.setLineDash([2, 2]);
-        ctx.strokeStyle = isEmerald ? "rgba(52, 211, 153, 0.5)" : "rgba(251, 191, 36, 0.5)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(ox, oy);
-        ctx.lineTo(ox, padT + ph);
-        ctx.moveTo(ox, oy);
-        ctx.lineTo(padL, oy);
-        ctx.stroke();
-        ctx.restore();
-
-        // Outer halo
-        ctx.beginPath();
-        ctx.arc(ox, oy, 6, 0, Math.PI * 2);
-        ctx.fillStyle = haloColor;
-        ctx.fill();
-
-        // Glowing core dot
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(ox, oy, 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = dotColor;
-        ctx.shadowColor = dotColor;
-        ctx.shadowBlur = 8;
-        ctx.fill();
-        ctx.lineWidth = 1.1;
-        ctx.strokeStyle = "#04101f";
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Tiny axis markers P / R
-      ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
-      ctx.font = "600 7px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.fillText("P", 2, 10);
-      ctx.fillText("R", w - 9, h - 1);
-      ctx.restore();
-    }
-
-    function updatePrPanel() {
-      var minConfPct = Math.max(0, Math.min(95, Math.round(Number(state.feedMinConf) || 0)));
+    function updateScorePanel() {
+      var minConfPct = Math.max(0, Math.min(95, Math.round(Number(state.feedMinPresence) || 0)));
       var tau = minConfPct / 100;
 
       if (els.feedConfVal) {
-        els.feedConfVal.textContent = "Min Conf: " + minConfPct + "%";
+        els.feedConfVal.textContent = "Min coda score " + tau.toFixed(2);
       }
       if (els.feedConfSlider && Number(els.feedConfSlider.value) !== minConfPct) {
         els.feedConfSlider.value = String(minConfPct);
@@ -3004,41 +2652,11 @@
         }
       }
 
-      var curve = getActivePrCurve();
-      var opPt = interpolatePrPoint(curve, tau);
-      drawPrCurve(curve, opPt);
-
-      if (els.prPrec) {
-        els.prPrec.textContent = Math.round(opPt.precision * 100) + "%";
-      }
-      if (els.prRec) {
-        els.prRec.textContent = Math.round(opPt.recall * 100) + "%";
-      }
-      if (els.prF1) {
-        els.prF1.textContent = opPt.f1.toFixed(2);
-      }
-
-      // Dynamic Live Verified Precision at current threshold tau
-      if (els.prLivePrec) {
-        var tp = 0;
-        var fp = 0;
-        for (var i = 0; i < state.feedItems.length; i++) {
-          var it = state.feedItems[i];
-          if (!it) continue;
-          if (getItemConfidence(it) + 1e-6 < tau) continue;
-          if (it.human_label === "confirmed") tp++;
-          else if (it.human_label === "false_positive") fp++;
-        }
-        var tot = tp + fp;
-        els.prLivePrec.classList.remove("is-good", "is-mid", "is-bad", "is-muted");
-        if (tot > 0) {
-          var liveP = tp / tot;
-          els.prLivePrec.textContent = Math.round(liveP * 100) + "% (" + tp + "/" + tot + ")";
-          els.prLivePrec.classList.add(liveP >= 0.75 ? "is-good" : (liveP >= 0.45 ? "is-mid" : "is-bad"));
-        } else {
-          els.prLivePrec.textContent = "Click ✓/✕ on rows";
-          els.prLivePrec.classList.add("is-muted");
-        }
+      if (els.feedLabelCounts) {
+        var visible = filterFeedItems(state.feedItems, state.feedFilter, minConfPct);
+        function count(label) { return visible.filter(function (it) { return it.human_label === label; }).length; }
+        els.feedLabelCounts.textContent = "Labels in view · " + count("confirmed") + " whale · " +
+          count("false_positive") + " false positive · " + count("vessel") + " vessel";
       }
     }
 
@@ -3062,11 +2680,15 @@
       renderFeed();
 
       var toastMsg = effective === "confirmed"
-        ? "Confirmed real whale detection ✓"
+        ? "Marked as whale ✓"
         : (effective === "false_positive"
           ? "Marked as false positive ✕"
           : (effective === "vessel" ? "Marked as vessel noise 🚢" : "Verification label cleared"));
 
+      if (/^local_/.test(item.id)) {
+        showToast(toastMsg + " (this session only)", "ok");
+        return;
+      }
       try {
         var res = await fetch(LABEL_API, {
           method: "POST",
@@ -3078,7 +2700,7 @@
         if (json && json.metrics && typeof json.metrics === "object") {
           state.feedMetrics = json.metrics;
         }
-        updatePrPanel();
+        updateScorePanel();
         showToast(toastMsg, "ok");
       } catch (err) {
         showToast(toastMsg + " (local)", "ok");
@@ -3092,7 +2714,8 @@
       for (var i = 0; i < all.length; i++) {
         var it = all[i];
         if (!it) continue;
-        var key = (it.preset || "") + "::" + String(it.offset_s || 0) + "::" + String(it.headline || "");
+        if (/^det_seed_/.test(it.id)) continue;
+        var key = (it.inference_engine || "server") + ":" + (Review.replayId(it) || it.id);
         if (it.id && seen["id:" + it.id]) continue;
         if (seen[key]) continue;
         if (it.id) seen["id:" + it.id] = true;
@@ -3115,21 +2738,21 @@
       var tau = Math.max(0, Math.min(1, (Number(minConfPct) || 0) / 100));
       return (items || []).filter(function (it) {
         if (!it) return false;
-        if (tau > 0 && getItemConfidence(it) + 1e-6 < tau) return false;
+        if (tau > 0 && (Review.scores(it).presence || 0) + 1e-6 < tau) return false;
         if (!filterKey || filterKey === "all") return true;
         if (filterKey === "3d") return Boolean(it.is_3d || it.preset === "s09_norway_3d");
-        if (filterKey === "codas") return Boolean((it.n_codas && it.n_codas > 0) || it.category === "social_coda" || it.category === "multi_whale_dialogue");
+        if (filterKey === "codas") return Review.isCandidate(it);
         if (filterKey === "live") return Boolean(it.is_live || LIVE_PRESETS[it.preset]);
         if (filterKey === "verified") return it.human_label === "confirmed" || it.human_label === "false_positive" || it.human_label === "vessel";
-        if (filterKey === "vessels") return Boolean(it.human_label === "vessel" || it.vessel_status === "vessel_likely" || it.vessel_status === "vessel_possible" || it.category === "vessel_noise");
+        if (filterKey === "vessels") return Review.vessel(it) === "Vessel flagged";
         return true;
       });
     }
 
     function renderFeed() {
-      updatePrPanel();
+      updateScorePanel();
       if (!els.feedList) return;
-      var filtered = filterFeedItems(state.feedItems, state.feedFilter, state.feedMinConf);
+      var filtered = filterFeedItems(state.feedItems, state.feedFilter, state.feedMinPresence);
       var totalCount = state.feedItems.length;
       if (els.feedCountBadge) {
         if (filtered.length !== totalCount && totalCount > 0) {
@@ -3147,10 +2770,10 @@
       if (!filtered.length) {
         var empty = document.createElement("div");
         empty.className = "eop-feed-empty";
-        empty.textContent = state.feedMinConf > 0
-          ? ("No detections meet Min Conf ≥ " + state.feedMinConf + "% for this filter. Lower the confidence slider or switch tabs.")
+        empty.textContent = state.feedMinPresence > 0
+          ? ("No clips match this filter. Lower the minimum coda score or switch tabs.")
           : (state.feedFilter === "verified"
-            ? "No human-verified detections yet. Click ✓, ✕, or 🚢 on any detection row to build live precision metrics."
+            ? "No labeled clips in view. Use ✓, ✕ or 🚢 to label a clip."
             : (state.feedFilter === "vessels"
               ? "No vessel-flagged detections yet. Acoustic Vessel Guard flags shipping noise automatically, or click 🚢 on any row."
               : "No detections match this filter yet. Switch stations or click Stream & Detect to log new ocean events."));
@@ -3163,7 +2786,9 @@
           var row = document.createElement("div");
           row.className = "eop-feed-row";
           row.setAttribute("role", "listitem");
-          var isCur = item.preset === state.preset && Math.abs((Number(item.offset_s) || 0) - (Number(state.offsetS) || 0)) < 0.25;
+          var isCur = LIVE_PRESETS[item.preset]
+            ? Boolean(state.data && Review.replayId(item) && Review.replayId(item) === Review.replayId(state.data))
+            : item.preset === state.preset && Math.abs((Number(item.offset_s) || 0) - (Number(state.offsetS) || 0)) < 0.25;
           if (isCur) row.classList.add("is-current");
           if (item.human_label === "confirmed") row.classList.add("is-confirmed");
           else if (item.human_label === "false_positive") row.classList.add("is-fp");
@@ -3191,7 +2816,7 @@
             tag.textContent = "3D ARRAY";
           } else if (item.is_live || LIVE_PRESETS[item.preset]) {
             tag.className = "eop-station-tag is-live";
-            tag.textContent = "LIVE";
+            tag.textContent = "STREAM";
           } else {
             tag.className = "eop-station-tag is-archive";
             tag.textContent = "ARCHIVE";
@@ -3210,48 +2835,33 @@
           headRow.className = "eop-feed-headline-row";
           var head = document.createElement("span");
           head.className = "eop-feed-headline";
-          head.textContent = item.headline || "Ocean acoustic event";
+          head.textContent = Review.headline(item);
           head.title = head.textContent;
           headRow.appendChild(head);
           if (item.human_label === "confirmed" || item.human_label === "false_positive") {
             var vBadge = document.createElement("span");
             vBadge.className = "eop-verify-badge " + (item.human_label === "confirmed" ? "is-confirmed" : "is-fp");
-            vBadge.textContent = item.human_label === "confirmed" ? "CONFIRMED" : "FALSE POS";
+            vBadge.textContent = item.human_label === "confirmed" ? "WHALE LABEL" : "FALSE POS";
             headRow.appendChild(vBadge);
           }
-          if (item.vessel_status === "vessel_likely" || item.human_label === "vessel") {
+          if (Review.vessel(item) === "Vessel flagged") {
             var shipBadge = document.createElement("span");
             shipBadge.className = "eop-verify-badge is-vessel";
-            shipBadge.textContent = "🚢 VESSEL";
+            shipBadge.textContent = "🚢 VESSEL FLAG";
             headRow.appendChild(shipBadge);
           }
           var rhy = document.createElement("span");
           rhy.className = "eop-feed-rhythm";
-          rhy.textContent = item.rhythm_label || ((item.n_clicks || 0) + " clicks · " + (item.n_codas || 0) + " codas");
+          rhy.textContent = (item.n_clicks || 0) + " picks · " + (Review.isCandidate(item) ? item.n_codas : 0) + " candidates";
+          rhy.title = "Species unverified · " + Review.vessel(item);
           meanCol.appendChild(headRow);
           meanCol.appendChild(rhy);
 
-          // 4. Visual Confidence Meter
-          var conf = getItemConfidence(item);
-          var confPct = Math.round(conf * 100);
-          var pCodaPct = Math.round((typeof item.max_p_coda === "number" && isFinite(item.max_p_coda) ? item.max_p_coda : 0) * 100);
-          var pClickPct = Math.round((typeof item.max_p_click === "number" && isFinite(item.max_p_click) ? item.max_p_click : 0) * 100);
-          var confCls = confPct >= 75 ? "is-high" : (confPct >= 45 ? "is-med" : (confPct >= 15 ? "is-low" : "is-minimal"));
-
+          var s = Review.scores(item);
           var confCol = document.createElement("div");
-          confCol.className = "eop-conf-meter " + confCls;
-          confCol.title = "Confidence " + confPct + "% · Coda p=" + pCodaPct + "% · Click p=" + pClickPct + "%";
-          var confTrack = document.createElement("div");
-          confTrack.className = "eop-conf-track";
-          var confFill = document.createElement("div");
-          confFill.className = "eop-conf-fill";
-          confFill.style.width = Math.max(confPct > 0 ? 4 : 0, confPct) + "%";
-          confTrack.appendChild(confFill);
-          var confVal = document.createElement("span");
-          confVal.className = "eop-conf-pct";
-          confVal.textContent = confPct + "%";
-          confCol.appendChild(confTrack);
-          confCol.appendChild(confVal);
+          confCol.className = "eop-feed-scores";
+          confCol.textContent = "Click " + Review.format(s.click) + "\nCoda  " + Review.format(s.presence);
+          confCol.title = "Start " + Review.format(s.start) + " · Review " + Review.format(s.model) + " · " + rhy.title;
 
           // 5. Bearing / Range summary
           var bearCol = document.createElement("div");
@@ -3267,8 +2877,8 @@
           confirmBtn.type = "button";
           confirmBtn.className = "eop-verify-btn is-confirm" + (item.human_label === "confirmed" ? " is-active" : "");
           confirmBtn.textContent = "✓";
-          confirmBtn.title = item.human_label === "confirmed" ? "Clear Confirmed label" : "Confirm Real Whale";
-          confirmBtn.setAttribute("aria-label", "Confirm real whale");
+          confirmBtn.title = item.human_label === "confirmed" ? "Clear Confirmed label" : "Label as whale";
+          confirmBtn.setAttribute("aria-label", "Label as whale");
           confirmBtn.setAttribute("aria-pressed", item.human_label === "confirmed" ? "true" : "false");
           confirmBtn.addEventListener("click", function () {
             submitFeedLabel(item, "confirmed");
@@ -3364,19 +2974,48 @@
       renderFeed();
     }
 
-    function replayFeedItem(item) {
-      if (!item || !item.preset || item.is_upload) return;
-      if (radio.isActive()) {
-        radio.stop({ pauseAudio: false });
-      }
+    async function openReplay(item, autoplay, latest) {
+      var id = Review.replayId(item);
+      if (!id) throw new Error("No saved recording for this entry.");
+      var reqId = ++state.requestSeq;
+      if (activeFetchController) activeFetchController.abort();
+      if (bgRevalidateController) bgRevalidateController.abort();
+      if (radio.isActive()) radio.stop({ pauseAudio: true });
+      if (engine.isPlaying()) engine.pause();
       setLiveModeState(false);
-      state.activeMomentKey = null;
-      var off = LIVE_PRESETS[item.preset] ? 0 : (Number(item.offset_s) || 0);
-      if (els.spherePanel && typeof els.spherePanel.scrollIntoView === "function") {
-        els.spherePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      state.loading = false;
+      if (els.runBtn) els.runBtn.disabled = false;
+      var response = await fetch(DATASET_REPLAY_API + encodeURIComponent(id));
+      if (reqId !== state.requestSeq) return;
+      if (!response.ok) throw new Error("Saved audio unavailable for this entry.");
+      var payload = await response.json();
+      if (reqId !== state.requestSeq) return;
+      if (!Review.matchesReplay(item, payload)) {
+        throw new Error("Saved clip did not match this entry. Playback canceled.");
       }
-      showToast("Replaying " + (item.station_name || item.preset) + (LIVE_PRESETS[item.preset] ? " (LIVE)" : (" @ +" + off + "s")), "ok");
-      loadStream(item.preset, off, { autoplay: true });
+      if (latest && !Review.isCandidate(payload)) {
+        throw new Error("The saved clip has no reviewed coda candidate.");
+      }
+      state.activeMomentKey = null;
+      state.preset = payload.preset;
+      state.offsetS = payload.offset_s || 0;
+      state.latestWhaleSampleId = latest ? id : null;
+      syncPresetUI(state.preset, state.offsetS);
+      syncTheaterTabs(state.preset);
+      await applyPayload(payload, { autoplay: autoplay, skipFeedRefresh: true });
+    }
+
+    async function replayFeedItem(item) {
+      if (!item || !item.preset || item.is_upload) return;
+      if (!LIVE_PRESETS[item.preset] && !item.is_live) {
+        selectPreset(item.preset, Number(item.offset_s) || 0, { autoplay: true });
+        return;
+      }
+      try {
+        await openReplay(item, true, false);
+      } catch (err) {
+        showToast(err.message || "Saved clip unavailable", "error");
+      }
     }
 
     function startFeedPolling() {
@@ -3530,6 +3169,8 @@
     // ---- Apply API Payload to All Modules ----
     async function applyPayload(data, opts) {
       opts = opts || {};
+      var rawPayload = data;
+      data = Review.prepare(data);
       state.data = data;
       state.durationS = (typeof data.duration_s === "number" && isFinite(data.duration_s) && data.duration_s > 0)
         ? data.duration_s
@@ -3541,12 +3182,14 @@
       var loc = HUD ? HUD.getLocalizationInfo(data, station) : { is3D: false, label: "Omnidirectional Range Proxy" };
 
       // Live / Archive / Upload pill
-      if (data.is_upload || (station && station.mode === "UPLOAD")) {
+      if (data.replayed_sample) {
+        setLivePill("SAVED CLIP", "is-archive");
+      } else if (data.is_upload || (station && station.mode === "UPLOAD")) {
         setLivePill("UPLOAD · CUSTOM", "is-upload");
       } else if ((station && station.mode === "LIVE") || LIVE_PRESETS[presetId]) {
         setLivePill(radio.isActive() ? "LIVE CONTINUOUS · advancing +6s" : "LIVE OCEAN NETWORK", "is-live");
       } else if (loc.is3D) {
-        setLivePill("LIVE 3D ARRAY · NORWAY", "is-live");
+        setLivePill("ARCHIVE · NORWAY ARRAY", "is-archive");
       } else {
         setLivePill("ARCHIVE · PUBLIC WAV", "is-archive");
       }
@@ -3577,8 +3220,8 @@
 
         if (els.stCodasSub) {
           els.stCodasSub.textContent = codas.length > 0
-            ? (codas.length + (codas.length === 1 ? " coda decoded" : " codas decoded"))
-            : "Thresholded onset picks";
+            ? (codas.length + (codas.length === 1 ? " rhythm" : " rhythms"))
+            : "No decoded rhythms";
         }
 
         var moments = HUD.getDefaultMoments(presetId, data);
@@ -3605,6 +3248,8 @@
         var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         if (data && data.is_upload) {
           recText = "UPLOAD · LOCAL AUDIO";
+        } else if (data.replayed_sample) {
+          recText = "REPLAY · " + (hasValidDate ? parsedDate.toISOString().slice(0,19).replace("T", " ") + " UTC" : "Saved clip");
         } else if (isLiveRec) {
           recCls = "col-scope is-live-rec";
           if (hasValidDate) {
@@ -3612,14 +3257,15 @@
             var ageStr = ageSec < 90 ? (ageSec + "s ago") : (Math.round(ageSec / 60) + "m ago");
             var hh = String(parsedDate.getUTCHours()).padStart(2, "0");
             var mm = String(parsedDate.getUTCMinutes()).padStart(2, "0");
-            recText = "● LIVE · " + ageStr + " (" + hh + ":" + mm + " UTC)";
+            if (ageSec >= 90) recCls = "col-scope is-archive-rec";
+            recText = (ageSec >= 90 ? "STALE · " : "● LIVE · ") + ageStr + " (" + hh + ":" + mm + " UTC)";
           } else {
             recText = "● LIVE STREAM";
           }
         } else {
           var fallbackDates = {
             s09_norway_3d: "Dec 29, 2023 · 17:12 UTC",
-            mbari_2022_whales: "Nov 30, 2022 · 21:14 UTC",
+            mbari_2022_whales: "Nov 30, 2022",
             mbari_2025_discovery: "Dec 1, 2025 · 12:30 UTC",
             mbari_2022_quiet: "May 24, 2022 · Quiet Control"
           };
@@ -3658,7 +3304,7 @@
         oceanMap.setActivePreset(state.preset, data);
       }
       renderShipArrivals(data, station);
-      refreshSalishCorroboration(presetId);
+      refreshSalishCorroboration(data.replayed_sample ? null : presetId);
       updateColumnTelemetry(data, codas, station, loc);
       updateDrawerCountBadge();
 
@@ -3666,7 +3312,7 @@
       if (spectrogram) {
         var isLive = Boolean((station && station.mode === "LIVE") || LIVE_PRESETS[presetId]);
         spectrogram.setLoopRange(null);
-        spectrogram.setOptions({ liveMode: isLive });
+        spectrogram.setOptions({ liveMode: isLive && !data.replayed_sample });
         spectrogram.setData(data);
       }
 
@@ -3678,7 +3324,7 @@
 
       // Update Coda DNA Timeline & Barcode Cards
       if (els.dnaSummary) {
-        els.dnaSummary.textContent = codas.length + (codas.length === 1 ? " coda candidate" : " coda candidates");
+        els.dnaSummary.textContent = codas.length + (data.inference_engine === "onnx_browser" ? " local rhythms" : " candidate rhythms");
       }
       if (CodaDNA) {
         CodaDNA.setLoopingCoda(-1);
@@ -3689,11 +3335,11 @@
 
       // Update Raw JSON Drawer
       if (els.jsonOut) {
-        els.jsonOut.textContent = summarizeJsonForDrawer(data);
+        els.jsonOut.textContent = summarizeJsonForDrawer(rawPayload);
       }
 
       // Prepend newly scanned detection to live feed immediately & refresh server feed
-      prependLocalDetection(data, codas, station);
+      if (!data.replayed_sample) prependLocalDetection(data, codas, station);
       if (!opts.skipFeedRefresh) {
         fetchFeed({ silent: true });
       }
@@ -3701,6 +3347,7 @@
 
       // Load Audio into WebAudio Engine & Fallback <audio>
       if (data.audio_wav_b64) {
+        engine.setCodaMarkers(data.codas.map(function (cd) { return cd.start_s; }));
         if (els.player) {
           els.player.src = "data:audio/wav;base64," + data.audio_wav_b64;
         }
@@ -3720,13 +3367,12 @@
       syncAudioDeckUI(engine.getState());
 
       var nClicks = Array.isArray(data.clicks) ? data.clicks.length : 0;
-      var maxPct = typeof data.max_p_coda_present === "number" ? (data.max_p_coda_present * 100).toFixed(1) + "%" : "—";
-      var srcLabel = data.source_label || data.title || presetId;
+      var srcLabel = data.replayed_sample ? "Replay · " + (data.station_name || presetId) : (data.source_label || data.title || presetId);
       var isOnnx = data.inference_engine === "onnx_browser";
       syncOnnxUI();
       setStatus(
         (isOnnx ? "⚡ On-Device ONNX · " : "") +
-          srcLabel + " · " + codas.length + " codas · " + nClicks + " clicks · max P(coda) " + maxPct +
+          srcLabel + " · " + codas.length + " rhythms · " + nClicks + " picks · coda score " + Review.format(Review.scores(data).presence) +
           (typeof data.inference_ms === "number"
             ? (" · " + Math.round(data.inference_ms) + " ms" + (isOnnx ? " · 0 ms server" : ""))
             : ""),
@@ -3864,7 +3510,7 @@
 
     async function maybeRescoreOnnx(data, preset, reqId) {
       if (state.onnxMode && root.EarOnnxEngine && data && data.audio_wav_b64) {
-        setStatus("⚡ Scoring " + preset + " locally on-device with PhaseHunter-Coda v3 ONNX…", "");
+        setStatus("⚡ Scoring " + preset + " locally on-device with PhaseHunter-Coda v4 ONNX…", "");
         try {
           data = await root.EarOnnxEngine.rescoreLoadedAudio(data.audio_wav_b64, data);
         } catch (onnxErr) {
@@ -3935,9 +3581,9 @@
                   if (reqId !== state.requestSeq || state.preset !== preset) return;
                   var finalFresh = await maybeRescoreOnnx(freshData, preset, reqId);
                   if (!finalFresh || reqId !== state.requestSeq || state.preset !== preset) return;
+                  if (engine.isPlaying()) return;
                   await applyPayload(finalFresh, {
                     autoplay: false,
-                    skipEngineLoad: engine.isPlaying(),
                     skipFeedRefresh: true
                   });
                 })
@@ -4144,7 +3790,7 @@
       });
     }
 
-    // ---- Calm "Latest Clean Live Whale" Hero Banner & Topbar LISTEN: LATEST ----
+    // ---- Saved candidates and live listening ----
     function formatLatestAge(ageS, utcTimestamp) {
       var sec = typeof ageS === "number" && isFinite(ageS) ? Math.max(0, Math.round(ageS)) : null;
       if (sec === null && utcTimestamp) {
@@ -4164,123 +3810,21 @@
       return Math.round(sec / 86400) + " d ago";
     }
 
-    function buildLatestHeadline(sample) {
-      if (!sample || typeof sample !== "object") {
-        return "Live deep-ocean whale call detected";
-      }
-      if (typeof sample.plain_summary === "string" && sample.plain_summary.trim()) {
-        var firstSeg = sample.plain_summary.split(" · ")[0].trim();
-        if (firstSeg) return firstSeg;
-      }
-      var nCodas = Number(sample.n_codas) || 0;
-      var nClicks = Number(sample.n_clicks) || 0;
-      var sofarHz = typeof sample.sofar_peak_hz === "number" && isFinite(sample.sofar_peak_hz) ? sample.sofar_peak_hz : null;
-      if (nCodas > 0) {
-        return nCodas + (nCodas === 1 ? " sperm whale coda" : " sperm whale codas") + (nClicks > 0 ? (" (" + nClicks + " clicks)") : "");
-      }
-      if (nClicks > 0) {
-        return nClicks + (nClicks === 1 ? " whale echolocation click" : " whale echolocation clicks");
-      }
-      if (sofarHz !== null) {
-        return sofarHz.toFixed(1) + " Hz blue/fin whale call";
-      }
-      return sample.headline || "Live deep-ocean whale call detected";
-    }
-
-    function buildLatestSubline(sample, counts) {
-      var parts = [];
-      if (sample && sample.station_name) {
-        var depthNum = Number(sample.depth_m);
-        if (isFinite(depthNum) && depthNum > 0) {
-          var depthTag = depthNum >= 400
-            ? (Math.round(depthNum).toLocaleString() + " m seafloor")
-            : (Math.round(depthNum).toLocaleString() + " m");
-          parts.push(sample.station_name + " (" + depthTag + ")");
-        } else {
-          parts.push(sample.station_name);
-        }
-      }
-      if (sample && Array.isArray(sample.quality_reasons) && sample.quality_reasons.length > 0) {
-        parts.push(sample.quality_reasons[0]);
-      }
-      if (sample) {
-        parts.push(sample.is_vessel ? "Vessel nearby" : "Vessel-free");
-      }
-      var totalMonitored = counts && typeof counts.total_harvested === "number" && isFinite(counts.total_harvested)
-        ? counts.total_harvested
-        : null;
-      if (totalMonitored !== null && totalMonitored > 0) {
-        parts.push(totalMonitored.toLocaleString() + " windows monitored");
-      }
-      return parts.join(" · ");
+    function latestCandidate(info) {
+      var sample = info && (info.latest_candidate || info.latest_clean_live);
+      return Review.isCandidate(sample) && Review.replayId(sample) && LIVE_PRESETS[sample.preset] ? sample : null;
     }
 
     function renderLatestWhaleBanner(payload) {
-      if (!payload || typeof payload !== "object") return;
-      var isQuiet = payload.live_ocean_quiet === true || !payload.latest_clean_live;
-      var counts = payload.counts || {};
-      var totalMonitored = typeof counts.total_harvested === "number" && isFinite(counts.total_harvested)
-        ? counts.total_harvested
-        : null;
-
-      if (isQuiet) {
-        if (els.latestWhaleEyebrowText) {
-          els.latestWhaleEyebrowText.textContent = "LIVE OCEAN QUIET ·";
-        }
-        if (els.latestWhaleAge) {
-          els.latestWhaleAge.textContent = "Verified 3D Archive Highlight";
-        }
-        if (els.latestWhaleHeadline) {
-          els.latestWhaleHeadline.textContent = "Live ocean is quiet (no high-confidence whale in last 24h)";
-        }
-        if (els.latestWhaleSub) {
-          var quietParts = ["Highlight: Verified 3D Norway Sperm Whale Choir (6 whales · 4-ch array)"];
-          if (totalMonitored !== null && totalMonitored > 0) {
-            quietParts.push(totalMonitored.toLocaleString() + " windows monitored");
-          }
-          els.latestWhaleSub.textContent = quietParts.join(" · ");
-        }
-        if (els.latestBannerArchiveBtn) {
-          els.latestBannerArchiveBtn.className = "latest-btn-primary";
-          els.latestBannerArchiveBtn.textContent = "▶ Hear 3D Norway Sperm Whale Choir (Verified)";
-        }
-        if (els.latestBannerPlayBtn) {
-          els.latestBannerPlayBtn.className = "latest-btn-secondary";
-          els.latestBannerPlayBtn.textContent = "▶ Listen to Live Hydrophone";
-        }
-        return;
-      }
-
-      var sample = payload.latest_clean_live;
-      var confPct = typeof sample.whale_quality_pct === "number" && isFinite(sample.whale_quality_pct)
-        ? Math.round(sample.whale_quality_pct)
-        : (typeof sample.whale_quality_score === "number" && isFinite(sample.whale_quality_score)
-            ? Math.round(sample.whale_quality_score * 100)
-            : null);
-      if (els.latestWhaleEyebrowText) {
-        els.latestWhaleEyebrowText.textContent = "HIGH-CONFIDENCE LIVE WHALE ·";
-      }
-      if (els.latestWhaleAge) {
-        var ageStr = formatLatestAge(sample.age_s, sample.utc_timestamp);
-        els.latestWhaleAge.textContent = confPct !== null
-          ? (confPct + "% conf · " + ageStr)
-          : ageStr;
-      }
-      if (els.latestWhaleHeadline) {
-        els.latestWhaleHeadline.textContent = buildLatestHeadline(sample);
-      }
-      if (els.latestWhaleSub) {
-        var sub = buildLatestSubline(sample, payload.counts);
-        if (sub) els.latestWhaleSub.textContent = sub;
-      }
-      if (els.latestBannerPlayBtn) {
-        els.latestBannerPlayBtn.className = "latest-btn-primary";
-        els.latestBannerPlayBtn.textContent = "▶ Hear Latest Live Whale";
-      }
-      if (els.latestBannerArchiveBtn) {
-        els.latestBannerArchiveBtn.className = "latest-btn-secondary";
-        els.latestBannerArchiveBtn.textContent = "▶ Hear 6 Sperm Whales in 3D (Archive)";
-      }
+      var sample = latestCandidate(payload);
+      if (els.latestWhaleEyebrowText) els.latestWhaleEyebrowText.textContent = "SAVED AUDIO ·";
+      if (els.latestWhaleAge) els.latestWhaleAge.textContent = sample ? formatLatestAge(sample.age_s, sample.utc_timestamp) : "No match";
+      if (els.latestWhaleHeadline) els.latestWhaleHeadline.textContent = sample ?
+        "Coda candidate · " + (sample.station_name || sample.preset) : "No saved coda candidate available";
+      if (els.latestWhaleSub) els.latestWhaleSub.textContent = sample ?
+        "Species unverified · " + Review.vessel(sample) + " · Coda score " + Review.format(Review.scores(sample).presence) :
+        "Use Go Live for current hydrophone audio or choose an archive clip.";
+      if (els.latestBannerPlayBtn) els.latestBannerPlayBtn.disabled = !sample;
     }
 
     function dismissLatestBanner() {
@@ -4292,7 +3836,7 @@
 
     async function fetchLatestWhale() {
       try {
-        var res = await fetch(LATEST_WHALE_API);
+        var res = await fetch(LATEST_WHALE_API, { cache: "no-store" });
         if (!res.ok) return null;
         var data = await res.json();
         if (!data || data.ok === false) return null;
@@ -4307,61 +3851,22 @@
     async function playLatestLiveWhale() {
       if (state.latestWhaleBusy) return;
       state.latestWhaleBusy = true;
-      dismissLatestBanner();
-      if (els.latestBannerPlayBtn) {
-        els.latestBannerPlayBtn.disabled = true;
-      }
+      var seq = state.requestSeq;
       try {
-        if (radio.isActive()) {
-          radio.stop({ pauseAudio: false });
+        var info = await fetchLatestWhale();
+        if (seq !== state.requestSeq) return;
+        var sample = latestCandidate(info);
+        if (!sample) {
+          showToast(info ? "No saved coda candidate available. Go Live opens the current stream." :
+            "Saved clip index unavailable.", "error");
+          return;
         }
-        setLiveModeState(false);
-        state.activeMomentKey = null;
-
-        var info = state.latestWhale || (await fetchLatestWhale());
-        var sample = info && (info.latest_clean_live || info.latest_live_clicks);
-
-        if (sample && (sample.replay_api_url || sample.sample_id)) {
-          var replayUrl = sample.replay_api_url
-            ? (sample.replay_api_url.indexOf("http") === 0 ? sample.replay_api_url : (DETECT_API + sample.replay_api_url))
-            : (DATASET_REPLAY_API + encodeURIComponent(sample.sample_id));
-
-          setLivePill("LOADING LATEST WHALE…", "is-loading");
-          setStatus("Loading latest clean live whale (" + (sample.station_name || sample.preset || "live") + ")…", "");
-
-          var res = await fetch(replayUrl);
-          if (res.ok) {
-            var payload = await res.json();
-            if (payload && payload.ok !== false) {
-              var targetPreset = payload.preset || sample.preset || state.preset;
-              state.preset = targetPreset;
-              state.offsetS = 0;
-              state.latestWhaleSampleId = sample.sample_id || payload.sample_id || null;
-              syncPresetUI(targetPreset, 0);
-              syncTheaterTabs(targetPreset);
-              await applyPayload(payload, { autoplay: true, skipFeedRefresh: true });
-              showToast("Playing latest live whale: " + (sample.station_name || targetPreset), "ok");
-              return;
-            }
-          }
-        }
-
-        // Graceful fallback to live stream if /dataset/replay is unavailable
-        var fallbackPreset = (sample && sample.preset && LIVE_PRESETS[sample.preset])
-          ? sample.preset
-          : LIVE_FALLBACK_ORDER[0];
-        state.latestWhaleSampleId = null;
-        showToast("Tuning into live hydrophone stream…", "ok");
-        await loadStream(fallbackPreset, 0, { autoplay: true, forceNetwork: true, fresh: true });
+        dismissLatestBanner();
+        await openReplay(sample, true, true);
       } catch (err) {
-        var msg = err && err.message ? err.message : String(err);
-        showToast("Latest live whale fallback: " + msg, "error");
-        await loadStream(LIVE_FALLBACK_ORDER[0], 0, { autoplay: true, forceNetwork: true, fresh: true });
+        showToast(err.message || "Saved clip unavailable", "error");
       } finally {
         state.latestWhaleBusy = false;
-        if (els.latestBannerPlayBtn) {
-          els.latestBannerPlayBtn.disabled = false;
-        }
       }
     }
 
@@ -4418,6 +3923,7 @@
         for (var i = 0; i < targetPresets.length; i++) {
           var p = targetPresets[i];
           var ok = await loadStream(p, 0, { autoplay: true, forceNetwork: true, fresh: true });
+          if (!state.liveMode) return;
           if (ok) {
             connected = true;
             break;
@@ -4453,8 +3959,8 @@
 
         state.onnxBusy = true;
         syncOnnxUI({ btnText: "Loading 10.4 MB ONNX…" });
-        showToast("Loading PhaseHunter-Coda v3 (10.4 MB) into browser WASM…", "ok");
-        setStatus("Downloading PhaseHunter-Coda v3 ONNX (10.4 MB) for zero-server inference…", "");
+        showToast("Loading PhaseHunter-Coda v4 into browser WASM…", "ok");
+        setStatus("Downloading PhaseHunter-Coda v4 ONNX for zero-server inference…", "");
 
         try {
           await root.EarOnnxEngine.ensureLoaded(function (prog) {
@@ -4471,7 +3977,7 @@
           syncOnnxUI();
 
           if (state.data && state.data.audio_wav_b64) {
-            setStatus("⚡ Running PhaseHunter-Coda v3 ONNX locally on current clip…", "");
+            setStatus("⚡ Running PhaseHunter-Coda v4 ONNX locally on current clip…", "");
             var rescored = await root.EarOnnxEngine.rescoreLoadedAudio(state.data.audio_wav_b64, state.data);
             await applyPayload(rescored, { skipEngineLoad: true, skipFeedRefresh: true });
             showToast("⚡ On-Device ONNX active · " + Math.round(rescored.inference_ms) + " ms · 0 ms server", "ok");
@@ -4514,7 +4020,7 @@
 
     if (els.feedConfSlider) {
       els.feedConfSlider.addEventListener("input", function () {
-        state.feedMinConf = Math.max(0, Math.min(95, Number(els.feedConfSlider.value) || 0));
+        state.feedMinPresence = Math.max(0, Math.min(95, Number(els.feedConfSlider.value) || 0));
         renderFeed();
       });
     }
@@ -4524,41 +4030,13 @@
         var btn = ev.target && ev.target.closest(".eop-conf-preset");
         if (!btn) return;
         var val = Math.max(0, Math.min(95, Number(btn.getAttribute("data-conf")) || 0));
-        state.feedMinConf = val;
+        state.feedMinPresence = val;
         if (els.feedConfSlider) els.feedConfSlider.value = String(val);
         renderFeed();
       });
     }
 
-    if (els.prCurveCanvas) {
-      els.prCurveCanvas.addEventListener("click", function (ev) {
-        var rect = els.prCurveCanvas.getBoundingClientRect();
-        if (!rect.width) return;
-        var padL = 10;
-        var padR = 8;
-        var relX = ((ev.clientX - rect.left) - padL) / Math.max(1, rect.width - padL - padR);
-        var targetRec = Math.max(0, Math.min(1, relX));
-        var curve = getActivePrCurve();
-        var best = curve[0];
-        var bestDist = Infinity;
-        for (var i = 0; i < curve.length; i++) {
-          var d = Math.abs((Number(curve[i].recall) || 0) - targetRec);
-          if (d < bestDist) {
-            bestDist = d;
-            best = curve[i];
-          }
-        }
-        if (best) {
-          var pct = Math.max(0, Math.min(95, Math.round((Number(best.threshold) * 100) / 5) * 5));
-          state.feedMinConf = pct;
-          if (els.feedConfSlider) els.feedConfSlider.value = String(pct);
-          renderFeed();
-        }
-      });
-    }
-
-    // Draw initial PR curve & metrics before /feed resolves
-    updatePrPanel();
+    updateScorePanel();
 
     // ---- Open ML Dataset — Ever-Growing Live Stats & Copy Snippet ----
     async function refreshDatasetStats() {
@@ -5053,7 +4531,7 @@
         },
         onToggleSonarPing: function () {
           var next = engine.setSonarPing(!engine.getSonarPing());
-          showToast("Coda sonar chime: " + (next ? "ON" : "OFF"), "ok");
+          showToast("Synthesized rhythm cue · " + (next ? "ON" : "OFF"), "ok");
         }
       });
     }
@@ -5090,48 +4568,22 @@
         }
       });
     } else {
-      // Default visitor journey: open directly on the last caught high-confidence live whale!
-      setLivePill("MONITORING LIVE · 9", "is-live");
-      setStatus("Loading latest high-confidence whale detection…", "");
+      var bootSeq = state.requestSeq;
+      setStatus("Checking for a saved coda candidate…", "");
       fetchLatestWhale().then(async function (info) {
-        var sample = info && info.latest_clean_live;
-        if (sample && !info.live_ocean_quiet && (sample.replay_api_url || sample.sample_id)) {
+        if (bootSeq !== state.requestSeq) return;
+        var sample = latestCandidate(info);
+        if (sample) {
           try {
-            var replayUrl = sample.replay_api_url
-              ? (sample.replay_api_url.indexOf("http") === 0 ? sample.replay_api_url : (DETECT_API + sample.replay_api_url))
-              : (DATASET_REPLAY_API + encodeURIComponent(sample.sample_id));
-            var res = await fetch(replayUrl);
-            if (res.ok) {
-              var payload = await res.json();
-              if (payload && payload.ok !== false) {
-                var targetPreset = payload.preset || sample.preset || DEFAULT_PRESET;
-                state.preset = targetPreset;
-                state.offsetS = 0;
-                state.latestWhaleSampleId = sample.sample_id || payload.sample_id || null;
-                syncPresetUI(targetPreset, 0);
-                syncTheaterTabs(targetPreset);
-                if (oceanMap && typeof oceanMap.setActivePreset === "function") {
-                  oceanMap.setActivePreset(targetPreset, payload);
-                }
-                await applyPayload(payload, { autoplay: false, skipFeedRefresh: true });
-                var pctTxt = typeof sample.whale_quality_pct === "number" ? (sample.whale_quality_pct + "% conf") : "high conf";
-                var ageTxt = formatAgeLabel(sample.age_s, sample.utc_timestamp);
-                setLivePill("MONITORING LIVE · 9", "is-live");
-                setStatus("Latest caught whale (" + pctTxt + " · " + ageTxt + ") — press ▶ LISTEN or open WHALE LIBRARY", "ok");
-                scheduleBackgroundPrefetch();
-                return;
-              }
-            }
-          } catch (_) {
-            // Fall through cleanly to instant CDN boot_s09.json
+            await openReplay(sample, false, true);
+            return;
+          } catch (err) {
+            if (state.requestSeq !== bootSeq + 1) return;
+            showToast("Saved candidate unavailable. Opening archive.", "error");
           }
         }
         syncTheaterTabs(bootPreset);
-        if (oceanMap && typeof oceanMap.setActivePreset === "function") {
-          oceanMap.setActivePreset(bootPreset, null);
-        }
         await loadStream(bootPreset, bootOffset, { autoplay: false });
-        setLivePill("MONITORING LIVE · 9", "is-live");
       });
     }
   }

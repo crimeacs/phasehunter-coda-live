@@ -433,8 +433,9 @@
     }
 
     var envBands = normalizeEnvBands(raw.env_bands);
-    var clickProb = sanitizeProbArray(raw.click_prob);
-    var codaProb = sanitizeProbArray(raw.coda_prob);
+    var reconstructed = raw.replayed_sample && raw.inference_engine !== 'onnx_browser';
+    var clickProb = reconstructed ? [] : sanitizeProbArray(raw.click_prob);
+    var codaProb = reconstructed ? [] : sanitizeProbArray(raw.coda_prob);
 
     var locMode = typeof raw.localization_mode === 'string' && raw.localization_mode.trim()
       ? raw.localization_mode.trim()
@@ -531,8 +532,8 @@
           tEnd = clamp(clickTimes[clickTimes.length - 1] + 0.06, tStart + 0.08, dur);
           hasExactEnd = true;
         }
-        var pCoda = firstFinite(cd.p, cd.p_coda, cd.max_p, cd.prob, cd.score);
-        if (pCoda === null) pCoda = 0.8;
+        var pCoda = firstFinite(cd.p_coda_start, cd.p, cd.p_coda, cd.max_p, cd.prob, cd.score);
+        if (pCoda === null) pCoda = 0;
         var nClicks = firstFinite(cd.n_clicks);
         if (nClicks === null && clickTimes.length > 0) nClicks = clickTimes.length;
         var label = cd.rhythm_code || cd.label || (nClicks ? (Math.round(nClicks) + '-click') : (cd.id !== undefined ? String(cd.id) : 'Coda'));
@@ -553,41 +554,11 @@
           raw: cd
         });
       }
-    } else if (codaStarts.length > 0) {
-      for (var m = 0; m < codaStarts.length; m++) {
-        var stItem = codaStarts[m];
-        var te = (stItem.tEnd !== null && stItem.tEnd > stItem.t) ? clamp(stItem.tEnd, stItem.t + 0.04, dur) : null;
-        codas.push({
-          index: m,
-          id: m,
-          tStart: stItem.t,
-          tEnd: te,
-          hasExactEnd: te !== null,
-          p: stItem.p,
-          whaleId: stItem.whaleId,
-          nClicks: null,
-          clickTimes: [],
-          label: 'Coda',
-          raw: stItem.raw
-        });
-      }
     }
 
     codas.sort(function (a, b) { return a.tStart - b.tStart; });
     for (var idx = 0; idx < codas.length; idx++) {
       codas[idx].index = idx;
-    }
-
-    if (codaStarts.length === 0 && codas.length > 0) {
-      for (var q = 0; q < codas.length; q++) {
-        codaStarts.push({
-          t: codas[q].tStart,
-          tEnd: codas[q].tEnd,
-          p: codas[q].p,
-          whaleId: codas[q].whaleId,
-          raw: codas[q].raw
-        });
-      }
     }
 
     return {
@@ -603,8 +574,8 @@
       clicks: clicks,
       codaStarts: codaStarts,
       codas: codas,
-      dataClickThr: firstFinite(raw.click_thr),
-      dataCodaThr: firstFinite(raw.coda_thr),
+      dataClickThr: firstFinite(raw.click_threshold, raw.click_thr),
+      dataCodaThr: firstFinite(raw.coda_threshold, raw.coda_thr),
       localizationMode: locMode,
       minHz: spec ? spec.minHz : 2000,
       maxHz: spec ? spec.maxHz : 24000
@@ -1234,7 +1205,7 @@
       g.textAlign = 'left';
       g.fillStyle = 'rgba(203, 213, 225, 0.90)';
       g.fillText(
-        L.narrow ? 'PhaseHunter-Coda v3 · P(onset)' : 'PhaseHunter-Coda v3 — Onset Probability Ribbon',
+        d && d.raw.replayed_sample && d.raw.inference_engine !== 'onnx_browser' ? 'Replayed picks · original score trace unavailable' : (L.narrow ? 'Onset scores' : 'Onset scores · amber marks proposed starts'),
         L.plotX0 + 2,
         probHeaderY
       );
@@ -1244,9 +1215,9 @@
         g.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
         g.textAlign = 'right';
         g.fillStyle = '#34d399';
-        g.fillText('● P(coda)', L.plotX1, probHeaderY);
+        g.fillText('● Start', L.plotX1, probHeaderY);
         g.fillStyle = '#22d3ee';
-        g.fillText('● P(click)', L.plotX1 - 74, probHeaderY);
+        g.fillText('● Click', L.plotX1 - 74, probHeaderY);
       }
 
       g.restore();
@@ -1539,7 +1510,7 @@
       g.fillText('clk ' + cThr.toFixed(2), L.plotX1 - 4, close ? yClickThr - 1 : yClickThr - 2);
       g.textBaseline = close ? 'top' : 'bottom';
       g.fillStyle = 'rgba(52, 211, 153, 0.85)';
-      g.fillText('coda ' + cdThr.toFixed(2), L.plotX1 - 4, close ? yCodaThr + 2 : yCodaThr - 2);
+      g.fillText('start ' + cdThr.toFixed(2), L.plotX1 - 4, close ? yCodaThr + 2 : yCodaThr - 2);
       g.restore();
 
       // Peak markers for clicks
@@ -1548,7 +1519,7 @@
         for (var i = 0; i < d.clicks.length; i++) {
           var ck = d.clicks[i];
           var cx = xOfTime(ck.t);
-          var cy = yOfProb(ck.p);
+          var cy = yOfProb(d.raw.replayed_sample && d.raw.inference_engine !== 'onnx_browser' ? 0.12 : ck.p);
           var cHex = (ck.whaleId !== null && ck.whaleId !== undefined)
             ? getWhaleColorHex(ck.whaleId, opts.whaleColors)
             : '#22d3ee';
@@ -1570,8 +1541,8 @@
         for (var j = 0; j < d.codaStarts.length; j++) {
           var cs = d.codaStarts[j];
           var sx = xOfTime(cs.t);
-          var sy = yOfProb(cs.p);
-          var sHex = getWhaleColorHex(cs.whaleId, opts.whaleColors);
+          var sy = yOfProb(d.raw.replayed_sample && d.raw.inference_engine !== 'onnx_browser' ? 0.12 : cs.p);
+          var sHex = '#fbbf24';
           var sRgb = hexToRgb(sHex);
 
           g.strokeStyle = rgbaStr(sRgb, 0.45);
@@ -2107,7 +2078,7 @@
                 ? getWhaleColorHex(ck.whaleId, opts.whaleColors)
                 : '#22d3ee';
               var rgb = hexToRgb(hex);
-              spawnRipple(xOfTime(ck.t), yOfProb(ck.p), rgb, 22, 0.65, 0.62, 1.3, false);
+              spawnRipple(xOfTime(ck.t), yOfProb(data.raw.replayed_sample && data.raw.inference_engine !== 'onnx_browser' ? 0.12 : ck.p), rgb, 22, 0.65, 0.62, 1.3, false);
               spawnRipple(xOfTime(ck.t), layout.specTop + 7, rgb, 16, 0.55, 0.52, 1.1, false);
             }
             if (ck.t > curT) break;
@@ -2241,8 +2212,8 @@
       if (info.f !== null) {
         rows.push(['f', (info.f / 1000).toFixed(2) + ' kHz', '#5eead4']);
       }
-      rows.push(['P(click)', (info.pClick * 100).toFixed(1) + '%', '#22d3ee']);
-      rows.push(['P(coda)', (info.pCoda * 100).toFixed(1) + '%', '#34d399']);
+      if (data.clickProb.length) rows.push(['Click', info.pClick.toFixed(3), '#22d3ee']);
+      if (data.codaProb.length) rows.push(['Start', info.pCoda.toFixed(3), '#34d399']);
       if (info.nearestClick) {
         var nck = info.nearestClick;
         var nckT = firstFinite(nck.t, nck.time_s, nck.t_s);

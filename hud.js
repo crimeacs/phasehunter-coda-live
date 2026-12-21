@@ -35,8 +35,8 @@
       mode: "ARCHIVE",
       modeClass: "is-archive",
       title: "MBARI MARS 256 kHz",
-      shortTitle: "MBARI MARS · 2022-11-30 21:14Z",
-      subtitle: "Confirmed 3-whale encounter (2022-11-30 21:14Z)",
+      shortTitle: "MBARI MARS · 2022-11-30",
+      subtitle: "Monterey archive (2022-11-30)",
       region: "Monterey Canyon (MBARI MARS)",
       depthM: null,
       depthLabel: "Monterey Canyon seafloor (MBARI MARS)",
@@ -49,7 +49,7 @@
       localizationMode: "proxy",
       localizationLabel: "Omnidirectional Range Proxy",
       license: "CC-BY-4.0",
-      sourceNote: "Oestreich et al. (2024) confirmed 3-whale day · 21:20Z peak bin",
+      sourceNote: "Oestreich et al. (2024) · archive day only",
       defaultMoments: [
         {
           key: "mars_cand_01_0",
@@ -530,9 +530,10 @@
     var modeUpper = String(modeRaw).toUpperCase();
     if (modeUpper !== "LIVE" && modeUpper !== "UPLOAD") modeUpper = "ARCHIVE";
 
+    if (obj.replayed_sample) modeUpper = "ARCHIVE";
     var loc = getLocalizationInfo(obj, base);
     var srcLabel = obj.source_label || obj.filename || base.filename;
-    var title = obj.station_title || base.title;
+    var title = obj.replayed_sample ? "Replay · " + (obj.station_name || obj.preset) : (obj.station_title || base.title);
     if (base.id === "upload" && obj.filename) {
       title = "Upload · " + truncate(obj.filename, 28);
     }
@@ -1077,8 +1078,8 @@
       viewBox: "0 0 120 72",
       role: "img",
       "aria-label": hasVal
-        ? "Max coda probability " + (p * 100).toFixed(1) + " percent (threshold " + (thr * 100).toFixed(0) + " percent)"
-        : "Max coda probability unavailable"
+        ? "Coda presence score " + p.toFixed(3) + " (threshold " + thr.toFixed(2) + ")"
+        : "Coda presence score unavailable"
     });
 
     if (glow) {
@@ -1131,7 +1132,7 @@
       "font-size": 15.5,
       "font-weight": 700,
       "font-family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-    }, hasVal ? (p * 100).toFixed(1) + "%" : "\u2014"));
+    }, hasVal ? p.toFixed(3) : "\u2014"));
 
     svg.appendChild(svgEl("text", {
       x: cx,
@@ -1141,7 +1142,7 @@
       "font-size": 7.6,
       "letter-spacing": "0.06em",
       "font-family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-    }, "THR " + Math.round(thr * 100) + "%"));
+    }, "THR " + thr.toFixed(2)));
 
     containerEl.appendChild(svg);
     return svg;
@@ -1204,7 +1205,7 @@
     if (!containerEl) return;
     clearNode(containerEl);
 
-    var labelEl = el("span", { class: "ph-field-label" }, "Verified Moments:");
+    var labelEl = el("span", { class: "ph-field-label" }, "Archive offsets");
     containerEl.appendChild(labelEl);
 
     var list = Array.isArray(moments) ? normalizeMoments(moments) : [];
@@ -1227,25 +1228,9 @@
           "data-offset-s": m.offset_s
         });
 
-        if (m.multi_whale_hint) {
-          btn.appendChild(el("span", {
-            class: "ph-dot",
-            style: "background:#34d399;color:#34d399;margin-right:0;",
-            "aria-hidden": "true"
-          }));
-        }
-
-        btn.appendChild(el("span", { class: "ph-mono" }, m.label));
-        if (m.n_clicks !== null) {
-          btn.appendChild(el("span", { class: "ph-muted" }, m.n_clicks + " clicks"));
-        } else if (m.p_coda_start !== null) {
-          btn.appendChild(el("span", { class: "ph-muted" }, (m.p_coda_start * 100).toFixed(0) + "%"));
-        }
-
-        var titleParts = ["Jump to +" + m.offset_s + "s"];
-        if (m.candidate_id) titleParts.push(m.candidate_id);
+        btn.appendChild(el("span", { class: "ph-mono" }, "+" + m.offset_s + "s"));
+        var titleParts = ["Jump to archive offset +" + m.offset_s + "s"];
         if (m.filename) titleParts.push(m.filename);
-        if (m.p_coda_start !== null) titleParts.push("P=" + (m.p_coda_start * 100).toFixed(1) + "%");
         btn.setAttribute("title", titleParts.join(" \u00b7 "));
 
         btn.addEventListener("click", function () {
@@ -1268,19 +1253,19 @@
       codaCount = codas.length;
     } else if (d && Array.isArray(d.codas)) {
       codaCount = d.codas.length;
-    } else if (d && Array.isArray(d.coda_starts)) {
-      codaCount = d.coda_starts.length;
+    } else {
+      codaCount = 0;
     }
 
     var clickCount = d && Array.isArray(d.clicks) ? d.clicks.length : null;
-    var maxP = d ? toFiniteNum(d.max_p_coda_present) : null;
-    var thr = d ? toFiniteNum(d.coda_threshold !== undefined ? d.coda_threshold : d.threshold) : null;
+    var maxP = d ? root.WhaleReview.scores(d).presence : null;
+    var thr = d ? toFiniteNum(d.coda_presence_threshold) : null;
     if (thr === null) thr = 0.5;
     var sr = d ? toFiniteNum(d.sample_rate_hz) : null;
     var ms = d ? toFiniteNum(d.inference_ms) : null;
 
     var modelRaw = d ? (d.model_version || d.model || d.checkpoint_name || null) : null;
-    var modelLabel = modelRaw ? String(modelRaw) : "v3 \u00b7 2.67M";
+    var modelLabel = modelRaw ? String(modelRaw) : "—";
     if (modelLabel.indexOf("phasehunter_coda_") === 0) {
       modelLabel = modelLabel.replace("phasehunter_coda_", "").replace(".pt", "");
     }
@@ -1306,7 +1291,7 @@
       clickEl.style.color = clickCount !== null && clickCount > 0 ? COLORS.cyan : "";
     }
     if (probEl) {
-      probEl.textContent = maxP !== null ? (maxP * 100).toFixed(1) + "%" : "\u2014";
+      probEl.textContent = maxP !== null ? maxP.toFixed(3) : "\u2014";
       if (maxP !== null) {
         probEl.style.color = maxP >= thr ? COLORS.emerald : (maxP >= thr * 0.7 ? COLORS.cyan : COLORS.slate);
       } else {

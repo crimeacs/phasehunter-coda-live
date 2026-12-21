@@ -7,13 +7,13 @@
   <title>Ear of Poseidon — Live Deep-Ocean Whale Observatory</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="shortcut icon" href="favicon.svg" />
-  <meta name="description" content="Ear of Poseidon — Palantir Gaia tactical ocean acoustic cockpit. Live seafloor &amp; coastal hydrophones across Norway S09 3D tetrahedral array, NSF/OOI Axial Seamount, Orcasound Salish Sea, and MBARI MARS 256 kHz, powered by PhaseHunter-Coda v3." />
+  <meta name="description" content="Ear of Poseidon — Palantir Gaia tactical ocean acoustic cockpit. Live seafloor &amp; coastal hydrophones across Norway S09 3D tetrahedral array, NSF/OOI Axial Seamount, Orcasound Salish Sea, and MBARI MARS 256 kHz, powered by PhaseHunter-Coda." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=review1" />
 </head>
 <body>
 <div class="cockpit" id="phApp">
@@ -35,7 +35,7 @@
       <span class="live-pill ph-live-pill is-live" id="livePill" role="status" aria-live="polite" title="24/7 automated monitoring across 9 public ocean hydrophones &amp; seafloor seismometers">
         <span class="dot-live" aria-hidden="true"></span>MONITORING LIVE &middot; 9
       </span>
-      <span class="topbar-meta-badge" id="modelBadge">v3 · 2.67M</span>
+      <span class="topbar-meta-badge" id="modelBadge">—</span>
       <span class="topbar-onnx-badge" id="onnxBadge" role="status" aria-live="polite" hidden>⚡ ONNX WASM</span>
     </div>
 
@@ -60,7 +60,7 @@
         <button type="button" class="vbtn" data-view="column" aria-pressed="false">COLUMN</button>
       </div>
 
-      <button type="button" id="onnxToggleBtn" class="btn-tac btn-onnx" aria-pressed="false" title="Run PhaseHunter-Coda v3 100% locally in your browser via ONNX Runtime WASM">
+      <button type="button" id="onnxToggleBtn" class="btn-tac btn-onnx" aria-pressed="false" title="Run PhaseHunter-Coda v4 locally. Preview only, without second-stage review.">
         <span aria-hidden="true">&#9889;</span> ONNX
       </button>
 
@@ -68,7 +68,7 @@
         <span class="eop-live-dot" aria-hidden="true"></span> GO LIVE
       </button>
 
-      <button type="button" id="listenLatestBtn" class="btn-listen-latest" title="Listen to the latest whale detection with audio">
+      <button type="button" id="listenLatestBtn" class="btn-listen-latest" title="Listen to the latest saved coda candidate">
         <span class="listen-glyph" aria-hidden="true">((&bull;))</span> LISTEN: LATEST
       </button>
     </div>
@@ -112,7 +112,7 @@
 
         <div class="col-actions">
           <div class="eop-vessel-bar" id="vesselGuardBar" aria-label="Vessel Guard acoustic status and AIS link">
-            <span class="eop-vessel-chip is-clear" id="vesselStatusPill" title="Two-Layer Vessel Guard (DEMON 2–25 Hz cavitation + 40–400 Hz shipping floor)">Vessel: Clear</span>
+            <span class="eop-vessel-chip is-clear" id="vesselStatusPill" title="Two-Layer Vessel Guard (DEMON 2–25 Hz cavitation + 40–400 Hz shipping floor)">Vessel unknown</span>
             <a class="eop-ais-pill" id="aisMapLink" href="https://www.vesselfinder.com/?lat=69.3100&amp;lon=16.1200&amp;zoom=11" target="_blank" rel="noopener noreferrer" title="Open live VesselFinder AIS shipping map">AIS &#8599;</a>
           </div>
           <button type="button" id="sphereAutoSpin" class="col-btn is-active" aria-pressed="true" title="Toggle 3D auto-orbit">Spin</button>
@@ -153,20 +153,20 @@
       </div>
     </section>
 
-    <!-- CALM "LATEST CLEAN LIVE WHALE" HERO BANNER (hidden on auto-boot; app opens directly on latest high-conf whale) -->
-    <section class="latest-whale-banner" id="latestWhaleBanner" role="region" aria-label="Latest clean live whale detection" hidden>
+    <!-- Saved candidate preview -->
+    <section class="latest-whale-banner" id="latestWhaleBanner" role="region" aria-label="Latest saved coda candidate" hidden>
       <button type="button" class="latest-banner-close" id="latestBannerClose" aria-label="Dismiss latest live whale banner" title="Dismiss">&times;</button>
-      <p class="latest-whale-intro" style="margin:0 24px 8px 0;font-size:12px;line-height:1.4;color:#9cc2dc;"><strong>Ear of Poseidon</strong> — AI listening 24/7 to public deep-ocean hydrophones &amp; seismometers, separating real whale calls from ship traffic.</p>
+      <p class="latest-whale-intro" style="margin:0 24px 8px 0;font-size:12px;line-height:1.4;color:#9cc2dc;"><strong>Ear of Poseidon</strong> — Review acoustic candidates from public hydrophones and seismometers.</p>
       <div class="latest-banner-eyebrow">
         <span class="dot-live" aria-hidden="true"></span>
-        <span id="latestWhaleEyebrowText">HIGH-CONFIDENCE LIVE WHALE &middot;</span>
+        <span id="latestWhaleEyebrowText">SAVED CANDIDATE &middot;</span>
         <span class="latest-whale-age" id="latestWhaleAge">Checking live network&hellip;</span>
       </div>
-      <h1 class="latest-whale-headline" id="latestWhaleHeadline">19.5 Hz blue/fin whale call on deep seafloor</h1>
-      <p class="latest-whale-sub" id="latestWhaleSub">OOI Northeast Pacific (2,908 m seafloor) &middot; Vessel-free &middot; Monitoring live hydrophones</p>
+      <h1 class="latest-whale-headline" id="latestWhaleHeadline">Checking for saved coda candidates</h1>
+      <p class="latest-whale-sub" id="latestWhaleSub">Species unverified</p>
       <div class="latest-banner-actions">
-        <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Hear Latest Live Whale</button>
-        <button type="button" class="latest-btn-secondary" id="latestBannerArchiveBtn">&#9654; Hear 6 Sperm Whales in 3D (Archive)</button>
+        <button type="button" class="latest-btn-primary" id="latestBannerPlayBtn">&#9654; Hear saved candidate</button>
+        <button type="button" class="latest-btn-secondary" id="latestBannerArchiveBtn">&#9654; Hear Norway array archive</button>
       </div>
     </section>
 
@@ -176,7 +176,7 @@
         <div class="drawer-tabs" id="inspectorTabs" role="tablist" aria-label="Whale library and analysis sections">
           <button type="button" class="dtab is-active" data-tab="detections" role="tab" aria-selected="true" aria-controls="tabDetections">Whale Library</button>
           <button type="button" class="dtab" data-tab="decoder" role="tab" aria-selected="false" aria-controls="tabDecoder">Decoder &amp; 3-Band</button>
-          <button type="button" class="dtab" data-tab="whales" role="tab" aria-selected="false" aria-controls="tabWhales">Whales &amp; Lanes</button>
+          <button type="button" class="dtab" data-tab="whales" role="tab" aria-selected="false" aria-controls="tabWhales">Clusters &amp; Lanes</button>
           <button type="button" class="dtab" data-tab="dataset" role="tab" aria-selected="false" aria-controls="tabDataset">Dataset &amp; Lab</button>
         </div>
         <button type="button" id="drawerCloseBtn" class="drawer-close" aria-label="Close inspector drawer" title="Close inspector (Esc)">&times;</button>
@@ -191,18 +191,18 @@
               <div class="eop-decoder-title-wrap">
                 <h2 class="eop-decoder-title">What It Might Mean</h2>
                 <span class="eop-help-badge" id="decoderHelpTip" tabindex="0" role="note"
-                  title="Why '(?)'? PhaseHunter-Coda v3 detects click arrivals, coda rhythms, and 3D bearings from cetacean bioacoustics literature. Acoustic patterns are NOT a literal word-for-word whale translation.">?</span>
+                  title="Why '(?)'? PhaseHunter-Coda detects click arrivals, coda rhythms, and 3D bearings from cetacean bioacoustics literature. Acoustic patterns are NOT a literal word-for-word whale translation.">?</span>
               </div>
               <div class="eop-decoder-pills">
                 <span class="eop-cat-badge is-foraging" id="decoderCategoryBadge">SCANNING OCEAN</span>
-                <span class="eop-conf-pill is-moderate" id="decoderConfidencePill">Moderate</span>
+                <span class="eop-conf-pill is-moderate" id="decoderConfidencePill">Species unverified</span>
               </div>
             </div>
 
             <div class="eop-decoder-body">
               <h3 class="eop-decoder-headline" id="decoderHeadline">Listening to the deep ocean…</h3>
               <p class="eop-decoder-summary" id="decoderSummary">
-                Streaming live hydrophone telemetry into PhaseHunter-Coda v3 to classify click trains, coda rhythms, and 3D bearing trajectories.
+                Streaming live hydrophone telemetry into PhaseHunter-Coda to classify click trains, coda rhythms, and 3D bearing trajectories.
               </p>
 
               <div class="eop-stat-tiles" aria-label="Detection summary metrics">
@@ -219,7 +219,7 @@
                   <span class="eop-stat-v" id="decStatBearing">—</span>
                 </div>
                 <div class="eop-stat-tile">
-                  <span class="eop-stat-k">Depth &amp; Conf</span>
+                  <span class="eop-stat-k">Depth · Coda score</span>
                   <span class="eop-stat-v" id="decStatDepthConf">—</span>
                 </div>
               </div>
@@ -291,7 +291,7 @@
             </div>
 
             <p class="eop-song-note" id="songNote">
-              Mid-frequency tonal whale song (120–1,500 Hz) travels ~20–150 km; peak humpback/orca band.
+              Signals in this band can include animals and vessel noise.
             </p>
           </div>
 
@@ -364,52 +364,30 @@
             <div class="eop-feed-filters" id="feedFilters" role="group" aria-label="Filter detection history">
               <button type="button" class="eop-filter-chip is-active" data-filter="all" aria-pressed="true">All</button>
               <button type="button" class="eop-filter-chip" data-filter="3d" aria-pressed="false">3D</button>
-              <button type="button" class="eop-filter-chip" data-filter="codas" aria-pressed="false">Codas</button>
+              <button type="button" class="eop-filter-chip" data-filter="codas" aria-pressed="false">Candidates</button>
               <button type="button" class="eop-filter-chip" data-filter="live" aria-pressed="false">Live</button>
-              <button type="button" class="eop-filter-chip" data-filter="verified" aria-pressed="false">Verified</button>
+              <button type="button" class="eop-filter-chip" data-filter="verified" aria-pressed="false">Labeled</button>
               <button type="button" class="eop-filter-chip" data-filter="vessels" aria-pressed="false">&#128674; Vessels</button>
             </div>
 
-            <!-- Confidence Filter + Precision-Recall Operating Point Bar -->
-            <div class="eop-feed-pr-bar" id="feedPrBar" aria-label="Confidence threshold and Precision-Recall calibration">
+            <div class="eop-feed-pr-bar" id="feedPrBar" aria-label="Coda score filter">
               <div class="eop-pr-top-row">
                 <div class="eop-pr-slider-group">
                   <div class="eop-pr-slider-top">
-                    <span class="eop-pr-conf-pill" id="feedConfVal">Min Conf: 50%</span>
-                    <div class="eop-pr-presets" id="feedConfPresets" role="group" aria-label="Confidence threshold presets">
-                      <button type="button" class="eop-conf-preset" data-conf="0" aria-pressed="false">0%</button>
-                      <button type="button" class="eop-conf-preset" data-conf="30" aria-pressed="false">30%</button>
-                      <button type="button" class="eop-conf-preset is-active" data-conf="50" aria-pressed="true">50%</button>
-                      <button type="button" class="eop-conf-preset" data-conf="75" aria-pressed="false">75%</button>
+                    <span class="eop-pr-conf-pill" id="feedConfVal">Min coda score 0.00</span>
+                    <div class="eop-pr-presets" id="feedConfPresets" role="group" aria-label="Minimum coda presence">
+                      <button type="button" class="eop-conf-preset is-active" data-conf="0" aria-pressed="true">All</button>
+                      <button type="button" class="eop-conf-preset" data-conf="30" aria-pressed="false">0.30</button>
+                      <button type="button" class="eop-conf-preset" data-conf="50" aria-pressed="false">0.50</button>
+                      <button type="button" class="eop-conf-preset" data-conf="75" aria-pressed="false">0.75</button>
                     </div>
                   </div>
-                  <input type="range" class="eop-conf-slider" id="feedConfSlider" min="0" max="95" step="5" value="50" aria-label="Minimum detection confidence threshold" />
+                  <input type="range" class="eop-conf-slider" id="feedConfSlider" min="0" max="95" step="5" value="0" aria-label="Minimum coda presence score" />
                 </div>
 
-                <div class="eop-pr-curve-box" title="Held-out S04 Precision–Recall calibration curve">
-                  <canvas id="prCurveCanvas" width="132" height="44" aria-label="S04 Precision-Recall curve"></canvas>
-                  <span class="eop-pr-curve-cap">S04 PR Curve</span>
-                </div>
               </div>
-
-              <div class="eop-pr-metrics" aria-label="Operating point precision and recall metrics">
-                <div class="eop-pr-chip">
-                  <span class="eop-pr-k">S04 Prec</span>
-                  <span class="eop-pr-v" id="prPrec">42%</span>
-                </div>
-                <div class="eop-pr-chip">
-                  <span class="eop-pr-k">S04 Recall</span>
-                  <span class="eop-pr-v" id="prRec">97%</span>
-                </div>
-                <div class="eop-pr-chip">
-                  <span class="eop-pr-k">Est. F1</span>
-                  <span class="eop-pr-v" id="prF1">0.59</span>
-                </div>
-                <div class="eop-pr-chip is-live-prec">
-                  <span class="eop-pr-k">Verified Prec</span>
-                  <span class="eop-pr-v" id="prLivePrec">Click ✓/✕</span>
-                </div>
-              </div>
+              <div class="eop-score-note">This filter uses the coda presence score only. Scores are uncalibrated. Species remain unverified.</div>
+              <div class="eop-score-note" id="feedLabelCounts"></div>
             </div>
 
             <div class="eop-feed-list" id="feedList" role="list" aria-live="polite">
@@ -426,7 +404,7 @@
               <span class="ph-badge" id="whaleRosterCount">Awaiting stream</span>
               <button type="button" id="whaleRosterClear" class="eop-roster-clear" hidden>Show all</button>
             </div>
-            <div class="eop-roster-list" id="whaleRosterList" role="group" aria-label="Detected whales"></div>
+            <div class="eop-roster-list" id="whaleRosterList" role="group" aria-label="Acoustic clusters"></div>
             <p class="eop-roster-note" id="whaleRosterNote">Whales appear here once a hydrophone window has been analysed.</p>
 
             <!-- Per-whale turn-taking lanes -->
@@ -463,9 +441,9 @@
 
           <div class="ph-kpi-grid" aria-label="Detection KPIs">
             <article class="ph-kpi">
-              <span class="ph-kpi-k">Coda Starts</span>
+              <span class="ph-kpi-k">Rhythms</span>
               <span class="ph-kpi-v" id="stCodas">—</span>
-              <span class="ph-kpi-sub" id="stCodasSub">Thresholded picks</span>
+              <span class="ph-kpi-sub" id="stCodasSub">Decoded groups</span>
             </article>
             <article class="ph-kpi">
               <span class="ph-kpi-k">Clicks Picked</span>
@@ -473,9 +451,9 @@
               <span class="ph-kpi-sub">Sub-ms peaks</span>
             </article>
             <article class="ph-kpi">
-              <span class="ph-kpi-k">Max P(Coda)</span>
+              <span class="ph-kpi-k">Coda score</span>
               <span class="ph-kpi-v" id="stProb">—</span>
-              <div class="ph-gauge" id="probGauge" aria-label="Coda probability gauge"></div>
+              <div class="ph-gauge" id="probGauge" aria-label="Coda presence score"></div>
             </article>
             <article class="ph-kpi">
               <span class="ph-kpi-k">Sample Rate</span>
@@ -489,7 +467,7 @@
             </article>
             <article class="ph-kpi">
               <span class="ph-kpi-k">Model</span>
-              <span class="ph-kpi-v" id="stModel">v3 · 2.67M</span>
+              <span class="ph-kpi-v" id="stModel">—</span>
               <span class="ph-kpi-sub">PhaseHunter-Coda</span>
             </article>
           </div>
@@ -520,7 +498,7 @@
                 <span class="eop-dataset-v" id="dsClicks">&mdash;</span>
               </div>
               <div class="eop-dataset-stat">
-                <span class="eop-dataset-k">SOFAR Calls</span>
+                <span class="eop-dataset-k">SOFAR signals</span>
                 <span class="eop-dataset-v" id="dsSofar">&mdash;</span>
               </div>
             </div>
@@ -552,7 +530,7 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
               <button type="button" class="ph-preset-pill is-3d-pill is-live-pill" data-preset="ooi_axial_obs_live" aria-pressed="false"><span class="ph-dot"></span>Axial 3C OBS (Confounder)</button>
               <button type="button" class="ph-preset-pill is-live-pill" data-preset="orcasound_lab_live" aria-pressed="false"><span class="ph-dot"></span>Orcasound Lab (1-Ch Scout)</button>
               <button type="button" class="ph-preset-pill is-live-pill" data-preset="ooi_axial_live" aria-pressed="false"><span class="ph-dot"></span>OOI Axial 64k (1-Ch Scout)</button>
-              <button type="button" class="ph-preset-pill" data-preset="mbari_2022_whales" aria-pressed="false">MBARI 3-Whale (1-Ch Scout)</button>
+              <button type="button" class="ph-preset-pill" data-preset="mbari_2022_whales" aria-pressed="false">MBARI archive (1-Ch Scout)</button>
               <button type="button" class="ph-preset-pill" data-preset="mbari_2025_discovery" aria-pressed="false">MBARI 2025 (1-Ch Scout)</button>
             </div>
 
@@ -578,12 +556,12 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
             </div>
           </div>
 
-          <!-- Verified Coda Moments -->
+          <!-- Archive offsets -->
           <div class="drawer-card" id="verifiedMomentsWrap">
             <div class="drawer-card-head">
-              <span class="drawer-sec-title">Verified Coda Moments</span>
+              <span class="drawer-sec-title">Archive offsets</span>
             </div>
-            <div class="ph-moments" id="momentsBar" role="group" aria-label="Verified coda moments"></div>
+            <div class="ph-moments" id="momentsBar" role="group" aria-label="Archive offsets"></div>
           </div>
 
           <!-- Raw JSON Payload & Scientific Caveats -->
@@ -632,7 +610,7 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
         </label>
         <label class="spec-layer-chk is-active">
           <input type="checkbox" id="toggleCodas" checked />
-          <span>Codas</span>
+          <span>Starts + rhythms</span>
         </label>
       </div>
     </div>
@@ -685,15 +663,16 @@ ds = load_dataset("crimeacs/ear-of-poseidon", split="train")</code></pre>
   <div id="toast" class="ph-toast" role="status" aria-live="polite" hidden></div>
 </div>
 
-<script src="hud.js"></script>
+<script src="evidence.js?v=review1"></script>
+<script src="hud.js?v=review1"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-<script src="sphere3d.js"></script>
-<script src="spectrogram.js"></script>
-<script src="coda_dna.js"></script>
-<script src="whale_audio.js"></script>
+<script src="sphere3d.js?v=review1"></script>
+<script src="spectrogram.js?v=review1"></script>
+<script src="coda_dna.js?v=review1"></script>
+<script src="whale_audio.js?v=review1"></script>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
-<script src="onnx_browser.js"></script>
-<script src="ocean_map.js"></script>
-<script src="app.js"></script>
+<script src="onnx_browser.js?v=review1"></script>
+<script src="ocean_map.js?v=review1"></script>
+<script src="app.js?v=review1"></script>
 </body>
 </html>

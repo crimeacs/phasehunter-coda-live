@@ -1951,11 +1951,11 @@ a:hover {
   color: #f0f7ff;
 }
 
-.eop-conf-meter {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.eop-feed-scores, .eop-score-note {
+  font: 10px/1.45 var(--font-mono);
+  color: var(--ink-dim);
 }
+.eop-feed-scores { white-space: pre; color: var(--ink); }
 .eop-conf-track {
   width: 44px;
   height: 4px;
