@@ -159,7 +159,7 @@
       <p class="latest-whale-intro" style="margin:0 24px 8px 0;font-size:12px;line-height:1.4;color:#9cc2dc;"><strong>Ear of Poseidon</strong> — AI listening 24/7 to public deep-ocean hydrophones &amp; seismometers, separating real whale calls from ship traffic.</p>
       <div class="latest-banner-eyebrow">
         <span class="dot-live" aria-hidden="true"></span>
-        <span>LATEST CLEAN LIVE WHALE CAUGHT &middot;</span>
+        <span id="latestWhaleEyebrowText">HIGH-CONFIDENCE LIVE WHALE &middot;</span>
         <span class="latest-whale-age" id="latestWhaleAge">Checking live network&hellip;</span>
       </div>
       <h1 class="latest-whale-headline" id="latestWhaleHeadline">19.5 Hz blue/fin whale call on deep seafloor</h1>
@@ -375,15 +375,15 @@
               <div class="eop-pr-top-row">
                 <div class="eop-pr-slider-group">
                   <div class="eop-pr-slider-top">
-                    <span class="eop-pr-conf-pill" id="feedConfVal">Min Conf: 0%</span>
+                    <span class="eop-pr-conf-pill" id="feedConfVal">Min Conf: 50%</span>
                     <div class="eop-pr-presets" id="feedConfPresets" role="group" aria-label="Confidence threshold presets">
-                      <button type="button" class="eop-conf-preset is-active" data-conf="0" aria-pressed="true">0%</button>
+                      <button type="button" class="eop-conf-preset" data-conf="0" aria-pressed="false">0%</button>
                       <button type="button" class="eop-conf-preset" data-conf="30" aria-pressed="false">30%</button>
-                      <button type="button" class="eop-conf-preset" data-conf="50" aria-pressed="false">50%</button>
+                      <button type="button" class="eop-conf-preset is-active" data-conf="50" aria-pressed="true">50%</button>
                       <button type="button" class="eop-conf-preset" data-conf="75" aria-pressed="false">75%</button>
                     </div>
                   </div>
-                  <input type="range" class="eop-conf-slider" id="feedConfSlider" min="0" max="95" step="5" value="0" aria-label="Minimum detection confidence threshold" />
+                  <input type="range" class="eop-conf-slider" id="feedConfSlider" min="0" max="95" step="5" value="50" aria-label="Minimum detection confidence threshold" />
                 </div>
 
                 <div class="eop-pr-curve-box" title="Held-out S04 Precision–Recall calibration curve">

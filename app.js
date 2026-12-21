@@ -536,6 +536,7 @@
       mapCursorReadout: $("mapCursorReadout"),
       latestWhaleBanner: $("latestWhaleBanner"),
       latestBannerClose: $("latestBannerClose"),
+      latestWhaleEyebrowText: $("latestWhaleEyebrowText"),
       latestWhaleAge: $("latestWhaleAge"),
       latestWhaleHeadline: $("latestWhaleHeadline"),
       latestWhaleSub: $("latestWhaleSub"),
@@ -580,7 +581,7 @@
       drawerTab: "decoder",
       feedPollTimer: null,
       feedFilter: "all",
-      feedMinConf: 0,
+      feedMinConf: 50,
       feedMetrics: null,
       localLabels: {},
       feedItems: [],
@@ -4199,6 +4200,9 @@
           parts.push(sample.station_name);
         }
       }
+      if (sample && Array.isArray(sample.quality_reasons) && sample.quality_reasons.length > 0) {
+        parts.push(sample.quality_reasons[0]);
+      }
       if (sample) {
         parts.push(sample.is_vessel ? "Vessel nearby" : "Vessel-free");
       }
@@ -4213,10 +4217,54 @@
 
     function renderLatestWhaleBanner(payload) {
       if (!payload || typeof payload !== "object") return;
-      var sample = payload.latest_clean_live || payload.latest_live_clicks || null;
-      if (!sample) return;
+      var isQuiet = payload.live_ocean_quiet === true || !payload.latest_clean_live;
+      var counts = payload.counts || {};
+      var totalMonitored = typeof counts.total_harvested === "number" && isFinite(counts.total_harvested)
+        ? counts.total_harvested
+        : null;
+
+      if (isQuiet) {
+        if (els.latestWhaleEyebrowText) {
+          els.latestWhaleEyebrowText.textContent = "LIVE OCEAN QUIET ·";
+        }
+        if (els.latestWhaleAge) {
+          els.latestWhaleAge.textContent = "Verified 3D Archive Highlight";
+        }
+        if (els.latestWhaleHeadline) {
+          els.latestWhaleHeadline.textContent = "Live ocean is quiet (no high-confidence whale in last 24h)";
+        }
+        if (els.latestWhaleSub) {
+          var quietParts = ["Highlight: Verified 3D Norway Sperm Whale Choir (6 whales · 4-ch array)"];
+          if (totalMonitored !== null && totalMonitored > 0) {
+            quietParts.push(totalMonitored.toLocaleString() + " windows monitored");
+          }
+          els.latestWhaleSub.textContent = quietParts.join(" · ");
+        }
+        if (els.latestBannerArchiveBtn) {
+          els.latestBannerArchiveBtn.className = "latest-btn-primary";
+          els.latestBannerArchiveBtn.textContent = "▶ Hear 3D Norway Sperm Whale Choir (Verified)";
+        }
+        if (els.latestBannerPlayBtn) {
+          els.latestBannerPlayBtn.className = "latest-btn-secondary";
+          els.latestBannerPlayBtn.textContent = "▶ Listen to Live Hydrophone";
+        }
+        return;
+      }
+
+      var sample = payload.latest_clean_live;
+      var confPct = typeof sample.whale_quality_pct === "number" && isFinite(sample.whale_quality_pct)
+        ? Math.round(sample.whale_quality_pct)
+        : (typeof sample.whale_quality_score === "number" && isFinite(sample.whale_quality_score)
+            ? Math.round(sample.whale_quality_score * 100)
+            : null);
+      if (els.latestWhaleEyebrowText) {
+        els.latestWhaleEyebrowText.textContent = "HIGH-CONFIDENCE LIVE WHALE ·";
+      }
       if (els.latestWhaleAge) {
-        els.latestWhaleAge.textContent = formatLatestAge(sample.age_s, sample.utc_timestamp);
+        var ageStr = formatLatestAge(sample.age_s, sample.utc_timestamp);
+        els.latestWhaleAge.textContent = confPct !== null
+          ? (confPct + "% conf · " + ageStr)
+          : ageStr;
       }
       if (els.latestWhaleHeadline) {
         els.latestWhaleHeadline.textContent = buildLatestHeadline(sample);
@@ -4224,6 +4272,14 @@
       if (els.latestWhaleSub) {
         var sub = buildLatestSubline(sample, payload.counts);
         if (sub) els.latestWhaleSub.textContent = sub;
+      }
+      if (els.latestBannerPlayBtn) {
+        els.latestBannerPlayBtn.className = "latest-btn-primary";
+        els.latestBannerPlayBtn.textContent = "▶ Hear Latest Live Whale";
+      }
+      if (els.latestBannerArchiveBtn) {
+        els.latestBannerArchiveBtn.className = "latest-btn-secondary";
+        els.latestBannerArchiveBtn.textContent = "▶ Hear 6 Sperm Whales in 3D (Archive)";
       }
     }
 
