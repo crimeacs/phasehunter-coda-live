@@ -108,6 +108,13 @@ def guess(pg, url):
         assert "4 of 5" in pg.inner_text("#guess-what"); pg.click("#guess-share"); pg.wait_for_selector(".toast.show"); assert pg.evaluate("navigator.clipboard.readText()").endswith("/#proof")
         pg.click("#guess-next"); assert pg.locator("#guess-score .right").count() == 0
         pg.click("#play"); pg.wait_for_selector("#play.on"); pg.wait_for_function("!document.getElementById('guess-play').classList.contains('on')")
+def wall(pg, url):  # what the wall shows has to match what it says
+    pg.goto(url); pg.locator("#tested").scroll_into_view_if_needed(); pg.wait_for_selector("#wall-none button", state="attached")
+    n = lambda q: pg.locator(q).count(); assert (n("#wall-whale button"), n("#wall-whale .said"), n("#wall-none button"), n("#wall-none .said")) == (60, 40, 40, 2)
+    for q, say in (("#wall-whale .said", "found it"), ("#wall-whale button:not(.said)", "missed"), ("#wall-none .said", "fooled"), ("#wall-none button:not(.said)", "wasn’t fooled")):
+        pg.locator(q).first.click(); pg.wait_for_function("parseFloat(document.getElementById('one-print').style.getPropertyValue('--at')) > 2"); assert say in pg.inner_text("#one-what"), q
+    pg.locator("#wall-whale button").first.focus(); pg.keyboard.press("ArrowRight"); pg.keyboard.press("Enter"); pg.wait_for_function("document.querySelectorAll('#wall-whale button')[1].getAttribute('aria-pressed') === 'true'")
+    pg.click("#play"); pg.wait_for_function("!document.getElementById('one-play').classList.contains('on')")
 def nowebgl(pg, url):
     pg.add_init_script("const G = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : G.call(this, k, ...a); }")
     pg.goto(url + "#live"); pg.wait_for_selector(".flat #stations button:enabled"); assert pg.locator("#stations button:visible").count() > 2; pg.click("[data-v=norway]"); pg.wait_for_selector("#around:visible"); pg.click("#clicks-play"); pg.wait_for_function("level() > 0.02"); pg.click("[data-v=salish]"); assert pg.locator("#stations button:visible").count() > 2
@@ -183,7 +190,7 @@ def broken(pg, url):  # a shared link that fails once must recover, and one that
     pg.route("**/dataset/replay/**", flaky); pg.goto(url + "?clip=" + real); pg.wait_for_selector("#flag:not([hidden])", timeout=30000); assert len(n) == 2
     assert "Ocean Observatories Initiative" in pg.inner_text("#flag-credit")
     pg.unroute("**/dataset/replay/**"); pg.goto(url + "?clip=nope_123"); pg.wait_for_selector(".toast.show", timeout=30000); pg.wait_for_timeout(5000); assert pg.is_visible(".toast.show") and "don’t have" in pg.inner_text("#toast")
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, nowebgl, layout, library, slowtally, failvote, flagvote, past, broken)}
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, wall, nowebgl, layout, library, slowtally, failvote, flagvote, past, broken)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()

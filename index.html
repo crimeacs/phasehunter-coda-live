@@ -164,16 +164,21 @@
     <p>Our software searched years of underwater sound for blue, fin and humpback whales, and found them from Alaska to New England. AI checked its work. No person has yet. <a href="library/">Open the library</a>.</p>
   </section>
 
-  <section class="machine" aria-labelledby="machine-title">
-    <div>
-      <h2 id="machine-title">Our software gets it wrong too.</h2>
-      <p>It checks underwater stations every hour. When something sounds like a whale we call it “possible” until a person confirms it. We tested it on Pacific recordings that people had already labelled for humpbacks.</p>
-      <p>The five whales at the top of this page are different. Researchers recorded or identified each one. <a href="#sources">See every source</a>.</p>
+  <section class="machine" id="tested" aria-labelledby="machine-title">
+    <h2 id="machine-title">Our software gets it wrong too.</h2>
+    <div class="machine-say">
+      <p>Researchers had already labelled these Pacific recordings. We hid the answers and asked our software. <b>Dark means it said humpback.</b> Press any one to hear it.</p>
+      <p>These 100 were drawn at random to match the full test, where it found 792 of 1,189 humpback recordings and was fooled by 101 of 2,243 others. So on the live map we say “possible” until a person confirms it.</p>
     </div>
-    <dl>
-      <div><dt><b>It finds 67 in 100</b> recordings with a humpback.</dt><dd><i class="dots" style="--full:60%;--row:35%;--next:80%"></i><span>792 of 1,189. A quiet day here doesn’t mean an empty ocean.</span></dd></div>
-      <div><dt><b>It’s fooled by 5 in 100</b> recordings without one.</dt><dd><i class="dots" style="--full:0%;--row:25%;--next:20%"></i><span>101 of 2,243.</span></dd></div>
-    </dl>
+    <h3><b>60 with a humpback.</b> It found 40 and missed 20.</h3>
+    <div class="wall" id="wall-whale" role="group" aria-label="60 recordings with a humpback" style="--n:60"></div>
+    <h3><b>40 without one.</b> It was fooled by 2.</h3>
+    <div class="wall" id="wall-none" role="group" aria-label="40 recordings without a humpback" style="--n:40"></div>
+    <div class="heard-one" id="one" hidden>
+      <button class="play" id="one-play" type="button" aria-label="Play the recording"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.5v15l12.5-7.5z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></button>
+      <div class="about" aria-live="polite"><p class="what" id="one-what"></p><p id="one-why"></p><p class="who" id="one-where"></p></div>
+      <div class="print" id="one-print"><div class="ink" aria-hidden="true"></div><div class="ink heard" aria-hidden="true"></div><div class="needle" aria-hidden="true"></div></div>
+    </div>
   </section>
 
   <section class="why" aria-labelledby="why-title">
@@ -202,5 +207,6 @@
 <script src="clicks.js" defer></script>
 <script src="vote.js" defer></script>
 <script src="listen.js" defer></script>
+<script src="wall.js" defer></script>
 </body>
 </html>

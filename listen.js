@@ -536,4 +536,5 @@ const open = () => { if (!checked) { checked = true; checkStations(); checkShips
 if (query.has("clip")) open();
 else new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); open(); } }, { rootMargin: "600px" }).observe($("live"));
 setInterval(() => { if (checked && !document.hidden) { checkStations(); checkShips(); } }, 120000);
+window.Page = { $, el, takeOver, setPlaying, toast };   // shared with wall.js
 })();
