@@ -21,7 +21,7 @@ n = dict(crosssm=(138, "Cross Seamount ~", 18.7, -158.3), equator=(62, "The equa
     palmyra=(184, "Palmyra Atoll ~", 5.9, -162.1), phr=(1061, "Pearl and Hermes Reef ~", 27.8, -175.9), saipan=(437, "Saipan ~", 15.3, 145.5), tinian=(337, "Tinian ~", 15.0, 145.8), wake=(335, "Wake Island ~", 19.3, 166.6), howland=(2, "Howland Island ~", .8, -176.6))
 assert sum(v[0] for v in n.values()) == 3432
 add("islands", *[(name, lat, lon, round(k * 75 / 3600, 1)) for k, name, lat, lon in n.values()])
-add("next", ("Kerguelen Plateau ~", -62.5, 81.8, 17400), ("Casey ~", -63.8, 111.8, 16700), ("Prydz Bay ~", -66.2, 76.5, 7200), ("Dumont d’Urville ~", -65.5, 140.5, 5900), ("KOMBI 1", -66.57, 62.06, 10500), ("KOMBI 2", -66.52, 62.44, 11500))
+add("next", ("Kerguelen Plateau ~", -62.5, 81.8, 25000), ("Casey ~", -63.8, 111.8, 16700), ("Prydz Bay ~", -66.2, 76.5, 7200), ("Dumont d’Urville ~", -65.5, 140.5, 5900), ("KOMBI 1", -66.57, 62.06, 10500), ("KOMBI 2", -66.52, 62.44, 11500))
 add("live", ("Seattle’s inland sea", 48.3, -122.9, 0), ("Oregon Slope", 44.52, -125.39, 0), ("Axial Seamount", 45.82, -129.75, 0))
 out = Path(__file__).resolve().parents[1] / "assets/globe/globe.json"; out.write_text(json.dumps({"land": land, "stations": S}, ensure_ascii=False, separators=(",", ":")))
 G = {}
