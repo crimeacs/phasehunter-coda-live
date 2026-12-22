@@ -56,7 +56,7 @@ function audio() { context = context || new (window.AudioContext || window.webki
 function setPlaying(button, on, name) { button.classList.toggle("on", on); button.setAttribute("aria-label", (on ? "Pause " : "Play ") + name); }
 
 let toastTimer;
-function toast(text) { $("toast").textContent = text; $("toast").classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2600); }
+function toast(text, stay = 2600) { $("toast").textContent = text; $("toast").classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), stay); }
 async function share(title, url) {
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try { await navigator.share({ title, url }); return; } catch (e) { if (e.name === "AbortError") return; }
@@ -211,7 +211,7 @@ function loadHls() {
 function stopLive() {
   if (!live) return;
   clearInterval(drawTimer); clearTimeout(live.timeout); live.hls?.destroy(); live.media.pause(); live.media.removeAttribute("src"); liveNode?.disconnect(); liveNode = analyser = null;
-  live.button.classList.remove("on", "busy"); live.button.setAttribute("aria-pressed", "false"); live = null; $("live-status").textContent = IDLE; sizeWater(); window.Sea.stop(); window.Clicks.time(-1);
+  live.button.classList.remove("on", "busy"); live.button.setAttribute("aria-pressed", "false"); live = null; $("live-status").textContent = IDLE; showLive(); sizeWater(); window.Sea.stop(); window.Clicks.time(-1);
 }
 async function latest(node) {
   const r = await fetch(`${STREAM}/${node}/latest.txt`, { cache: "no-store" });
@@ -254,6 +254,55 @@ async function playLive(station) {
     await me.media.play();
   } catch (e) { if (e?.name !== "AbortError") fail(); }
 }
+/* Past visits: half a minute from Orcasound's archive, cut out of the day's playlist here in the browser */
+const VISITS = { bigg: ["Bigg’s orcas", "the kind that hunts seals"], resident: ["Southern Resident orcas", "the kind that eats fish"], humpback: ["Humpback whale", ""] };
+const seattle = (t, o) => new Date(t * 1000).toLocaleString("en-US", { timeZone: "America/Los_Angeles", ...o });
+async function cutOut(visit, seconds) {
+  const root = `https://audio-orcasound-net.s3.amazonaws.com/`, q = `${visit.node}/hls/`, at = visit.play;
+  const list = await (await fetch(`${root}?list-type=2&prefix=${q}&delimiter=/&start-after=${q}${Math.floor(at) - 90000}&max-keys=200`)).text();
+  const folder = Math.max(...[...list.matchAll(/hls\/(\d{9,11})\/</g)].map(m => +m[1]).filter(t => t <= at)); if (!isFinite(folder)) throw Error("gone");
+  const r = await fetch(`${root}${q}${folder}/live.m3u8`); if (!r.ok) throw Error(r.status);
+  let t = folder, lead = 0; const keep = [];
+  for (const m of (await r.text()).matchAll(/#EXTINF:([\d.]+),\s*(?:#EXT-X-PROGRAM-DATE-TIME:(\S+)\s*)?([\w.-]+\.ts)/g)) {
+    if (m[2]) t = Date.parse(m[2].replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) / 1000;
+    if (t + +m[1] > at && t < at + seconds) { if (!keep.length) lead = Math.max(0, at - t); keep.push(`#EXTINF:${m[1]},\n${root}${q}${folder}/${m[3]}`); }
+    t += +m[1];
+  }
+  if (!keep.length) throw Error("gone");
+  return { lead, url: URL.createObjectURL(new Blob([`#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:11\n#EXT-X-PLAYLIST-TYPE:VOD\n${keep.join("\n")}\n#EXT-X-ENDLIST\n`], { type: "application/vnd.apple.mpegurl" })) };
+}
+async function playPast(visit, seconds, button) {
+  if (live?.node === visit.id) { stopLive(); return; }
+  stopLive(); takeOver(stopLive);
+  const me = live = { node: visit.id, past: visit, button, media: new Audio() }, name = visit.station.replace("Beach Camp at ", "");
+  me.media.crossOrigin = "anonymous"; button.classList.add("on", "busy"); button.setAttribute("aria-pressed", "true"); showLive();
+  $("live-status").textContent = `Finding the whales at ${name}…`;
+  const fail = () => { if (live !== me) return; stopLive(); $("live-status").textContent = "That recording didn’t load. Press it again, or try another."; };
+  me.timeout = setTimeout(fail, 25000); const ctx = audio();
+  try {
+    const [cut, Hls] = await Promise.all([cutOut(visit, seconds), loadHls()]); if (live !== me) return;
+    if (Hls.isSupported()) {
+      me.hls = new Hls({ startPosition: cut.lead }); me.hls.on(Hls.Events.ERROR, (_, e) => { if (e.fatal) fail(); }); me.hls.loadSource(cut.url); me.hls.attachMedia(me.media);
+      liveNode = ctx.createMediaElementSource(me.media); analyser = ctx.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = .3; liveNode.connect(analyser); analyser.connect(ctx.destination);
+    } else { me.media.src = cut.url; me.media.addEventListener("loadedmetadata", () => { me.media.currentTime = cut.lead; }, { once: true }); }
+    me.media.onplaying = () => { if (live !== me) return; clearTimeout(me.timeout); button.classList.remove("busy"); clearInterval(drawTimer); drawTimer = setInterval(draw, 40); $("live-status").textContent = `${name}, recorded ${seattle(visit.play, { month: "long", day: "numeric" })}`; };
+    me.media.ontimeupdate = () => { if (live === me && me.media.currentTime > cut.lead + seconds) stopLive(); };
+    me.media.onended = () => { if (live === me) stopLive(); };
+    await me.media.play();
+  } catch (e) { if (e?.name !== "AbortError") fail(); }
+}
+async function showPast() {
+  let d; try { const r = await fetch(API + "/heard"); if (!r.ok) return; d = await r.json(); } catch { return; }
+  const list = (d.events || []).filter(v => VISITS[v.group || v.kind] || v.kind === "orca").slice(0, 5); if (!list.length) return;
+  $("past-list").replaceChildren(...list.map(v => {
+    const [kind, note] = VISITS[v.group || v.kind] || ["Orcas", ""], pods = v.pods.length ? `${v.pods.length > 1 ? v.pods.slice(0, -1).join(", ") + " and " : ""}${v.pods.at(-1)} pod${v.pods.length > 1 ? "s" : ""}` : note;
+    const li = el("li"), b = el("button"), i = el("i"), t = el("span"); b.type = "button"; b.setAttribute("aria-pressed", "false"); i.innerHTML = ICONS;
+    t.append(el("b", kind + (pods ? `, ${pods}` : "")), el("span", `${v.station.replace("Beach Camp at ", "")}, ${seattle(v.play, { month: "long", day: "numeric" })} at ${seattle(v.play, { hour: "numeric", minute: "2-digit" }).toLowerCase()}`));
+    b.append(i, t); b.onclick = () => playPast(v, d.seconds || 30, b); li.append(b); return li;
+  }));
+  $("past").hidden = false;
+}
+showPast();
 /* Latest saved seconds from a deep station */
 async function playDeep(s) {
   if (live?.node === s.id) { stopLive(); return; }
@@ -313,7 +362,9 @@ const TITLES = { salish: "Now listen to the ocean, live.", pacific: "Listen from
 function showLive() {
   const place = sea.dataset.place, on = STATIONS.filter(s => !s.button.disabled), box = $("now");
   for (const s of on) if (s.at) s.sub.textContent = `Live, sound from ${Math.max(1, Math.round((now() - s.at) / 1000))} s ago`;
-  if (place === "salish") {
+  if (live?.past) {
+    box.dataset.live = "no"; $("now-state").textContent = "Not live."; $("now-time").textContent = "You’re hearing a recording.";
+  } else if (place === "salish") {
     box.dataset.live = !asked ? "wait" : on.length ? "yes" : "no";
     $("now-state").textContent = !asked ? "Checking the microphones" : on.length ? "Live now" : "No microphone is streaming right now";
     $("now-time").textContent = on.length ? `${new Date(now()).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles" }).toLowerCase()} in Seattle. ${on.length} microphone${on.length > 1 ? "s" : ""} streaming${ships.length ? `, ${ships.length} ship${ships.length > 1 ? "s" : ""} moving` : ""}.` : "";
@@ -341,11 +392,11 @@ async function checkStations() {
   })()]);
   asked = true; showLive(); window.Sea.refresh();
 }
-/* While the sea is on screen, ask every 5 seconds and count in between. */
+/* While the sea is on screen, ask twice a minute and count in between. */
 let watching = false;
 new IntersectionObserver(e => { watching = e[e.length - 1].isIntersecting; }).observe($("sea"));
 setInterval(() => { if (watching && !document.hidden) showLive(); }, 1000);
-setInterval(() => { if (watching && !document.hidden) for (const s of STATIONS) if (!s.button.disabled) heard(s).catch(() => {}); }, 5000);
+setInterval(() => { if (watching && !document.hidden) for (const s of STATIONS) if (!s.button.disabled) heard(s).catch(() => {}); }, 30000);   // Orcasound is run by volunteers: ask gently
 
 /* Ships. Only ferries and working vessels are named; private boats are left out. */
 const KINDS = { ferry: "ferry", passenger: "passenger ship", cargo: "cargo ship", tanker: "tanker", tug: "tug" };
@@ -410,14 +461,24 @@ function drawFlag(buffer, [lo, hi]) {
   v.forEach((q, i) => { const o = ((i % rows) * cols + (i / rows | 0)) * 4; px.data.set([214, 233, 228, 255 * Math.max(0, Math.min(1, (q - mid) / (top - mid || 1)))], o); });
   p.putImageData(px, 0, 0); x.clearRect(0, 0, c.width, c.height); x.imageSmoothingQuality = "high"; x.drawImage(small, 0, 0, c.width, c.height);
 }
+function credit(preset) {
+  const link = (text, href) => { const a = el("a", text); a.href = href; return a; };
+  if (preset.startsWith("orcasound_")) return ["Sound by ", link("Orcasound", "https://www.orcasound.net/"), ", ", link("CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/"), ". We cut and filtered it."];
+  if (preset.startsWith("ooi_")) return ["Sound by the ", link("Ocean Observatories Initiative", "https://oceanobservatories.org/"), ". We cut and filtered it."];
+  return [];
+}
 async function showFlag() {
   const id = query.get("clip"), shared = id && /^[\w-]{1,160}$/.test(id);
   let item;
-  try {
+  for (let go = 0; !item; go++) try {
     const r = await fetch(API + (shared ? "/dataset/replay/" + id : "/latest_whale")), data = await r.json();
     if (!r.ok) throw Error(r.status);
-    item = shared ? data : data.latest_candidate;
-  } catch { if (shared) toast("That shared recording didn’t load. Reload the page to try again."); return; }
+    item = shared ? data : data.latest_candidate; if (!item) return;
+  } catch (e) {
+    if (go < 2 && e.message !== "404") { await new Promise(r => setTimeout(r, 1500)); continue; }
+    if (shared) toast(e.message === "404" ? "We don’t have that shared recording any more. Here are some others." : "That shared recording didn’t load. Reload the page to try again.", 12000);
+    return;
+  }
   if (!item) return;
   const call = "selected_call" in item ? (item.selected_call?.kind === "call" ? item.selected_call : null) : item.whale_calls?.candidates?.[0], coda = item.detection_review?.coda_candidate;
   const withdrawn = (!call && !coda) || item.duplicate_excluded || ["vessel", "false_positive"].includes(item.human_label);
@@ -429,6 +490,7 @@ async function showFlag() {
   const saidWhen = item.archive_date ? new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : ago(when);
   $("flag-where").textContent = `${item.station_name}${depth}, ${saidWhen}.`;
   $("flag-note").textContent = (withdrawn ? "Our software or a reviewer has since ruled this one out. " : item.human_label === "confirmed" ? "A listener marked this as a whale. The species isn’t verified. " : "No person has confirmed it yet. ") + (speed > 1 ? `Played ${speed} times faster${speed === 10 ? " and repeated, because the call is very low and brief" : ""}.` : "");
+  $("flag-credit").replaceChildren(...credit(item.preset || ""));
   if (!withdrawn && item.sonar?.status === "flagged") $("flag-note").textContent += " It also picked up sonar-like pings in this clip, so be extra careful with this one.";
   $("flag").hidden = false; setPlaying($("flag-play"), false, name);
   const link = new URL("?clip=" + (item.sample_id || id), location.href.split(/[?#]/)[0]).href;

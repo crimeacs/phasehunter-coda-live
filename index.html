@@ -34,7 +34,7 @@
   <a class="mark" href="./">Ear of Poseidon</a>
   <nav aria-label="Page">
     <a href="#live">Live</a>
-    <a href="#proof">Is it a whale?</a>
+    <a href="#proof">Quiz</a>
     <a href="library/">Library</a>
   </nav>
 </header>
@@ -95,12 +95,20 @@
       <canvas id="water" aria-hidden="true"></canvas>
       <p id="live-status" role="status"></p>
     </div>
+    <div class="past" id="past" hidden>
+      <div>
+        <h3>The last whales heard here</h3>
+        <p>Whales call near these microphones only now and then. People at Orcasound logged each of these visits, and our software picked the half minute to play.</p>
+        <p><a href="https://live.orcasound.net/">Get an email from Orcasound</a> when whales are calling.</p>
+      </div>
+      <ul id="past-list"></ul>
+    </div>
     <div class="beats" id="beats">
       <button type="button" id="clicks-play" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.5v15l12.5-7.5z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></i><span><b>Play the clicks</b><span id="clicks-note" role="status">Or pick one beat</span></span></button>
       <div class="rows" id="rows"></div>
     </div>
     <p class="fine norway-fine">Each mark is one click our software found, 44 in six seconds. The arrows show each direction sliding as the seconds pass. All four slide the same way, so the microphones were probably turning. Directions are our own estimates, and we don’t know which way is north. Recorded by <a href="https://doi.org/10.3929/ethz-b-000722140">Jörg Rychen, Richard Hahnloser and colleagues</a>, ETH Zurich, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-    <p class="fine sea-fine">Live streams by <a href="https://www.orcasound.net/">Orcasound</a>, a volunteer network of open hydrophones. Deep recordings by the <a href="https://oceanobservatories.org/">Ocean Observatories Initiative</a>. Sea floor from <a href="https://www.ncei.noaa.gov/products/coastal-elevation-models">NOAA surveys</a>, with depth stretched so you can see it. Ship positions from Washington State Ferries and OpenWaters AIS.</p>
+    <p class="fine sea-fine">Live streams and past visits by <a href="https://www.orcasound.net/">Orcasound</a>, a volunteer network of open hydrophones, shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. Its microphones are hosted by Val and Leslie Veirs and Beam Reach, Orca Behavior Institute, Port Townsend Marine Science Center, Orca Network, Beach Camp at Sunset Bay and Orca Conservancy. Deep recordings by the <a href="https://oceanobservatories.org/">Ocean Observatories Initiative</a>. Sea floor from <a href="https://www.ncei.noaa.gov/products/coastal-elevation-models">NOAA surveys</a>, with depth stretched so you can see it. Ship positions from Washington State Ferries and OpenWaters AIS.</p>
 
     <article class="flag" id="flag" hidden>
       <button class="play" id="flag-play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.5v15l12.5-7.5z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></button>
@@ -108,6 +116,7 @@
         <h3 id="flag-title"></h3>
         <p id="flag-where"></p>
         <p id="flag-note"></p>
+        <p id="flag-credit"></p>
         <div class="answers" id="flag-votes" role="group" aria-label="What do you hear?">
           <button type="button" data-v="whale">Whale</button>
           <button type="button" data-v="not">Not a whale</button>
@@ -151,7 +160,7 @@
   <section class="shelf" aria-labelledby="shelf-title">
     <h2 id="shelf-title"><a href="library/">Hear 325 more finds, and tell us if we’re right.</a></h2>
     <a class="strip" href="library/" tabindex="-1" aria-hidden="true"><img src="library/mb-20171111-60034.webp" alt="" loading="lazy" width="960" height="240"><img src="library/mb-20200831-86214.webp" alt="" loading="lazy" width="960" height="240"><img src="library/mb-20211228-300.webp" alt="" loading="lazy" width="960" height="240"></a>
-    <p>Our software searched years of underwater sound from the Arctic to the Caribbean for blue, fin and humpback whales. AI checked its work. No person has yet. <a href="library/">Open the library</a>.</p>
+    <p>Our software searched years of underwater sound for blue, fin and humpback whales, and found them from Alaska to New England. AI checked its work. No person has yet. <a href="library/">Open the library</a>.</p>
   </section>
 
   <section class="machine" aria-labelledby="machine-title">
@@ -173,8 +182,8 @@
       <p>That is the question we’re working on, with sperm whales. Nobody has translated a whale, and we don’t claim to. The work is open, failed ideas included.</p>
       <ul>
         <li><a href="https://github.com/DenisSergeevitch/whales2human"><b>Join the research</b><span>Test an idea, or knock one down</span></a></li>
-        <li><a href="https://huggingface.co/datasets/crimeacs/ear-of-poseidon"><b>Download the recordings</b><span>325 whales, plus new live clips every hour</span></a></li>
-        <li><a href="https://github.com/crimeacs/phasehunter-coda-live"><b>Read the code and tests</b><span>See how it works, and where it fails</span></a></li>
+        <li><a href="https://huggingface.co/datasets/crimeacs/ear-of-poseidon"><b>Download the recordings</b><span>325 finds, plus new live clips every hour</span></a></li>
+        <li><a href="https://github.com/crimeacs/phasehunter-coda-live"><b>Read how it works</b><span>The page’s code, and where the software fails</span></a></li>
         <li><a href="observatory.html"><b>Open the research view</b><span>All stations, scores and controls</span></a></li>
       </ul>
     </div>
@@ -185,6 +194,7 @@
   <h2>Sources</h2>
   <ul id="credits"></ul>
   <p>We trimmed each recording, reduced background noise and evened out the volume. Speed changes are noted beside the player.</p>
+  <p>Something wrong, or a recording that shouldn’t be here? <a href="https://github.com/crimeacs/phasehunter-coda-live/issues">Tell us on GitHub</a>.</p>
 </footer>
 
 <div class="toast" id="toast" role="status"></div>

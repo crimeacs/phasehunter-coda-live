@@ -559,9 +559,9 @@
       ooi_axial_obs_live: { title: "Axial Seamount · 200 Hz 3C OBS Live", depth: "2,608 m seamount" },
       ooi_axial_live: { title: "Axial Seamount · 64 kHz Live", depth: "2,608 m caldera" },
       ooi_slope_live: { title: "Oregon Slope Base · 64 kHz Live", depth: "2,908 m abyssal" },
-      orcasound_lab_live: { title: "Orcasound Lab · Haro Strait Live", depth: "12 m coastal" },
-      orcasound_bush_point_live: { title: "Bush Point · Puget Sound Live", depth: "15 m coastal" },
-      orcasound_port_townsend_live: { title: "Port Townsend · Salish Sea Live", depth: "10 m coastal" },
+      orcasound_lab_live: { title: "Orcasound Lab · Haro Strait Live", depth: "6 m coastal" },
+      orcasound_bush_point_live: { title: "Bush Point · Puget Sound Live", depth: "1 m coastal" },
+      orcasound_port_townsend_live: { title: "Port Townsend · Salish Sea Live", depth: "7 m coastal" },
       mbari_2022_whales: { title: "Monterey Canyon · MBARI archive", depth: "891 m canyon" },
       mbari_2025_discovery: { title: "Monterey Canyon · MBARI 2025 Discovery", depth: "891 m canyon" },
       mbari_2022_quiet: { title: "Monterey Canyon · MBARI Quiet Control", depth: "891 m canyon" }

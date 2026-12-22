@@ -40,7 +40,7 @@ The station check can compare up to three minutes of previously processed, non-o
 
 **Sonar check unavailable** means there is no usable result, including on older recordings without a screen and on local ONNX previews. **No ping flag** means the check ran and returned no warning. Intermittent sampling leaves gaps, so the time span shown can exceed the audio analyzed.
 
-The server scores six-second windows for blue and fin calls at 250 Hz and humpback and right whale calls at 2 kHz. A short or bandwidth-limited clip can omit one or both detectors. The original multispecies classifiers require a score of at least 0.995 and a second classifier trained on spectral features and synthetic noise. The minimum second vote is 0.50, raised to 0.65 for fin calls, which also need a downsweep. Pacific right whale scores remain available for review because the training examples were Atlantic. The browser ONNX option runs a local coda preview only.
+The server scores six-second windows for blue and fin calls at 250 Hz and humpback and right whale calls at 2 kHz. A short or bandwidth-limited clip can omit one or both detectors. The first classifiers require a score of at least 0.99 for blue, 0.95 for fin and 0.90 for humpback and right whales, plus agreement from a second classifier trained on spectral features and synthetic noise (at least 0.35, 0.65, 0.20 and 0). Blue and fin flags are switched off at Orcasound’s microphones, which hang in 1 to 8 metres of water: sound that low barely travels there. Pacific right whale scores remain available for review because the training examples were Atlantic. The browser ONNX option runs a local coda preview only.
 
 A second humpback detector uses spectral features and the original network's learned representation. It requires a score of 0.95, a verification vote of 0.50 and a noise filter score of 0.631414 on the same six seconds. The noise filter was trained with fish, vessel and equipment recordings and errors from a Pacific background audit. Weaker matches at 0.65 with a 0.35 vote are available for review only. These scores use different scales.
 
@@ -107,7 +107,7 @@ Base URL: `https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.m
 | `/feed` | `GET` | Saved events with separate scores and review status |
 | `/ships?preset=<preset>` | `GET` | Real-time AIS vessels + acoustic arrival model near a station |
 | `/corroborate` | `GET` | Cross-station tonal coincidences, which may include ships |
-| `/label` | `POST` | Submit community verification (`✓` whale / `✕` false positive / `🚢` ship) |
+| `/heard` | `GET` | Whales logged by people at Orcasound, and the clearest half minute of each |
 
 Quick check:
 ```bash
@@ -120,7 +120,7 @@ curl -s "$BASE/ships?preset=orcasound_lab_live" | jq .
 
 ## 4 Ways to Collaborate & Push This Further
 
-1. **Verify live catches (`✓ / ✕ / 🚢`):** Open the **Whale Library** in the observatory (or call `POST /label`) to confirm real whales, reject false positives, or flag vessels. These are community labels. Treat them as provisional pending independent review.
+1. **Verify live catches (`✓ / ✕ / 🚢`):** Open the [library](https://crimeacs.github.io/phasehunter-coda-live/library/) and vote on what you hear. Votes are public opinions: they never change what the software reports.
 2. **Improve cross-archive recall** Combine `S04` + `S07` + `crimeacs/ear-of-poseidon` to close the zero-shot `S07` WhAM domain gap and lift `Focal 0` non-wearer recall (`0.700` → parity with `Focal 1` `0.832`).
 3. **Connect new public multi-channel arrays:** Add live or archival multi-channel streams such as **LoVe** (Norway), **ONC Barkley Canyon** (NE Pacific), and **ALOHA** (Hawaii) so we capture more true 3D-bearing, diarized turn-taking encounters.
 4. **Join the open scientific benchmark:** Contribute hypotheses, reproductions, and independent controls at [`DenisSergeevitch/whales2human`](https://github.com/DenisSergeevitch/whales2human) (see PR [`#296`](https://github.com/DenisSergeevitch/whales2human/pull/296) and PR [`#165`](https://github.com/DenisSergeevitch/whales2human/pull/165)).

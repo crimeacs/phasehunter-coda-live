@@ -86,6 +86,7 @@ def clicks(pg, url):  # directions, the four beats, playing one alone, moving th
     pg.focus("#clicks-seek"); pg.keyboard.press("End"); assert 5.8 < pg.evaluate("+document.getElementById('clicks-seek').value") <= 6
     pg.click("[data-v=salish]"); assert pg.is_hidden("#beats") and pg.is_visible("#water") and pg.locator("#stations button:visible").count()
 def proof(pg, url):  # the live claim has to follow the stream, not the page
+    pg.add_init_script("const T = setInterval; window.setInterval = (f, t) => T(f, t === 30000 ? 4000 : t)")   # the page asks twice a minute; do not wait that long here
     pg.goto(url + "#live"); pg.wait_for_selector("#now[data-live=yes]", timeout=20000)
     a = pg.inner_text("#now-time"); pg.wait_for_timeout(2100); assert a != pg.inner_text("#now-time"), "clock is not ticking"
     ages = pg.evaluate("[...document.querySelectorAll('#stations button:enabled')].map(b => +(b.textContent.match(/from (\\d+) s ago/) || [])[1]).filter(Boolean)"); assert ages and max(ages) < 185, ages
@@ -153,7 +154,29 @@ def failvote(pg, url):  # a lost vote must say so, and not look counted
 def flagvote(pg, url):
     sent = votes(pg); pg.goto(url + "#live"); pg.wait_for_selector("#flag:not([hidden])", timeout=30000); pg.click("#flag-votes [data-v=whale]"); pg.wait_for_selector("#flag-votes [aria-pressed=true]"); assert "3 votes" in pg.inner_text("#flag-tally") and sent[0]["clip"] == sent[0]["clip"].lower()
     assert "ruled this one out" not in pg.inner_text("#flag-note")
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, nowebgl, layout, library, slowtally, failvote, flagvote)}
+def past(pg, url):  # whales logged by people at Orcasound: real archive sound, an honest "not live", and no section when there is nothing to show
+    box = (ROOT / "tests/heard.json").read_text(); head = {"Access-Control-Allow-Origin": "*"}; say = "document.getElementById('live-status').textContent"
+    pg.add_init_script("const A = window.Audio; window.Audio = function (...a) { return window.heardBy = new A(...a); }")
+    pg.route("**/heard", lambda r: r.fulfill(headers=head, content_type="application/json", body=box))
+    for w, h in ((390, 844), (1440, 900)):
+        pg.set_viewport_size({"width": w, "height": h}); pg.goto(url + "#live"); pg.wait_for_selector("#past-list button"); assert pg.locator("#past-list button").count() == 5
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), w
+    first = pg.inner_text("#past-list li:first-child"); assert "Southern Resident orcas, J and K pods" in first and "Sunset Bay, December 20 at 3:49 am" in first, first
+    pg.click("#past-list li:first-child button"); pg.wait_for_function("/recorded December 20/.test(" + say + ")", timeout=30000); pg.wait_for_function("level() > 0.001", timeout=15000)
+    assert pg.get_attribute("#now", "data-live") == "no" and "recording" in pg.inner_text("#now")
+    pg.wait_for_timeout(1500); assert pg.evaluate("heardBy.currentTime > 1 && heardBy.duration < 60")
+    pg.click("#past-list li:nth-child(2) button"); pg.wait_for_function("document.querySelectorAll('#past-list .on').length === 1 && document.querySelector('#past-list li:nth-child(2) .on')")
+    pg.wait_for_function("/recorded December 1/.test(" + say + ")", timeout=30000); pg.evaluate("heardBy.currentTime = heardBy.duration - .3"); pg.wait_for_function("!document.querySelector('#past-list .on')")
+    pg.click("[data-v=norway]"); assert pg.is_hidden("#past"); pg.click("[data-v=salish]")
+    pg.route("**/live.m3u8", lambda r: r.abort()); pg.click("#past-list li:nth-child(3) button"); pg.wait_for_function("/didn’t load/.test(" + say + ")")
+    box = '{"ok": true, "events": []}'; pg.goto(url + "?x"); pg.wait_for_timeout(1500); assert pg.is_hidden("#past")
+def broken(pg, url):  # a shared link that fails once must recover, and one that is gone must say so long enough to read
+    n = []; real = "ooi_slope_live_20261221T053457Z_0"
+    def flaky(r): n.append(1); r.fulfill(status=500, headers={"Access-Control-Allow-Origin": "*"}, body="{}") if len(n) == 1 else r.continue_()
+    pg.route("**/dataset/replay/**", flaky); pg.goto(url + "?clip=" + real); pg.wait_for_selector("#flag:not([hidden])", timeout=30000); assert len(n) == 2
+    assert "Ocean Observatories Initiative" in pg.inner_text("#flag-credit")
+    pg.unroute("**/dataset/replay/**"); pg.goto(url + "?clip=nope_123"); pg.wait_for_selector(".toast.show", timeout=30000); pg.wait_for_timeout(5000); assert pg.is_visible(".toast.show") and "don’t have" in pg.inner_text("#toast")
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, nowebgl, layout, library, slowtally, failvote, flagvote, past, broken)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
