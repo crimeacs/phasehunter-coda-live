@@ -115,7 +115,7 @@ def library(pg, url):
     pg.context.grant_permissions(["clipboard-read", "clipboard-write"])
     for w, h in ((390, 844), (1440, 900)):
         pg.set_viewport_size({"width": w, "height": h}); pg.goto(url + "library/?clip=" + whale["id"]); pg.wait_for_selector("#blind .play"); pg.evaluate("localStorage.removeItem('poseidon-votes')"); pg.reload(); pg.wait_for_selector("#sheet .tile")
-        said = pg.inner_text("#blind"); assert not any(k in said.lower() for k in ("blue", "fin whale", "humpback", "quiet", "monterey", "202", "201")), "the answer shows before the vote: " + said
+        said = pg.inner_text("#blind"); assert not any(k in said.lower() for k in ("blue", "fin whale", "humpback", "quiet", "monterey", "alaska", "washington", "202", "201")), "the answer shows before the vote: " + said
         pg.click("#blind .play"); pg.wait_for_selector("#blind .play.on"); pg.wait_for_function("parseFloat(document.querySelector('#blind .print').style.getPropertyValue('--at')) > 1")
         pg.click("#blind [data-v=whale]"); pg.wait_for_function("/blue whale/.test(document.getElementById('blind').textContent) && /3 votes|votes: /.test(document.getElementById('blind').textContent)")
         assert sent[-1]["blind"] is True and sent[-1]["clip"] == whale["id"] and set(sent[-1]) == {"clip", "voter", "vote", "blind"}, sent[-1]
@@ -126,6 +126,7 @@ def library(pg, url):
         pg.keyboard.press("Escape"); assert pg.locator("#sheet .view").count() == 0
         pg.locator("#sift button", has_text="Fin whale").click(); assert set(pg.locator("#sheet .tile b").all_inner_texts()) == {"Fin whale"}
         n = pg.locator("#sheet .tile").count(); pg.click("#more"); assert pg.locator("#sheet .tile").count() > n
+        pg.select_option("#place", "Gulf of Alaska"); assert all("Gulf of Alaska" in t for t in pg.locator("#sheet .tile span").all_inner_texts()) and pg.locator("#sheet .tile").count() > 5
         pg.locator(".plot button").last.click(); pg.wait_for_selector("#sheet .view .play.on")
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
 def slowtally(pg, url):  # totals that arrive after the visitor's own vote must not wipe it

@@ -76,7 +76,7 @@ function viewer(c, blind, next) {
   draw(); root.draw = draw; return root;
 }
 
-let clips = [], shown = [], limit = 24, kind = "all", open = null;
+let clips = [], shown = [], limit = 24, kind = "all", place = "", open = null;
 const tiles = new Map();
 function small(c) { const t = tallies[c.id], n = t ? t.whale + t.not + t.unsure : 0; return `${c.place.split(",")[0]}, ${date(c)}` + (n ? `. ${n} ${n === 1 ? "vote" : "votes"}` : ""); }
 function mark(c) { const t = tiles.get(c.id); if (t) t.lastChild.textContent = small(c); }
@@ -88,7 +88,7 @@ function tile(c) {
 function close() { if (!open) return; open.view.stop(); open.view.remove(); tiles.get(open.c.id).setAttribute("aria-expanded", "false"); document.querySelector(".plot .on")?.classList.remove("on"); open = null; }
 function show(c, scroll) {
   const again = open && open.c === c; close(); if (again) return;
-  if (!shown.includes(c)) { kind = "all"; sift(); }
+  if (!shown.includes(c)) { kind = "all"; place = $("place").value = ""; sift(); }
   while (shown.indexOf(c) >= limit) limit += 24; sheet();
   const t = tile(c), view = viewer(c, false); t.after(view); t.setAttribute("aria-expanded", "true"); open = { c, view };
   document.querySelector(`.plot [data-id="${c.id}"]`)?.classList.add("on"); view.play();
@@ -97,11 +97,13 @@ function show(c, scroll) {
 addEventListener("keydown", e => { if (e.key === "Escape" && open) { const t = tiles.get(open.c.id); close(); t.focus(); } });
 function sheet() { const v = open?.view; $("sheet").replaceChildren(...shown.slice(0, limit).map(tile)); if (v) tiles.get(open.c.id).after(v); $("more").hidden = shown.length <= limit; }
 function sift() {
-  shown = clips.filter(c => kind === "all" || c.kind === kind).sort((a, b) => a.when < b.when ? 1 : -1);
-  $("sift").replaceChildren(...[["all", "Everything"], ...Object.entries(NAMES)].map(([k, t]) => [k, t, clips.filter(c => k === "all" || c.kind === k).length]).filter(x => x[2]).map(([k, t, n]) => {
+  const here = clips.filter(c => !place || c.place === place); shown = here.filter(c => kind === "all" || c.kind === kind).sort((a, b) => a.when < b.when ? 1 : -1);
+  $("sift").replaceChildren(...[["all", "Everything"], ...Object.entries(NAMES)].map(([k, t]) => [k, t, here.filter(c => k === "all" || c.kind === k).length]).filter(x => x[2]).map(([k, t, n]) => {
     const b = el("button", t + " "); b.type = "button"; b.append(el("span", String(n))); b.setAttribute("aria-pressed", k === kind); b.onclick = () => { close(); kind = k; limit = 24; sift(); sheet(); $("sift").querySelector("[aria-pressed=true]").focus({ preventScroll: true }); }; return b;
   }));
 }
+function places() { for (const p of [...new Set(clips.map(c => c.place))].sort()) $("place").append(new Option(p, p)); }
+$("place").onchange = () => { close(); place = $("place").value; if (!clips.some(c => (!place || c.place === place) && (kind === "all" || c.kind === kind))) kind = "all"; limit = 24; sift(); sheet(); };
 $("more").onclick = () => { const n = limit; limit += 24; sheet(); $("sheet").querySelectorAll(".tile")[n]?.focus({ preventScroll: true }); };
 function years() {
   const ys = clips.map(c => +c.when.slice(0, 4)), from = Math.min(...ys), rows = Math.max(...ys) - from + 1;
@@ -127,7 +129,7 @@ function ask(c, play) {
 (async () => {
   try { const r = await fetch("library.json"); if (!r.ok) throw Error(r.status); clips = (await r.json()).clips; }
   catch { $("blind").append(el("p", "The library didn’t load. Reload the page to try again.", "deck")); return; }
-  const id = new URLSearchParams(location.search).get("clip"); ask(clips.find(c => c.id === id) || pick()); sift(); sheet(); years();
+  const id = new URLSearchParams(location.search).get("clip"); ask(clips.find(c => c.id === id) || pick()); places(); sift(); sheet(); years();
   for (const s of new Set(clips.map(c => c.source))) { const [n, by, url, lic, lurl] = CREDIT[s], li = el("li"), a = el("a", by); a.href = url; li.append(el("b", n + ". "), a, ", "); if (lurl) { const l = el("a", lic); l.href = lurl; li.append(l, "."); } else li.append(lic + "."); $("credits").append(li); }
   try { tallies = { ...await Votes.tallies(), ...tallies }; /* a vote cast while this was loading is newer */ clips.forEach(mark); $("blind").firstChild.draw(); open?.view.draw(); } catch {}
 })();

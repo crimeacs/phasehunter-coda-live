@@ -28,6 +28,8 @@
 .note{margin-top:22px;max-width:72ch;color:var(--soft)}
 
 .all{padding:0 var(--edge)}
+.place{display:block;margin-top:16px;font-size:19px;color:var(--soft)}
+.place select{font:inherit;font-weight:600;color:var(--ink);background:none;border:0;border-bottom:3px solid var(--ink);border-radius:0;padding:8px 4px;max-width:100%;cursor:pointer}
 .sift{display:flex;flex-wrap:wrap;gap:4px 26px;margin:18px 0 28px}
 .sift button{padding:8px 0;font-size:19px;font-weight:600;color:var(--soft)}
 .sift button:hover{color:var(--ink)}
