@@ -27,6 +27,10 @@ Traps we fell into:
 - A language model that listens to raw audio could not tell blue or fin calls from chance. Show it pictures of the sound. The table below has the numbers.
 - Our own cutoffs hid real whales. Lowering them took the humpback detector from about 38% to 67% of recordings, while false alarms rose from 2.8% to 4.5%.
 - A detector's score is not a probability, even at 0.99.
+- **Blue whale song keeps getting lower, so a fixed detector slowly goes deaf.** Ours stopped at a start pitch of 43.5 Hz, while the song in Monterey Bay fell from about 45.5 Hz in 2015 to 42.9 Hz in 2026. Searching down to 39.5 Hz raised our count from 529,626 to 581,054. Check the pitch range every year.
+- **Count a split call once.** The blue whale's long note often breaks in two, and the second half can pass as a new call.
+- **Test repeat finders on real song, not planted copies.** [FAST](https://github.com/stanford-futuredata/FAST) finds earthquakes by looking for sounds that repeat. On identical calls planted in plain noise it found 81% and our blue whale detector 19%. On real song hidden in quiet hours, the order flipped: 59% against 90% at medium loudness. That test leans towards our detector, which picked the true calls.
+- **FAST beat a simple spectrum match only for ship noise.** We compared 2,197 labelled clips from two sites off British Columbia. Orcas, humpbacks and dolphins showed no clear gain with two-second fingerprints. We tried one kind of fingerprint, so this doesn't settle it.
 
 ### How well GPT-6.3 Astra hears whales
 
