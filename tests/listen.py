@@ -32,8 +32,9 @@ def share(pg, url):
     pg.goto(url); pg.click("#share"); pg.wait_for_selector(".toast.show")
     link = pg.evaluate("navigator.clipboard.readText()"); assert link == url + "listen/humpback/", link
     pg.goto(url + "listen/fin/"); pg.wait_for_url("**/?whale=fin"); assert pg.inner_text("#what") == "Fin whale"
-    for q in ("?preset=ooi_slope_live", "?live=1"):
-        pg.goto(url + q, wait_until="commit"); pg.wait_for_url(lambda u: "/observatory.html" in u, wait_until="commit")
+    clip = "ooi_slope_live_20261221T053457Z_0"  # links from before the redesign
+    for old, new in (("?preset=ooi_slope_live", "#live"), ("?live=1", "#live"), ("observatory.html", "#live"), ("observatory.html?preset=ooi_slope_live&sample=" + clip, "?clip=" + clip), ("?preset=ooi_slope_live&sample=" + clip, "?clip=" + clip)):
+        pg.goto("about:blank"); pg.goto(url + old, wait_until="commit"); pg.wait_for_url(url + new, wait_until="commit"); pg.wait_for_selector("#voices button")
 def live(pg, url):
     pg.goto(url + "#live"); pg.wait_for_selector("#stations button:disabled, #flag:not([hidden])")
     pg.wait_for_timeout(1500); b = pg.locator("#stations button:enabled:visible").first; assert b.count(), "no live station"

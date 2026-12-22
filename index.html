@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>
-  // Links shared before the redesign opened a station in the research view. Keep them working.
+  // Links shared before the redesign named a station, and sometimes a saved recording. Keep them working.
   (function () {
-    var q = new URLSearchParams(location.search);
-    if (q.has("preset") || q.has("live")) location.replace("observatory.html" + location.search + location.hash);
+    var q = new URLSearchParams(location.search), clip = q.get("sample");
+    if (clip) location.replace("./?clip=" + encodeURIComponent(clip));
+    else if (q.has("preset") || q.has("live")) location.replace("./#live");
   })();
 </script>
 <title>Ear of Poseidon: hear real whales</title>
@@ -184,7 +185,6 @@
         <li><a href="https://github.com/DenisSergeevitch/whales2human"><b>Join the research</b><span>Test an idea, or knock one down</span></a></li>
         <li><a href="https://huggingface.co/datasets/crimeacs/ear-of-poseidon"><b>Download the recordings</b><span>325 finds, plus new live clips every hour</span></a></li>
         <li><a href="https://github.com/crimeacs/phasehunter-coda-live"><b>Read how it works</b><span>The page’s code, and where the software fails</span></a></li>
-        <li><a href="observatory.html"><b>Open the research view</b><span>All stations, scores and controls</span></a></li>
       </ul>
     </div>
   </section>

@@ -1,4 +1,4 @@
-# Ear of Poseidon — Live Ocean Bioacoustics Observatory (`PhaseHunter-Coda`)
+# Ear of Poseidon
 
 [![Live Observatory](https://img.shields.io/badge/Live_Observatory-GitHub_Pages-0ea5e9)](https://crimeacs.github.io/phasehunter-coda-live/)
 [![HF Space](https://img.shields.io/badge/HF_Space-PhaseHunter--Coda--Live-fbbf24)](https://huggingface.co/spaces/crimeacs/PhaseHunter-Coda-Live)
@@ -16,33 +16,21 @@
 
 `library/` holds the recordings our software flagged in archives, with quiet-day clips mixed in, and asks visitors to vote. Votes go to a separate service (`votes.py` in the server code) and never change detector output. `tools/library.py` rebuilds the clips.
 
-`observatory.html` is the research view described below. Older `?preset=` and `?live=1` links are sent there.
+The old research console was retired on 21 December 2026. Its last version is under the Git tag [`console-final`](https://github.com/crimeacs/phasehunter-coda-live/tree/console-final). Old links still work: `?sample=` opens that recording, and `?preset=`, `?live=1` and `observatory.html` open the live microphones.
 
 Run the checks with `python3 tests/listen.py` (needs Playwright for Python and Google Chrome). After changing a clip, rebuild the share pages with `python3 tools/share_pages.py`.
 
-## What the research view opens first
-
-The research view and live station links open the newest playable qualifying whale call or coda across the network. The server compares recording dates across the full saved history. A source clock takes priority over the time of capture. A dated archive uses its original recording date. A reviewer exclusion or a vessel warning on the recording or an identical copy at the station prevents promotion.
-
-While the page is visible, it checks once a minute for a newer candidate. **New candidate** opens the updated recording without interrupting playback when the alert first arrives. **Listen** plays the saved clip. **Hear 10×** speeds up a blue or fin candidate’s low-frequency band where available. **Go live** returns to the selected hydrophone. [Open Orcasound Lab live](https://crimeacs.github.io/phasehunter-coda-live/?preset=orcasound_lab_live&live=1) to bypass replay.
-
-## Replay a detection
-
-[Open the Oregon Slope Base example](https://crimeacs.github.io/phasehunter-coda-live/?preset=ooi_slope_live&sample=ooi_slope_live_20261221T053457Z_0). The saved recording opens on hydrophone HYDBBA102 at the low-frequency pulse near 3.4 seconds. The highlight and lower track share the same spectrogram. Select either the highlight or the active station marker to return to that moment after seeking. **Full spectrum** shows the higher-frequency context. Press **C** to copy a link that keeps the same station and saved recording even if the latest candidate changes.
-
-For a whale call the model scores a six-second window. The marker estimates the strongest sound in the displayed band within that window. For a low-frequency peak within 0.2 seconds of a recorded 14–35 Hz pulse, the marker uses that pulse time. The sound source and call onset remain unverified. A coda uses its first accepted click triplet. Recorded time, when available, comes from the source clock. **Listen** starts up to half a second before the marker. **Hear 10×** plays the entire available low-frequency excerpt with the cursor following the original recording time.
-
 ## Reading the detectors
 
-The **interference score** measures resemblance to sonar-like pings. Select it on the recording card or in the water column to inspect timing, frequency, waveform similarity and any affected detectors. The **Ping flags** filter in the Whale Library includes possible and stronger matches. A flag alone cannot identify the source. If the server withholds alerts for a particular detector, another whale call in a separate band can still qualify. The whale and interference scores are separate and uncalibrated.
+The **interference score** measures resemblance to sonar-like pings. A flag alone cannot identify the source. If the server withholds alerts for a particular detector, another whale call in a separate band can still qualify. The whale and interference scores are separate and uncalibrated.
 
 The server checks five bands between 8 Hz and 24 kHz, limited by the physical sampling rate. The interference score combines a trained classifier and acoustic rules. A score of 0.50 raises a possible warning and 0.80 raises a stronger one. Withholding an alert requires at least 0.90, a repeated waveform, regular timing and an overlapping detector band. The coda check requires at least four peaks and timing errors within both 10 ms and 2% of the median interval. For some overlapping song candidates the system checks the same six seconds again with two widths of the suspected interference band removed. The original call and both filtered versions must qualify for the call to be retained.
 
 The station check can compare up to three minutes of previously processed, non-overlapping windows with known recording times on the same server worker. This context is supporting evidence only. The [NOAA and U.S. Navy SanctSound archive](https://doi.org/10.25921/saca-sp25) and [example index](https://sanctsound.ioos.us/sounds.html) supplied naval sonar, fishing pinger and echosounder examples. Other sources include [Orcasound’s historical sonar recordings](https://www.orcasound.net/mp3s/sonar/) under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), including the [Jeanne Hyde recording used for evaluation](https://www.orcasound.net/2012/02/06/canadian-sonar-in-us-critical-habitat/). These samples do not establish coverage of all sonar types.
 
-**Sonar check unavailable** means there is no usable result, including on older recordings without a screen and on local ONNX previews. **No ping flag** means the check ran and returned no warning. Intermittent sampling leaves gaps, so the time span shown can exceed the audio analyzed.
+Older recordings may have no sonar check at all, which is different from a check that found nothing. Intermittent sampling leaves gaps, so the time span shown can exceed the audio analyzed.
 
-The server scores six-second windows for blue and fin calls at 250 Hz and humpback and right whale calls at 2 kHz. A short or bandwidth-limited clip can omit one or both detectors. The first classifiers require a score of at least 0.99 for blue, 0.95 for fin and 0.90 for humpback and right whales, plus agreement from a second classifier trained on spectral features and synthetic noise (at least 0.35, 0.65, 0.20 and 0). Blue and fin flags are switched off at Orcasound’s microphones, which hang in 1 to 8 metres of water: sound that low barely travels there. Pacific right whale scores remain available for review because the training examples were Atlantic. The browser ONNX option runs a local coda preview only.
+The server scores six-second windows for blue and fin calls at 250 Hz and humpback and right whale calls at 2 kHz. A short or bandwidth-limited clip can omit one or both detectors. The first classifiers require a score of at least 0.99 for blue, 0.95 for fin and 0.90 for humpback and right whales, plus agreement from a second classifier trained on spectral features and synthetic noise (at least 0.35, 0.65, 0.20 and 0). Blue and fin flags are switched off at Orcasound’s microphones, which hang in 1 to 8 metres of water: sound that low barely travels there. Pacific right whale scores remain available for review because the training examples were Atlantic.
 
 A second humpback detector uses spectral features and the original network's learned representation. It requires a score of 0.95, a verification vote of 0.50 and a noise filter score of 0.631414 on the same six seconds. The noise filter was trained with fish, vessel and equipment recordings and errors from a Pacific background audit. Weaker matches at 0.65 with a 0.35 vote are available for review only. These scores use different scales.
 
@@ -54,7 +42,7 @@ A separate Pacific comparison used human labels assigned to whole segments of ro
 
 On two held-out Stellwagen Bank days the combined detector found 65 of 1,515 marked humpback windows, up from 41. Two of 67 humpback alerts lacked a definite overlapping label. On the Haro Strait test it found 103 of 236 marked windows, up from 82. The detector found 9.9% of marked fin windows and 15.2% of marked right whale windows at Stellwagen Bank. Across 405 hours of held-out Antarctic recordings, 82.9% of blue whale and 77.1% of fin whale alerts overlapped that species’ annotation. These covered 11.4% and 34.5% of marked windows respectively. These exploratory checks show that high thresholds miss many calls.
 
-The server samples stations hourly and on request. The hourly hydrophone scan checks complete six-second windows in the downloaded buffer, up to one minute, and saves one clip per available station. It selects the latest proposed call or defaults to the first window. The coda detector runs on that selected clip. The low-frequency seismometer uses a separate 30-second excerpt. Radio follows the server’s next available offset and can pause or skip ahead as the source buffer changes. Gaps in coverage and the absence of alerts cannot establish whale absence.
+The server samples stations hourly and on request. The hourly hydrophone scan checks complete six-second windows in the downloaded buffer, up to one minute, and saves one clip per available station. It selects the latest proposed call or defaults to the first window. The coda detector runs on that selected clip. The low-frequency seismometer uses a separate 30-second excerpt. Gaps in coverage and the absence of alerts cannot establish whale absence.
 
 ### Research credits
 
@@ -97,7 +85,7 @@ live = load_dataset("crimeacs/ear-of-poseidon", "live", split="train")
 ### 3. Safe Weights & Browser-Ready ONNX
 - **Model Hub:** https://huggingface.co/crimeacs/PhaseHunter-Coda
 - **`safetensors` checkpoints:** `model_seed137.safetensors`, `model_seed42.safetensors`, `model_seed2026.safetensors`
-- **Browser / Edge ONNX:** `phasehunter_coda_v4.onnx` (`10.36 MB`) — runs client-side directly inside the observatory via ONNX Runtime Web.
+- **Browser / Edge ONNX:** `phasehunter_coda_v4.onnx` (`10.36 MB`) — runs in a browser with ONNX Runtime Web. The site itself no longer loads it.
 
 ### 4. Public Live APIs
 Base URL: `https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run`
