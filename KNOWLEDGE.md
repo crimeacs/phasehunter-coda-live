@@ -1,0 +1,70 @@
+# What we have learned
+
+A working memory for people and agents joining this project. Read it before you train, search an archive or change the live detector. Last updated 21 December 2026. Numbers marked *read* come from someone else's page and were not checked by us.
+
+## Where the project stands
+
+| Part | State |
+|---|---|
+| Live listening | Open microphones near Seattle and on the Pacific sea floor, checked once an hour. Flags are shown as "possible" |
+| Humpback detector | Flags 792 of 1,189 recordings with humpbacks and 101 of 2,243 without, on Pacific recordings labelled by people |
+| Historical search | 54,950,400 six-second pieces from 3,816 days in Monterey Bay, plus recordings from ten NOAA stations |
+| Library | 325 finds that passed our software and two AI readers. No person has checked them |
+| Antarctic benchmark | Training in progress. Best published score on the hidden test is 54.9, and 67.9 on the public validation split |
+
+## Finding whales in an archive
+
+1. Count call shapes per day and compare with the same audio played backwards. Real calls have a direction in time, noise mostly does not.
+2. Take the strongest day per species and leave at least a week between finds in one place. This counts recordings, not animals.
+3. Mix in random quiet moments, remove names and dates, and give the pictures to two readers from different model families. Report how often they call the random moments whales. Ours did so in 12 of 140.
+4. Check for airguns before calling pulses a fin whale. Distant surveys repeat every 15 or 16 seconds, steady to a tenth of a second, and often carry energy at 80 to 300 Hz.
+5. Songs in the high Arctic may be bowhead whales or bearded seals. Leave them unsettled.
+6. Never split training and test data at random. Split by place, or at least by recording day.
+
+Traps we fell into:
+
+- Google's humpback model needs sound above 1 kHz. It found 59 of 60 known humpbacks at a 16 kHz sampling rate and 19 of 60 when the sound was cut at 2.5 kHz.
+- A language model that listens to raw audio could not tell blue or fin calls from chance. Show it pictures of the sound.
+- Our own cutoffs hid real whales. Lowering them took the humpback detector from about 38% to 67% of recordings, while false alarms rose from 2.8% to 4.5%.
+- A detector's score is not a probability, even at 0.99.
+
+## Listening live
+
+- **Depth matters.** Sound near 20 Hz barely travels in a few metres of water. Our detector once gave 0.99 to waves at Port Townsend, in about 7 metres. Blue and fin flags are now off at shallow stations.
+- **Boats, sonar, and orca clicks fool click detectors.** The sonar warning also reacts to orca clicks, seals and ferries. Treat it as a hint.
+- **One station can flood the feed.** Another Orcasound project had 2,375 flags from one squeaking object in six weeks (*read*).
+- **People are better than our software near Seattle.** Orcasound volunteers log visits. About 3 in 10 logged visits had calls in the first minute, so we search for the clearest half minute.
+- **"False positive" at OrcaHello means "not a Southern Resident orca".** In one month, 752 of 1,111 such clips carried another whale tag.
+- **OrcaHello's open interface returns moderators' email addresses.** Remove them on the server. Never store or show them.
+
+## Open data worth using
+
+| Data | What is there | Watch out for |
+|---|---|---|
+| [DCLDE 2027 killer whales](https://storage.googleapis.com/noaa-passive-bioacoustic/dclde/2027/dclde_2027_killer_whales/) | 59,107 orca and 124,977 humpback labels. 1,730 Southern Resident calls at three Orcasound stations | Those calls come from about one to three days per station. The licence file is named CC BY but contains the ShareAlike text. One file's date is a day off |
+| [Vierling humpback catalogue](https://www.orcasound.net/portfolio/humpback-catalogue/) | About 1,441 labelled calls with times and frequencies | Only three days, one station. Some recordings are already in our training data |
+| [PODS-AI](https://github.com/orcasound/pods-ai) | Labelled orca, humpback, boat and noise clips, and an open [model](https://huggingface.co/davethaler/whale-call-detector) | It flagged 91% of 45 confirmed clips in our small test. That is optimistic, and we have not measured its false alarms |
+| [Gray whale tags, Stanford](https://purl.stanford.edu/bn098hs8476) | 104 labelled calls with sound | Four whales, recorded on their backs. Not enough for a live detector |
+| [BioDCASE Antarctic whales](https://doi.org/10.5281/zenodo.18832958) | About 1,880 hours with every blue and fin call marked | Labels are uneven between sites. Test labels are not public |
+| [Orcasound sperm whale, 2018](https://www.orcasound.net/data/raw/spermWhaleClicks/) | One lone male, two stations | No listener, so it cannot show how whales answer each other |
+
+## Orcas
+
+Orcas make most of the visits near Seattle, and our detector has no orca class. Its highest band stops at 1 kHz, below most of an orca call. A new class needs a higher band, separate days for testing, and a comparison with PODS-AI. Until then the page plays visits that people logged.
+
+## The Antarctic benchmark
+
+The task is to find each blue and fin whale call and mark when it starts and ends. A find counts if it overlaps the true call by more than 30%.
+
+- The 2026 winner scored 54.9 on hidden test recordings and 67.9 on public validation recordings. Expect a drop of 10 points or more in a new place.
+- Treating the sound picture as an image and drawing boxes around calls beats labelling each moment. The best single models did this.
+- Do not flip pictures or paste them together during training. Time and pitch have a direction. One team gained 3.6 points by turning those off (*read*).
+- Downsweeps are hardest. One team looked at 80 confident "mistakes" and found 78 were real calls nobody had marked (*read*).
+- Choose every setting on held-out training sites. Score validation once. Say so when a number was tuned on validation.
+
+## Talking about results
+
+- Say "possible" until a person or an independent source confirms it.
+- Say how many recordings, how many days and how many places. They are different numbers.
+- No listening result here shows what a whale means, or that one whale answered another. That question belongs to [whales2human](https://github.com/DenisSergeevitch/whales2human).
+- Credit whoever made the recording, name the licence, and say what you changed.

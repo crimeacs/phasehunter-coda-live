@@ -8,6 +8,8 @@
 
 **Ear of Poseidon** is an open, real-time ocean bioacoustics observatory and active-learning pipeline powered by **PhaseHunter-Coda**. It samples public hydrophones, flags possible vessel interference and queues whale calls and coda candidates for listening. Saved clips and historical headlines are unverified observations.
 
+**New here?** [KNOWLEDGE.md](KNOWLEDGE.md) collects what we have learned: how to search an archive, what fools the detectors, which open data are worth using and where the benchmark stands.
+
 ## The listening page
 
 `index.html` is for someone hearing about this for the first time. It plays five recordings labelled or recorded by researchers, streams Orcasound hydrophones continuously, shows the latest software flag as "possible", and reports the detector's test results. Paper backgrounds mean recorded, dark water means live, and yellow means you can hear it. Sources are in [assets/sounds/SOURCES.md](assets/sounds/SOURCES.md).
@@ -126,6 +128,10 @@ curl -s "$BASE/ships?preset=orcasound_lab_live" | jq .
 4. **Join the open scientific benchmark:** Contribute hypotheses, reproductions, and independent controls at [`DenisSergeevitch/whales2human`](https://github.com/DenisSergeevitch/whales2human) (see PR [`#296`](https://github.com/DenisSergeevitch/whales2human/pull/296) and PR [`#165`](https://github.com/DenisSergeevitch/whales2human/pull/165)).
 
 ---
+
+## Licence
+
+The code in this repository is under [Apache 2.0](LICENSE). The sounds, pictures of sounds and share cards keep the terms of the people who recorded them, listed in [assets/sounds/SOURCES.md](assets/sounds/SOURCES.md). Orcasound recordings are CC BY-NC-SA 4.0.
 
 ## Provenance & Credits
 
