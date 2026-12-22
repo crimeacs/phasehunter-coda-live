@@ -41,7 +41,7 @@ Traps we fell into:
 
 | Data | What is there | Watch out for |
 |---|---|---|
-| [DCLDE 2027 killer whales](https://storage.googleapis.com/noaa-passive-bioacoustic/dclde/2027/dclde_2027_killer_whales/) | 59,107 orca and 124,977 humpback labels. 1,730 Southern Resident calls at three Orcasound stations | Those calls come from about one to three days per station. The licence file is named CC BY but contains the ShareAlike text. One file's date is a day off |
+| [DCLDE 2027 killer whales](https://storage.googleapis.com/noaa-passive-bioacoustic/dclde/2027/dclde_2027_killer_whales/Annotations.csv) | 59,107 orca and 124,977 humpback labels. 1,730 Southern Resident calls at three Orcasound stations | Those calls come from about one to three days per station. The licence file is named CC BY but contains the ShareAlike text. One file's date is a day off |
 | [Vierling humpback catalogue](https://www.orcasound.net/portfolio/humpback-catalogue/) | About 1,441 labelled calls with times and frequencies | Only three days, one station. Some recordings are already in our training data |
 | [PODS-AI](https://github.com/orcasound/pods-ai) | Labelled orca, humpback, boat and noise clips, and an open [model](https://huggingface.co/davethaler/whale-call-detector) | It flagged 91% of 45 confirmed clips in our small test. That is optimistic, and we have not measured its false alarms |
 | [Gray whale tags, Stanford](https://purl.stanford.edu/bn098hs8476) | 104 labelled calls with sound | Four whales, recorded on their backs. Not enough for a live detector |
