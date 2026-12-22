@@ -129,6 +129,6 @@ function ask(c, play) {
   catch { $("blind").append(el("p", "The library didn’t load. Reload the page to try again.", "deck")); return; }
   const id = new URLSearchParams(location.search).get("clip"); ask(clips.find(c => c.id === id) || pick()); sift(); sheet(); years();
   for (const s of new Set(clips.map(c => c.source))) { const [n, by, url, lic, lurl] = CREDIT[s], li = el("li"), a = el("a", by); a.href = url; li.append(el("b", n + ". "), a, ", "); if (lurl) { const l = el("a", lic); l.href = lurl; li.append(l, "."); } else li.append(lic + "."); $("credits").append(li); }
-  try { tallies = await Votes.tallies(); clips.forEach(mark); $("blind").firstChild.draw(); open?.view.draw(); } catch {}
+  try { tallies = { ...await Votes.tallies(), ...tallies }; /* a vote cast while this was loading is newer */ clips.forEach(mark); $("blind").firstChild.draw(); open?.view.draw(); } catch {}
 })();
 })();

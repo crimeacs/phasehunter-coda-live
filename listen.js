@@ -415,9 +415,9 @@ async function showFlag() {
   const link = new URL("?clip=" + (item.sample_id || id), location.href.split(/[?#]/)[0]).href;
   const clip = item.sample_id || id, buttons = [...$("flag-votes").querySelectorAll("button")];
   const showVotes = t => { $("flag-tally").textContent = Votes.say(t); for (const b of buttons) b.setAttribute("aria-pressed", Votes.mine(clip) === b.dataset.v); };
-  showVotes(); Votes.tallies().then(t => showVotes(t[clip.toLowerCase()])).catch(() => {});
+  let voted = false; showVotes(); Votes.tallies().then(t => { if (!voted) showVotes(t[clip.toLowerCase()]); }).catch(() => {});
   $("flag-votes").onclick = async e => {
-    const b = e.target.closest("button"); if (!b) return; for (const x of buttons) x.disabled = true;
+    const b = e.target.closest("button"); if (!b) return; voted = true; for (const x of buttons) x.disabled = true;
     try { showVotes(await Votes.cast(clip, Votes.mine(clip) === b.dataset.v ? "clear" : b.dataset.v)); } catch (err) { toast(err.name === "TimeoutError" || err.name === "TypeError" ? "Your vote didn’t reach us. Check your connection." : err.message); }
     finally { for (const x of buttons) x.disabled = false; }
   };

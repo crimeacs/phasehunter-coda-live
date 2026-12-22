@@ -128,13 +128,16 @@ def library(pg, url):
         n = pg.locator("#sheet .tile").count(); pg.click("#more"); assert pg.locator("#sheet .tile").count() > n
         pg.locator(".plot button").last.click(); pg.wait_for_selector("#sheet .view .play.on")
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
+def slowtally(pg, url):  # totals that arrive after the visitor's own vote must not wipe it
+    import time; votes(pg); pg.add_init_script("const F = fetch; window.fetch = (u, o) => String(u).endsWith('/tallies') ? new Promise(r => setTimeout(r, 2500)).then(() => F(u, o)) : F(u, o);")
+    pg.goto(url + "library/"); pg.wait_for_selector("#blind .play"); pg.click("#blind [data-v=not]"); pg.wait_for_function("/3 votes/.test(document.getElementById('blind').textContent)"); pg.wait_for_timeout(3000); assert "3 votes" in pg.inner_text("#blind")
 def failvote(pg, url):  # a lost vote must say so, and not look counted
     pg.route("**/crimeacs--poseidon-votes*/**", lambda r: r.abort()); pg.goto(url + "library/"); pg.wait_for_selector("#blind .play"); pg.click("#blind [data-v=not]"); pg.wait_for_selector(".toast.show")
     assert "didn’t reach us" in pg.inner_text("#toast"); assert pg.evaluate("localStorage.getItem('poseidon-votes')") is None
 def flagvote(pg, url):
     sent = votes(pg); pg.goto(url + "#live"); pg.wait_for_selector("#flag:not([hidden])", timeout=30000); pg.click("#flag-votes [data-v=whale]"); pg.wait_for_selector("#flag-votes [aria-pressed=true]"); assert "3 votes" in pg.inner_text("#flag-tally") and sent[0]["clip"] == sent[0]["clip"].lower()
     assert "ruled this one out" not in pg.inner_text("#flag-note")
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, proof, guess, nowebgl, layout, library, failvote, flagvote)}
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, proof, guess, nowebgl, layout, library, slowtally, failvote, flagvote)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
