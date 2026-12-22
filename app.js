@@ -14,7 +14,6 @@
   var DETECT_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run";
   var UPLOAD_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/detect_upload";
   var FEED_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/feed";
-  var LABEL_API = "https://crimeacs--phasehunter-coda-live-livedetector-detect.us-east.modal.run/label";
   var DATASET_API = DETECT_API + "/dataset";
   var LATEST_WHALE_API = DETECT_API + "/latest_whale";
   var DATASET_REPLAY_API = DETECT_API + "/dataset/replay/";
@@ -741,7 +740,7 @@
         signalTxt = "Tonal signal";
       }
       var hit = Review.detection(data);
-      if (hit && hit.kind === "call") signalTxt = "Call score " + Review.format(hit.score);
+      if (hit && hit.kind === "call") signalTxt = "Call score " + Review.hitScore(hit);
       setChipValue(els.colChipSignal, signalTxt);
 
       // Meaning chip
@@ -2738,31 +2737,16 @@
       }
       renderFeed();
 
-      var toastMsg = effective === "confirmed"
-        ? "Marked as whale ✓"
-        : (effective === "false_positive"
-          ? "Marked as false positive ✕"
-          : (effective === "vessel" ? "Marked as vessel noise 🚢" : "Verification label cleared"));
-
-      if (/^local_/.test(item.id)) {
-        showToast(toastMsg + " (this session only)", "ok");
+      if (/^local_/.test(item.id) || !Review.replayId(item)) {
+        showToast(effective ? "Marked for this session only" : "Mark removed", "ok");
         return;
       }
+      // Marks are public votes. They never change what the detector says.
       try {
-        var res = await fetch(LABEL_API, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: item.id, label: nextLabel })
-        });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        var json = await res.json();
-        if (json && json.metrics && typeof json.metrics === "object") {
-          state.feedMetrics = json.metrics;
-        }
-        updateScorePanel();
-        showToast(toastMsg, "ok");
+        await Votes.cast(Review.replayId(item), effective === "confirmed" ? "whale" : effective ? "not" : "clear");
+        showToast(effective === "confirmed" ? "Voted whale" : effective ? "Voted not a whale" : "Vote removed", "ok");
       } catch (err) {
-        showToast(toastMsg + " (local)", "ok");
+        showToast("Your vote didn’t reach us. Try again.", "warn");
       }
     }
 
@@ -2923,7 +2907,7 @@
           var hit = Review.detection(item);
           var count = Review.isCandidate(item) ? item.n_codas : 0;
           rhy.textContent = (item.n_clicks || 0) + (item.n_clicks === 1 ? " pick · " : " picks · ") + count + (count === 1 ? " candidate" : " candidates");
-          if (hit && hit.kind === "call") rhy.textContent = "Call cutoff " + Review.format(hit.threshold);
+          if (hit && hit.kind === "call") rhy.textContent = "Call cutoff " + Review.hitScore(hit, hit.threshold);
           var screen = Review.sonar(item);
           if (screen.alert) rhy.classList.add("ping-warning");
           rhy.textContent += " · " + screen.compact;
@@ -2935,7 +2919,7 @@
           var confCol = document.createElement("div");
           confCol.className = "eop-feed-scores";
           confCol.textContent = "Click " + Review.format(s.click) + "\nCoda  " + Review.format(s.presence);
-          if (hit) confCol.textContent = (hit.kind === "call" ? "Call " : "Review ") + Review.format(hit.score) +
+          if (hit) confCol.textContent = (hit.kind === "call" ? "Call " : "Review ") + Review.hitScore(hit) +
             "\nCoda " + Review.format(s.presence);
           confCol.title = Review.callNotes(item).concat(["Click " + Review.format(s.click) + " · Start " +
             Review.format(s.start) + " · Coda review " + Review.format(s.model), rhy.title]).join("\n");
@@ -2954,8 +2938,8 @@
           confirmBtn.type = "button";
           confirmBtn.className = "eop-verify-btn is-confirm" + (item.human_label === "confirmed" ? " is-active" : "");
           confirmBtn.textContent = "✓";
-          confirmBtn.title = item.human_label === "confirmed" ? "Clear Confirmed label" : "Label as whale";
-          confirmBtn.setAttribute("aria-label", "Label as whale");
+          confirmBtn.title = item.human_label === "confirmed" ? "Clear Confirmed label" : "Vote whale";
+          confirmBtn.setAttribute("aria-label", "Vote whale");
           confirmBtn.setAttribute("aria-pressed", item.human_label === "confirmed" ? "true" : "false");
           confirmBtn.addEventListener("click", function () {
             submitFeedLabel(item, "confirmed");
@@ -2965,8 +2949,8 @@
           fpBtn.type = "button";
           fpBtn.className = "eop-verify-btn is-fp" + (item.human_label === "false_positive" ? " is-active" : "");
           fpBtn.textContent = "✕";
-          fpBtn.title = item.human_label === "false_positive" ? "Clear False Positive label" : "Mark False Positive";
-          fpBtn.setAttribute("aria-label", "Mark false positive");
+          fpBtn.title = item.human_label === "false_positive" ? "Clear False Positive label" : "Vote not a whale";
+          fpBtn.setAttribute("aria-label", "Vote not a whale");
           fpBtn.setAttribute("aria-pressed", item.human_label === "false_positive" ? "true" : "false");
           fpBtn.addEventListener("click", function () {
             submitFeedLabel(item, "false_positive");
@@ -3504,7 +3488,7 @@
       var srcLabel = data.replayed_sample ? "Replay · " + (data.station_name || presetId) : (data.source_label || data.title || presetId);
       var isOnnx = data.inference_engine === "onnx_browser";
       var hit = Review.detection(data);
-      var callStatus = hit && hit.kind === "call" ? hit.name + " candidate · score " + Review.format(hit.score) + " · " : "";
+      var callStatus = hit && hit.kind === "call" ? hit.name + " candidate · score " + Review.hitScore(hit) + " · " : "";
       syncOnnxUI();
       setStatus(
         (isOnnx ? "⚡ On-Device ONNX · " : "") +
@@ -4187,12 +4171,12 @@
       els.latestWhaleHeadline.textContent = hit ? Review.headline(sample) : "No saved whale candidate available";
       var scoreType = hit && hit.kind === "call" ? "Call" : "Coda review";
       els.latestWhaleSub.textContent = hit ?
-        (sample.station_name || sample.preset) + " · " + scoreType + " score " + Review.format(hit.score) : message;
+        (sample.station_name || sample.preset) + " · " + scoreType + " score " + Review.hitScore(hit) : message;
       var minimum = state.latestWhale && state.latestWhale.featured_min_score;
       var cutoff = hit && (hit.threshold || (sample.detection_review || {}).model_threshold);
       if (state.latestWhaleSampleId) cutoff = Math.max(.90, Number.isFinite(minimum) ? minimum : 0, cutoff || 0);
       showSonarStatus(els.latestSonar, sample);
-      els.latestWhaleNote.textContent = (Number.isFinite(cutoff) ? scoreType + " cutoff " + Review.format(cutoff) + " · " : "") +
+      els.latestWhaleNote.textContent = (Number.isFinite(cutoff) ? scoreType + " cutoff " + (hit ? Review.hitScore(hit, cutoff) : Review.format(cutoff)) + " · " : "") +
         "Uncalibrated scores · Species unverified";
       els.latestWhaleNote.hidden = !sample;
       $("latestJump").hidden = !sample || !state.replayFocus;

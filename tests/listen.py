@@ -100,7 +100,41 @@ def layout(pg, url):
         pg.set_viewport_size({"width": w, "height": h}); pg.goto(url); pg.wait_for_timeout(300)
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
         assert pg.evaluate("document.getElementById('play').getBoundingClientRect().bottom <= innerHeight"), f"play button below the fold at {w}x{h}"
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, proof, guess, nowebgl, layout)}
+def votes(pg):  # stand-in for the vote service, so tests never touch real counts
+    import json; box = {}; sent = []
+    def handle(r):
+        head = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type"}
+        if r.request.method == "OPTIONS": return r.fulfill(status=200, headers=head)
+        if r.request.url.endswith("/tallies"): return r.fulfill(headers=head, json={"ok": True, "clips": {}, "votes": 0})
+        b = json.loads(r.request.post_data); sent.append(b); box[b["voter"]] = b["vote"]; v = list(box.values())
+        r.fulfill(headers=head, json={"ok": True, "tally": {"whale": v.count("whale") + 2, "not": v.count("not"), "unsure": v.count("unsure")}})
+    pg.route("**/crimeacs--poseidon-votes*/**", handle); return sent
+def library(pg, url):
+    import json; sent = votes(pg); C = json.loads((ROOT / "library/library.json").read_text())["clips"]; whale = next(c for c in C if c["kind"] == "blue")
+    for c in C: assert (ROOT / f"library/{c['id']}.m4a").stat().st_size > 5000 and (ROOT / f"library/{c['id']}.webp").exists(), c["id"]
+    pg.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    for w, h in ((390, 844), (1440, 900)):
+        pg.set_viewport_size({"width": w, "height": h}); pg.goto(url + "library/?clip=" + whale["id"]); pg.wait_for_selector("#blind .play"); pg.evaluate("localStorage.removeItem('poseidon-votes')"); pg.reload(); pg.wait_for_selector("#sheet .tile")
+        said = pg.inner_text("#blind"); assert not any(k in said.lower() for k in ("blue", "fin whale", "humpback", "quiet", "monterey", "202", "201")), "the answer shows before the vote: " + said
+        pg.click("#blind .play"); pg.wait_for_selector("#blind .play.on"); pg.wait_for_function("parseFloat(document.querySelector('#blind .print').style.getPropertyValue('--at')) > 1")
+        pg.click("#blind [data-v=whale]"); pg.wait_for_function("/blue whale/.test(document.getElementById('blind').textContent) && /3 votes|votes: /.test(document.getElementById('blind').textContent)")
+        assert sent[-1]["blind"] is True and sent[-1]["clip"] == whale["id"] and set(sent[-1]) == {"clip", "voter", "vote", "blind"}, sent[-1]
+        pg.click("#blind .next"); pg.wait_for_function("/then vote/.test(document.getElementById('blind').textContent)"); pg.wait_for_selector("#blind .play.on")
+        pg.locator("#sheet .tile").nth(3).click(); pg.wait_for_selector("#sheet .view .play.on"); assert pg.locator(".play.on").count() == 1, "two sounds at once"
+        pg.click("#sheet .view [data-v=not]"); pg.wait_for_selector("#sheet .view [data-v=not][aria-pressed=true]"); assert sent[-1]["blind"] is False
+        pg.click("#sheet .view [data-v=not]"); pg.wait_for_selector("#sheet .view [data-v=not][aria-pressed=false]"); assert sent[-1]["vote"] == "clear"
+        pg.keyboard.press("Escape"); assert pg.locator("#sheet .view").count() == 0
+        pg.locator("#sift button", has_text="Fin whale").click(); assert set(pg.locator("#sheet .tile b").all_inner_texts()) == {"Fin whale"}
+        n = pg.locator("#sheet .tile").count(); pg.click("#more"); assert pg.locator("#sheet .tile").count() > n
+        pg.locator(".plot button").last.click(); pg.wait_for_selector("#sheet .view .play.on")
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
+def failvote(pg, url):  # a lost vote must say so, and not look counted
+    pg.route("**/crimeacs--poseidon-votes*/**", lambda r: r.abort()); pg.goto(url + "library/"); pg.wait_for_selector("#blind .play"); pg.click("#blind [data-v=not]"); pg.wait_for_selector(".toast.show")
+    assert "didn’t reach us" in pg.inner_text("#toast"); assert pg.evaluate("localStorage.getItem('poseidon-votes')") is None
+def flagvote(pg, url):
+    sent = votes(pg); pg.goto(url + "#live"); pg.wait_for_selector("#flag:not([hidden])", timeout=30000); pg.click("#flag-votes [data-v=whale]"); pg.wait_for_selector("#flag-votes [aria-pressed=true]"); assert "3 votes" in pg.inner_text("#flag-tally") and sent[0]["clip"] == sent[0]["clip"].lower()
+    assert "ruled this one out" not in pg.inner_text("#flag-note")
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, proof, guess, nowebgl, layout, library, failvote, flagvote)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()

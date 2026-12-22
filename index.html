@@ -35,6 +35,7 @@
   <nav aria-label="Page">
     <a href="#live">Live</a>
     <a href="#proof">Is it a whale?</a>
+    <a href="library/">Library</a>
   </nav>
 </header>
 
@@ -101,6 +102,11 @@
         <h3 id="flag-title"></h3>
         <p id="flag-where"></p>
         <p id="flag-note"></p>
+        <div class="answers" id="flag-votes" role="group" aria-label="What do you hear?">
+          <button type="button" data-v="whale">Whale</button>
+          <button type="button" data-v="not">Not a whale</button>
+          <span id="flag-tally" role="status"></span>
+        </div>
       </div>
       <canvas id="flag-print" width="600" height="160" role="img" aria-label="Picture of the sound"></canvas>
       <button class="share" id="flag-share" type="button">Share</button>
@@ -136,6 +142,12 @@
     </div>
   </section>
 
+  <section class="shelf" aria-labelledby="shelf-title">
+    <h2 id="shelf-title"><a href="library/">Hear 179 more finds, and tell us if we’re right.</a></h2>
+    <a class="strip" href="library/" tabindex="-1" aria-hidden="true"><img src="library/mb-20171111-60034.webp" alt="" loading="lazy" width="960" height="240"><img src="library/mb-20200831-86214.webp" alt="" loading="lazy" width="960" height="240"><img src="library/mb-20211228-300.webp" alt="" loading="lazy" width="960" height="240"></a>
+    <p>Our software searched eleven years of sound from the floor of Monterey Bay for blue, fin and humpback whales. AI checked its work. No person has yet. <a href="library/">Open the library</a>.</p>
+  </section>
+
   <section class="machine" aria-labelledby="machine-title">
     <div>
       <h2 id="machine-title">Our software gets it wrong too.</h2>
@@ -143,8 +155,8 @@
       <p>The five whales at the top of this page are different. Researchers recorded or identified each one. <a href="#sources">See every source</a>.</p>
     </div>
     <dl>
-      <div><dt><b>It finds 38 in 100</b> recordings with a humpback.</dt><dd><i class="dots" style="--full:20%;--row:90%;--next:40%"></i><span>453 of 1,187. A quiet day here doesn’t mean an empty ocean.</span></dd></div>
-      <div><dt><b>It’s fooled by 3 in 100</b> recordings without one.</dt><dd><i class="dots" style="--full:0%;--row:15%;--next:20%"></i><span>62 of 2,241.</span></dd></div>
+      <div><dt><b>It finds 67 in 100</b> recordings with a humpback.</dt><dd><i class="dots" style="--full:60%;--row:35%;--next:80%"></i><span>792 of 1,189. A quiet day here doesn’t mean an empty ocean.</span></dd></div>
+      <div><dt><b>It’s fooled by 5 in 100</b> recordings without one.</dt><dd><i class="dots" style="--full:0%;--row:25%;--next:20%"></i><span>101 of 2,243.</span></dd></div>
     </dl>
   </section>
 
@@ -171,6 +183,7 @@
 
 <div class="toast" id="toast" role="status"></div>
 <script src="sea.js" defer></script>
+<script src="vote.js" defer></script>
 <script src="listen.js" defer></script>
 </body>
 </html>

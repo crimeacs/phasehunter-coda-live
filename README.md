@@ -12,6 +12,8 @@
 
 `index.html` is for someone hearing about this for the first time. It plays five recordings labelled or recorded by researchers, streams Orcasound hydrophones continuously, shows the latest software flag as "possible", and reports the detector's test results. Paper backgrounds mean recorded, dark water means live, and yellow means you can hear it. Sources are in [assets/sounds/SOURCES.md](assets/sounds/SOURCES.md).
 
+`library/` holds the recordings our software flagged in archives, with quiet-day clips mixed in, and asks visitors to vote. Votes go to a separate service (`votes.py` in the server code) and never change detector output. `tools/library.py` rebuilds the clips.
+
 `observatory.html` is the research view described below. Older `?preset=` and `?live=1` links are sent there.
 
 Run the checks with `python3 tests/listen.py` (needs Playwright for Python and Google Chrome). After changing a clip, rebuild the share pages with `python3 tools/share_pages.py`.
@@ -46,7 +48,7 @@ The separate sperm whale coda model requires a decoded rhythm, at least three al
 
 All scores are uncalibrated. Each result is an acoustic candidate for listening. In the Pacific six-second test the combined detector found 457 of 2,212 marked humpback windows, up from 307. A wider background audit found eight potential false alarms in 41,356 windows before noise filtering. These eight windows informed training, so this audit cannot establish the new false alarm rate.
 
-A separate Pacific comparison used human labels assigned to whole segments of roughly 75 seconds. After excluding training dates, overlapping training recordings and conflicting labels, the combined detector flagged 453 of 1,187 humpback segments (38.2%) and 62 of 2,241 background segments (2.8%). The previous version without the additional humpback detector flagged 399 and 60 respectively. These sampled recordings cannot establish live precision.
+A separate Pacific comparison used human labels assigned to whole segments of roughly 75 seconds. After excluding training dates, overlapping training recordings and conflicting labels, the combined detector flagged 453 of 1,187 humpback segments (38.2%) and 62 of 2,241 background segments (2.8%). The previous version without the additional humpback detector flagged 399 and 60 respectively. The release of 21 December 2026 lowered several cutoffs that were hiding real calls. On all 1,189 humpback and 2,243 background segments it flagged 792 (66.6%) and 101 (4.5%). None of these segments was used to choose the new cutoffs. These sampled recordings cannot establish live precision.
 
 On two held-out Stellwagen Bank days the combined detector found 65 of 1,515 marked humpback windows, up from 41. Two of 67 humpback alerts lacked a definite overlapping label. On the Haro Strait test it found 103 of 236 marked windows, up from 82. The detector found 9.9% of marked fin windows and 15.2% of marked right whale windows at Stellwagen Bank. Across 405 hours of held-out Antarctic recordings, 82.9% of blue whale and 77.1% of fin whale alerts overlapped that species’ annotation. These covered 11.4% and 34.5% of marked windows respectively. These exploratory checks show that high thresholds miss many calls.
 

@@ -148,6 +148,31 @@ test("call cutoffs, abstention, veto, model version and score evidence fail clos
   assert.equal(local.whale_calls,undefined);
   assert.deepEqual(review.callNotes(local),[]);
 });
+function shapeClip(more={}, preset="ooi_slope_live") {
+  return {...callClip("fin",.2,.95), preset, whale_calls:{...callClip("fin",.2,.95).whale_calls, candidates:[],
+    blue_shape:{version:"blue-shape-1",score:3.42,reversed_score:.6,start_s:7}, ...more}};
+}
+test("a Pacific blue whale found by call shape leads, and every weak or altered form is refused", () => {
+  const ok=review.prepare(shapeClip());
+  assert.equal(review.detection(ok).species,"blue");
+  assert.ok(review.featured(ok));
+  assert.match(ok.interpretation.summary,/3\.4 meets the 2\.0/);
+  assert.ok(review.sameDetection(shapeClip(),shapeClip()));
+  for (const s of [{score:1.99},{reversed_score:3.5},{version:"blue-shape-2"},{score:null},{reversed_score:undefined}]) {
+    assert.equal(review.detection(shapeClip({blue_shape:{version:"blue-shape-1",score:3.42,reversed_score:.6,...s}})),null);
+  }
+  assert.equal(review.detection(shapeClip({abstention:"quiet"})),null);
+  assert.equal(review.detection({...shapeClip(),human_label:"false_positive"}),null);
+  assert.equal(review.detection({...shapeClip(),sonar:{blocked:["blue"]}}),null);
+});
+test("the server's smaller vote minimum is honoured, and Pacific network blues stay review only", () => {
+  const hump=callClip("humpback",.95,.90); hump.whale_calls.verification.humpback.vote=.25;
+  assert.equal(review.detection(hump),null);
+  hump.whale_calls.secondary_min={humpback:.2};
+  assert.equal(review.detection(hump).species,"humpback");
+  const blue={...callClip("blue",.995,.99),preset:"ooi_axial_live"};
+  assert.equal(review.detection(blue),null);
+});
 test("the strongest eligible call leads, then coda review supplies the fallback", () => {
   const row={...callClip("fin",.94),...candidate};
   const blue=callClip("blue",.97).whale_calls;

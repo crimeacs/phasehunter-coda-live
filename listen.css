@@ -111,6 +111,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .flag canvas{width:100%;height:110px}
 .flag-text p{max-width:56ch}
 #flag-note{color:var(--mist)}
+#flag-votes{margin:16px 0 0;flex-wrap:wrap;align-items:center}
+#flag-votes button{padding:9px 20px;font-size:16px;border-color:var(--foam)}
+#flag-votes button:hover,#flag-votes [aria-pressed=true]{background:var(--foam);color:var(--water)}
+#flag-tally{color:var(--mist);font-size:15px;padding-left:6px}
 .live .share:hover{background:var(--foam);color:var(--water)}
 
 .guess{padding:clamp(56px,8vw,112px) 0 0}
@@ -129,6 +133,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .answers button{border:2px solid var(--ink);border-radius:99px;padding:15px 28px;font-weight:650;font-size:19px;white-space:nowrap}
 .answers button:hover{background:var(--ink);color:var(--paper)}
 #guess-next{background:var(--ink);color:var(--paper)}
+
+.shelf{padding:clamp(72px,10vw,150px) 0 0}
+.shelf h2{padding:0 var(--edge);max-width:24ch;font-size:clamp(36px,5.6vw,84px)}
+.shelf h2 a{text-decoration:none}.shelf h2 a:hover{text-decoration:underline;text-decoration-thickness:4px;text-underline-offset:.12em}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);margin:clamp(24px,3vw,44px) 0}
+.strip img{display:block;width:100%;height:clamp(120px,15vw,230px)}
+.shelf p{padding:0 var(--edge);max-width:calc(64ch + 2*var(--edge))}
 
 .machine{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:48px clamp(48px,8vw,140px);padding:clamp(72px,10vw,150px) var(--edge) 0;align-items:start}
 .machine h2{font-size:clamp(30px,3.4vw,50px)}
@@ -180,7 +191,9 @@ footer b{color:var(--ink);font-weight:650}
   #guess-print{height:210px}
   .guess-head{gap:14px}
   .tell{font-size:14px}
+  .strip{grid-template-columns:1fr}.strip img:nth-child(n+3){display:none}
   .machine,.why-body,.why-body ul{grid-template-columns:1fr}
+  .bar nav{gap:18px}
   .machine dl{gap:36px}
   footer ul{columns:1}
   .sea{height:auto;min-height:0;padding:48px 0 20px}

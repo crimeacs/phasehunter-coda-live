@@ -400,7 +400,7 @@ async function showFlag() {
     item = shared ? data : data.latest_candidate;
   } catch { if (shared) toast("That shared recording didn’t load. Reload the page to try again."); return; }
   if (!item) return;
-  const call = item.whale_calls?.candidates?.[0], coda = item.detection_review?.coda_candidate;
+  const call = "selected_call" in item ? (item.selected_call?.kind === "call" ? item.selected_call : null) : item.whale_calls?.candidates?.[0], coda = item.detection_review?.coda_candidate;
   const withdrawn = (!call && !coda) || item.duplicate_excluded || ["vessel", "false_positive"].includes(item.human_label);
   const kind = call && BAND[call.species] ? call.species : "coda", band = BAND[kind], speed = band[2];
   const name = withdrawn ? "Recording no longer flagged" : call ? "Possible " + call.name.toLowerCase() : "Possible sperm whale clicks";
@@ -413,6 +413,14 @@ async function showFlag() {
   if (!withdrawn && item.sonar?.status === "flagged") $("flag-note").textContent += " It also picked up sonar-like pings in this clip, so be extra careful with this one.";
   $("flag").hidden = false; setPlaying($("flag-play"), false, name);
   const link = new URL("?clip=" + (item.sample_id || id), location.href.split(/[?#]/)[0]).href;
+  const clip = item.sample_id || id, buttons = [...$("flag-votes").querySelectorAll("button")];
+  const showVotes = t => { $("flag-tally").textContent = Votes.say(t); for (const b of buttons) b.setAttribute("aria-pressed", Votes.mine(clip) === b.dataset.v); };
+  showVotes(); Votes.tallies().then(t => showVotes(t[clip.toLowerCase()])).catch(() => {});
+  $("flag-votes").onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return; for (const x of buttons) x.disabled = true;
+    try { showVotes(await Votes.cast(clip, Votes.mine(clip) === b.dataset.v ? "clear" : b.dataset.v)); } catch (err) { toast(err.name === "TimeoutError" || err.name === "TypeError" ? "Your vote didn’t reach us. Check your connection." : err.message); }
+    finally { for (const x of buttons) x.disabled = false; }
+  };
   $("flag-share").onclick = () => share(name, link);
   let sound, node;
   const load = () => sound = sound || (async () => {

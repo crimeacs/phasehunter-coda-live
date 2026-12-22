@@ -173,7 +173,8 @@
   }
   function reviewOnly(item, calls, species) {
     return blockedBySonar(item, species) || calls.review_only.includes(species) || (species === "right" &&
-      /^(ooi_|orcasound_|mbari_|s08_hiceas|haro)/.test(item.preset || ""));
+      /^(ooi_|orcasound_|mbari_|s08_hiceas|haro)/.test(item.preset || "")) ||
+      (species === "blue" && /^(ooi_|orcasound_|mbari_|s08_hiceas|haro)/.test(item.preset || ""));
   }
   function verifiedVote(item, species) {
     var calls = item.whale_calls;
@@ -182,7 +183,8 @@
     var minimum = minimums && minimums[species];
     if (!check || check.passed !== true || score(check.vote) === null ||
         (minimum !== undefined && score(minimum) === null)) return null;
-    return check.vote >= Math.max(species === "fin" ? .65 : .50, minimum || 0) ? check.vote : null;
+    // The server sends the vote it needs. Records saved before it did use the first release's values.
+    return check.vote >= (minimum === undefined ? (species === "fin" ? .65 : .50) : minimum) ? check.vote : null;
   }
   // The dedicated detector has its own vote, score and noise filter.
   function humpbackCandidate(item, calls) {
@@ -196,6 +198,18 @@
     }
     return {kind: "call", species: "humpback", name: callNames.humpback,
       version: ext.version, threshold: ext.threshold, score: ext.score};
+  }
+  // Pacific blue whales are found by the shape of the call, not by a network. Its score is a
+  // match strength, where 2 or more counts, and is not a share of 1.
+  function shapeCandidate(item, calls) {
+    var s = calls.blue_shape;
+    if (!s || s.version !== "blue-shape-1" || calls.abstention || excluded(item) || blockedBySonar(item, "blue") ||
+        !Number.isFinite(s.score) || !Number.isFinite(s.reversed_score) || s.score < 2 || s.score <= s.reversed_score) return null;
+    return {kind: "call", species: "blue", name: callNames.blue, version: s.version, threshold: 2, score: s.score};
+  }
+  function hitScore(hit, value) {
+    value = value === undefined ? hit.score : value;
+    return hit.version === "blue-shape-1" ? value.toFixed(1) : format(value);
   }
   function callNotes(item) {
     var calls = callEvidence(item);
@@ -219,6 +233,8 @@
         ? " · cutoff " + format(ext.threshold) + " · verifier " + format(ext.vote) +
           " · noise filter " + format(ext.guard_score) : " · review only"));
     }
+    var shape = shapeCandidate(item, calls);
+    if (shape) notes.push("Blue whale call shape " + hitScore(shape) + " · cutoff " + hitScore(shape, shape.threshold));
     return notes;
   }
   function detection(item) {
@@ -238,7 +254,7 @@
     }
     // Calls and coda review scores are on different scales. Match server ordering.
     if (best) return best;
-    var extra = calls && humpbackCandidate(item, calls);
+    var extra = calls && (shapeCandidate(item, calls) || humpbackCandidate(item, calls));
     if (extra) return extra;
     return isCandidate(item) ? {kind: "coda", score: scores(item).model} : null;
   }
@@ -254,7 +270,7 @@
       var x = a.whale_calls.humpback_extension, y = b.whale_calls.humpback_extension;
       return x.vote === y.vote && x.offset_s === y.offset_s && x.guard_score === y.guard_score;
     }
-    if (first.kind !== "call") return true;
+    if (first.kind !== "call" || first.version === "blue-shape-1") return true;
     var left = a.whale_calls.verification[first.species];
     var right = b.whale_calls.verification[first.species];
     return left.vote === right.vote && (left.offset_s == null || left.offset_s === right.offset_s);
@@ -295,7 +311,7 @@
       category: call ? "call_candidate" : candidate ? "coda_candidate" : (local ? "local_preview" : "unverified"),
       confidence_label: "Species unverified",
       summary: !hit && screen.blocked.length ? "Possible ping interference limits alerts in this clip. Listen to check the source." :
-        call ? "Call score " + format(hit.score) + " meets the " + format(hit.threshold) +
+        call ? "Call score " + hitScore(hit) + " meets the " + hitScore(hit, hit.threshold) +
         " cutoff. Listen to check the species." : starts + (starts === 1 ? " proposed start · " : " proposed starts · ") +
         rhythms + (local ? " local " : " candidate ") + (rhythms === 1 ? "rhythm. " : "rhythms. ") +
         (candidate ? "Listen to the clip to check the source." :
@@ -346,5 +362,5 @@
     blockedBySonar: blockedBySonar, mergeSonar: mergeSonar, isCandidate: isCandidate,
     headline: headline, interpret: interpret, prepare: prepare, localGroups: localGroups,
     excluded: excluded, detection: detection, sameDetection: sameDetection, callNotes: callNotes, recordingUtc: recordingUtc,
-    replayId: replayId, matchesReplay: matchesReplay, featured: featured};
+    replayId: replayId, matchesReplay: matchesReplay, featured: featured, hitScore: hitScore};
 })(typeof window === "undefined" ? globalThis : window);

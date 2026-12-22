@@ -31,6 +31,7 @@
   // the server's save time has no role in this clip-relative calculation.
   function windowStart(data, hit) {
     var calls = data.whale_calls;
+    if (hit.version === "blue-shape-1") return 0; // the saved clip begins inside the call
     var check = hit.version === "humpback-1" ? calls.humpback_extension :
       calls.verification && calls.verification[hit.species];
     var t = check && check.offset_s;

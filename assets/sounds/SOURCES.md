@@ -25,3 +25,7 @@ Files in `guess/`, made by `tools/guess_sounds.py`. Ship, sonar and fish: NOAA O
 Sea floor: [NOAA NCEI DEM global mosaic](https://www.ncei.noaa.gov/products/coastal-elevation-models), resampled to 400×320 (47.55–48.75° N, 122–123.6° W) and 460×300 (43.6–47.2° N, 123.6–131° W). Ask that service for matching width and height per degree, or it silently widens the area.
 
 Live audio streams directly from [Orcasound](https://www.orcasound.net/). Typeface: Mona Sans, SIL Open Font License. Player: hls.js 1.7.5, Apache 2.0.
+
+## Library
+
+Clips in `../../library/` come from [Pacific Ocean Sound Recordings](https://docs.mbari.org/pacific-sound/), Monterey Bay Aquarium Research Institute, 2 kHz daily files, CC BY 4.0. Each entry in `library.json` gives the start time in UTC. We took 120 seconds, turned down steady background noise and evened out the volume. Clips marked `low` are filtered to 12–70 Hz and played 12× faster. Clips marked `song` are filtered to 70–900 Hz and cut to the busiest 30 seconds. `kind` is our finding, not a researcher's label: the software, then two AI models reading unnamed spectrograms, and for humpbacks also Google's multispecies whale model.

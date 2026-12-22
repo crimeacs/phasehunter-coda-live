@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Whale library: listen and vote</title>
+<meta name="description" content="Real recordings from the sea floor. Our software thinks most of them hold a whale. Listen, then vote.">
+<meta name="theme-color" content="#e6eeec">
+<link rel="canonical" href="https://crimeacs.github.io/phasehunter-coda-live/library/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Is there a whale in this one?">
+<meta property="og:description" content="Real recordings from the sea floor. Listen, then vote.">
+<meta property="og:url" content="https://crimeacs.github.io/phasehunter-coda-live/library/">
+<meta property="og:image" content="https://crimeacs.github.io/phasehunter-coda-live/library/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A deep-sea recording drawn in ink">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../listen.css">
+<link rel="stylesheet" href="library.css">
+</head>
+<body>
+<a class="skip" href="#all">Skip to all recordings</a>
+<header class="bar">
+  <a class="mark" href="../">Ear of Poseidon</a>
+  <nav aria-label="Page"><a href="../#live">Live</a><a href="./" aria-current="page">Library</a></nav>
+</header>
+<main>
+  <section class="ask" aria-labelledby="title">
+    <h1 id="title">Is there a whale in this one?</h1>
+    <div id="blind"></div>
+  </section>
+
+  <section class="when" aria-labelledby="when-title">
+    <h2 id="when-title">When we found them</h2>
+    <div class="years" id="years"></div>
+    <p class="note">Each dot is one recording. Months run across, years run down. We kept only the clearest calls, at least a week apart, so dots don’t count whales. Pick one to hear it.</p>
+  </section>
+
+  <section class="all" id="all" aria-labelledby="all-title">
+    <h2 id="all-title">Every recording</h2>
+    <div class="sift" id="sift" role="group" aria-label="Choose what to show"></div>
+    <div class="sheet" id="sheet"></div>
+    <button class="more" id="more" type="button" hidden>Show more</button>
+  </section>
+
+  <section class="how" aria-labelledby="how-title">
+    <h2 id="how-title">Nobody has checked these by ear. That’s your part.</h2>
+    <div class="how-body">
+      <p>Our software searched years of deep-sea sound and marked the moments that looked most like whales. We mixed those with random moments from quiet days, took off the names and dates, and showed pictures of them to two AI models, Claude and GPT-6.3 Astra. Neither saw the other’s answers.</p>
+      <p>A recording is listed as a whale only when the software and both models named the same species. AI can be wrong in the same way twice, so your vote matters. We never use votes to change what the software says without checking first.</p>
+      <p>We count recordings, not animals. One whale can sing on many days.</p>
+    </div>
+  </section>
+</main>
+<footer id="sources">
+  <h2>Sources</h2>
+  <ul id="credits"></ul>
+  <p>Every recording got the same treatment, whale or not: steady background noise turned down, volume evened out. Very low sounds are played 12 times faster so speakers can carry them.</p>
+  <p>To count each vote once, your browser keeps a random number. We don’t store your name or address.</p>
+</footer>
+<div class="toast" id="toast" role="status"></div>
+<script src="../vote.js" defer></script>
+<script src="library.js" defer></script>
+</body>
+</html>
