@@ -2,7 +2,7 @@
 
 [![Live Observatory](https://img.shields.io/badge/Live_Observatory-GitHub_Pages-0ea5e9)](https://crimeacs.github.io/phasehunter-coda-live/)
 [![HF Space](https://img.shields.io/badge/HF_Space-PhaseHunter--Coda--Live-fbbf24)](https://huggingface.co/spaces/crimeacs/PhaseHunter-Coda-Live)
-[![HF Dataset](https://img.shields.io/badge/HF_Dataset-crimeacs%2Fear--of--poseidon-22c55e)](https://huggingface.co/datasets/crimeacs/ear-of-poseidon)
+[![HF Dataset](https://img.shields.io/badge/HF_Dataset-crimeacs%2FOpenWhale-22c55e)](https://huggingface.co/datasets/crimeacs/OpenWhale)
 [![HF Model](https://img.shields.io/badge/HF_Model-crimeacs%2FPhaseHunter--Coda-a855f7)](https://huggingface.co/crimeacs/PhaseHunter-Coda)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
@@ -75,10 +75,10 @@ Everything below is publicly accessible with no API key or login required:
 ### 2. Dataset
 ```python
 from datasets import load_dataset
-whales = load_dataset("crimeacs/ear-of-poseidon", split="train")
-live = load_dataset("crimeacs/ear-of-poseidon", "live", split="train")
+whales = load_dataset("crimeacs/OpenWhale", split="train")
+live = load_dataset("crimeacs/OpenWhale", "live", split="train")
 ```
-- **Dataset Card:** https://huggingface.co/datasets/crimeacs/ear-of-poseidon
+- **Dataset Card:** https://huggingface.co/datasets/crimeacs/OpenWhale
 - `whales`: 325 blue, fin and humpback recordings and 208 others for comparison, labelled by software and two AI models. No person has checked them.
 - `live`: six-second clips from live microphones, added every hour, with software scores only.
 
@@ -111,7 +111,7 @@ curl -s "$BASE/ships?preset=orcasound_lab_live" | jq .
 ## 4 Ways to Collaborate & Push This Further
 
 1. **Verify live catches (`✓ / ✕ / 🚢`):** Open the [library](https://crimeacs.github.io/phasehunter-coda-live/library/) and vote on what you hear. Votes are public opinions: they never change what the software reports.
-2. **Improve cross-archive recall** Combine `S04` + `S07` + `crimeacs/ear-of-poseidon` to close the zero-shot `S07` WhAM domain gap and lift `Focal 0` non-wearer recall (`0.700` → parity with `Focal 1` `0.832`).
+2. **Improve cross-archive recall** Combine `S04` + `S07` + `crimeacs/OpenWhale` to close the zero-shot `S07` WhAM domain gap and lift `Focal 0` non-wearer recall (`0.700` → parity with `Focal 1` `0.832`).
 3. **Connect new public multi-channel arrays:** Add live or archival multi-channel streams such as **LoVe** (Norway), **ONC Barkley Canyon** (NE Pacific), and **ALOHA** (Hawaii) so we capture more true 3D-bearing, diarized turn-taking encounters.
 4. **Join the open scientific benchmark:** Contribute hypotheses, reproductions, and independent controls at [`DenisSergeevitch/whales2human`](https://github.com/DenisSergeevitch/whales2human) (see PR [`#296`](https://github.com/DenisSergeevitch/whales2human/pull/296) and PR [`#165`](https://github.com/DenisSergeevitch/whales2human/pull/165)).
 
