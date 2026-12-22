@@ -66,6 +66,17 @@ Only 30 to 60 clips per species, so any figure could be off by 10 points or more
 
 Orcas make most of the visits near Seattle, and our detector has no orca class. Its highest band stops at 1 kHz, below most of an orca call. A new class needs a higher band, separate days for testing, and a comparison with PODS-AI. Until then the page plays visits that people logged.
 
+## Sperm whale codas
+
+- **A whale's next coda is best predicted by its own last one.** On 14 days off Dominica, the caller's own last coda beat the last coda by anyone by 0.82 bits per coda, on every day. Knowing the order of its last two added nothing we could measure.
+- **We found no separate sign that the other whale's coda shapes the next one.** It saved 0.03 bits per coda, below the 0.05 we had set, on 9 of 14 days. If every whale copied one coda in ten, it should have shown up; one in twenty could be missed. This doesn't show that whales ignore each other.
+- **Always report "repeat the caller's own last coda" as the baseline** for any next-coda model. [WhaleLM](https://doi.org/10.1101/2024.10.31.621071) doesn't show it in its main text.
+- **A partner's later codas are not a clean control.** If whales copy each other, those later codas contain echoes of the caller. Plant copies that carry forward, and check the control can tell the difference before relying on it. Ours couldn't.
+- **WhaleLM's 86.4%** is about the tagged whale's own next dive, against 50% chance.
+- **On the site:** don't say whales answer with a particular coda, and don't say "language" or "grammar". "Two whales trading clicks" describes what was recorded.
+- Full test: [whales2human #1111](https://github.com/DenisSergeevitch/whales2human/pull/1111). It's exploratory, because these recordings had been studied before.
+- **DolphinGemma:** as of 22 December 2026 we found no weights, code, data or published scores to use.
+
 ## The Antarctic benchmark
 
 The task is to find each blue and fin whale call and mark when it starts and ends. A find counts if it overlaps the true call by more than 30%.
