@@ -164,6 +164,28 @@
     <p>Our software searched years of underwater sound for blue, fin and humpback whales, and found them from Alaska to New England. AI checked its work. No person has yet. <a href="library/">Open the library</a>.</p>
   </section>
 
+  <section class="world" id="world" aria-labelledby="world-title">
+    <div class="world-say">
+      <h2 id="world-title">117,000 hours, from the Arctic to Antarctica.</h2>
+      <p>That’s more than 13 years of sound. The brighter the glow, the more hours our software has worked through. Drag the globe, or pick a place.</p>
+      <ul id="globe-list">
+        <li><button type="button" data-v="monterey" aria-pressed="false"><b>Monterey Bay</b><span>91,600 hours</span></button></li>
+        <li><button type="button" data-v="west" aria-pressed="false"><b>US west coast</b><span>9,800 hours</span></button></li>
+        <li><button type="button" data-v="east" aria-pressed="false"><b>US east coast, Gulf and Caribbean</b><span>9,500 hours</span></button></li>
+        <li><button type="button" data-v="north" aria-pressed="false"><b>Alaska and the Arctic</b><span>4,900 hours</span></button></li>
+        <li><button type="button" data-v="antarctica" aria-pressed="false"><b>Antarctica</b><span>1,900 hours</span></button></li>
+        <li><button type="button" data-v="islands" aria-pressed="false"><b>Pacific islands</b><span>70 hours</span></button></li>
+        <li><button type="button" data-v="live" aria-pressed="false"><b>Live near Seattle and Oregon</b><span>Every hour</span></button></li>
+        <li><button type="button" data-v="next" aria-pressed="false"><b>Next, more of Antarctica</b><span>69,000 hours</span></button></li>
+      </ul>
+    </div>
+    <div class="world-globe">
+      <canvas id="globe" width="640" height="640" tabindex="0" role="img" aria-label="Globe showing where the recordings come from. Arrow keys turn it."></canvas>
+      <div class="globe-tip" id="globe-tip" hidden></div>
+      <p class="globe-key"><span>10 hours</span><i aria-hidden="true"></i><span>100,000</span><em><u aria-hidden="true"></u>Not heard yet</em></p>
+    </div>
+  </section>
+
   <section class="machine" id="tested" aria-labelledby="machine-title">
     <h2 id="machine-title">Our software gets it wrong too.</h2>
     <div class="machine-say">
@@ -225,5 +247,6 @@
 <script src="listen.js" defer></script>
 <script src="wall.js" defer></script>
 <script src="duet.js" defer></script>
+<script src="globe.js" defer></script>
 </body>
 </html>

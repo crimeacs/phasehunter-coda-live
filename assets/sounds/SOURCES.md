@@ -37,3 +37,7 @@ NOAA Pacific Islands Fisheries Science Center (2021), Pacific Islands Passive Ac
 ## Two whales trading clicks (duet.m4a, duet.json)
 
 Click times and caller labels: Pratyusha Sharma, Shane Gero and colleagues (2024), https://doi.org/10.5281/zenodo.10817697, CC BY 4.0, recording sw085a003_20590, 18 seconds from 26 March 2015. The caller labels are the authors' and have not been independently proven. The sound is ours: one real click from Jacobs, Gero and colleagues (2024), https://doi.org/10.17632/msvscjgtfp.2, CC BY 4.0, repeated at every published time, one whale to each side.
+
+## The globe (assets/globe/globe.json, built by tools/globe.py)
+
+Coastline: Natural Earth 1:110m land, public domain. Hours are what our software processed: MBARI Pacific Sound (3,816 days), NOAA Ocean Noise Reference Stations and SanctSound (23,950 hours), NOAA Stellwagen Bank (28 March to 3 April 2009, 168 hours), the BioDCASE 2026 development set (1,880 hours, https://doi.org/10.5281/zenodo.18832958) and 3,432 NOAA Pacific Islands recordings of about 75 seconds. NOAA mainland, Alaska and Caribbean positions come from the metadata beside the recordings. Positions marked ~ are approximate and were not checked against a deployment table. The dashed rings are recordings from the Australian Antarctic Data Centre (https://doi.org/10.26179/fhsv-ft93) that we can use but have not processed; hours are file counts at about one hour a file.

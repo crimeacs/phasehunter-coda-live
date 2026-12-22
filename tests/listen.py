@@ -1,6 +1,6 @@
 """Browser checks for the listening page. Run: python3 tests/listen.py [group ...]
 Uses the real API and Orcasound streams, because playing them is the point. Groups run in parallel."""
-import faulthandler, functools, http.server, json, os, subprocess, sys, threading
+import faulthandler, functools, http.server, json, os, re, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -122,6 +122,18 @@ def duet(pg, url):  # two whales, published times: the marks, the switch and the
     pg.click("#duet-play"); pg.wait_for_function("document.querySelectorAll('.lane i.gone').length > 8")
     pg.focus("#duet-seek"); pg.keyboard.press("End"); pg.wait_for_function("document.querySelectorAll('.lane i.gone').length > 70 || !document.getElementById('duet-play').classList.contains('on')")
     pg.click("#play"); pg.wait_for_function("!document.getElementById('duet-play').classList.contains('on')")
+def globe(pg, url):  # the hours in the list have to match the hours on the globe, and unheard archives must not glow
+    d = json.loads((ROOT / "assets/globe/globe.json").read_text())["stations"]; pg.goto(url); pg.locator("#globe").scroll_into_view_if_needed(); pg.wait_for_selector("#globe[data-ready]")
+    total = {}
+    for g, *_, h in d: total[g] = total.get(g, 0) + h
+    for g, h in total.items():
+        if g != "live": said = int(re.sub(r"\D", "", pg.inner_text(f"#globe-list [data-v={g}] span"))); assert abs(said - h) <= max(60, h * .01) if h > 1000 else abs(said - h) < 2, (g, said, h)
+    said = int(re.sub(r"\D", "", pg.inner_text("#world-title"))); heard = sum(h for g, h in total.items() if g != "next"); assert said <= heard < said + 1000, (said, heard)
+    pg.click("#globe-list [data-v=next]"); pg.wait_for_timeout(1500); assert pg.get_attribute("#globe-list [data-v=next]", "aria-pressed") == "true"
+    box = pg.locator("#globe").bounding_box(); tips = set()
+    for i in range(-3, 4):
+        for j in range(-3, 4): pg.mouse.move(box["x"] + box["width"] / 2 + i * 18, box["y"] + box["height"] / 2 + j * 18); pg.wait_for_timeout(40); tips.add(pg.inner_text("#globe-tip") if pg.is_visible("#globe-tip") else "")
+    assert any("haven’t heard yet" in t for t in tips), tips
 def nowebgl(pg, url):
     pg.add_init_script("const G = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : G.call(this, k, ...a); }")
     pg.goto(url + "#live"); pg.wait_for_selector(".flat #stations button:enabled"); assert pg.locator("#stations button:visible").count() > 2; pg.click("[data-v=norway]"); pg.wait_for_selector("#around:visible"); pg.click("#clicks-play"); pg.wait_for_function("level() > 0.02"); pg.click("[data-v=salish]"); assert pg.locator("#stations button:visible").count() > 2
@@ -197,7 +209,7 @@ def broken(pg, url):  # a shared link that fails once must recover, and one that
     pg.route("**/dataset/replay/**", flaky); pg.goto(url + "?clip=" + real); pg.wait_for_selector("#flag:not([hidden])", timeout=30000); assert len(n) == 2
     assert "Ocean Observatories Initiative" in pg.inner_text("#flag-credit")
     pg.unroute("**/dataset/replay/**"); pg.goto(url + "?clip=nope_123"); pg.wait_for_selector(".toast.show", timeout=30000); pg.wait_for_timeout(5000); assert pg.is_visible(".toast.show") and "don’t have" in pg.inner_text("#toast")
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, wall, duet, nowebgl, layout, library, slowtally, failvote, flagvote, past, broken)}
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, wall, duet, globe, nowebgl, layout, library, slowtally, failvote, flagvote, past, broken)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
