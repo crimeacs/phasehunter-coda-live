@@ -57,6 +57,8 @@ Orcas make most of the visits near Seattle, and our detector has no orca class. 
 The task is to find each blue and fin whale call and mark when it starts and ends. A find counts if it overlaps the true call by more than 30%.
 
 - The 2026 winner scored 54.9 on hidden test recordings and 67.9 on public validation recordings. Expect a drop of 10 points or more in a new place.
+- **Our live detector scores 30 on validation.** On the same files and scorer, the open NAVE model scores 54 and the official YOLO baseline 45. Ours has no class for downsweeps and was built to flag six-second windows, not to mark each call. One of the three validation sites was in its training data. On the other two it scores 33, NAVE 55 and the baseline 46.
+- NAVE has a permissive licence (MIT) and published weights, so it is the open model to beat. It was trained on Antarctic sound. Test it on Pacific recordings before using it live.
 - Treating the sound picture as an image and drawing boxes around calls beats labelling each moment. The best single models did this.
 - Do not flip pictures or paste them together during training. Time and pitch have a direction. One team gained 3.6 points by turning those off (*read*).
 - Downsweeps are hardest. One team looked at 80 confident "mistakes" and found 78 were real calls nobody had marked (*read*).
