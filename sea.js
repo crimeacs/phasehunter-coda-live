@@ -6,8 +6,7 @@ const PLACES = {
   salish: { box: [-123.6, 47.55, -122, 48.75], size: [400, 320], unit: 1, deep: 380, wall: .24, bands: 50, land: 2000, yaw: -1.86, pitch: .5,
     names: [["Seattle", -122.335, 47.605], ["Victoria", -123.36, 48.44], ["Everett", -122.2, 47.98], ["Olympic Mountains", -123.42, 47.82]] },
   pacific: { box: [-131, 43.6, -123.6, 47.2], size: [460, 300], unit: 4, deep: 4600, wall: .4, bands: 500, land: 1200, yaw: -.34, pitch: .5,
-    names: [["Oregon", -123.75, 44.6], ["Washington", -123.72, 46.75]] },
-  norway: { open: true, wall: .3, yaw: -.5, pitch: .42, names: [] }          // four microphones: directions only, so no map is drawn
+    names: [["Oregon", -123.75, 44.6], ["Washington", -123.72, 46.75]] }
 };
 const VS = `#version 300 es
 in vec3 p; in vec3 n; in float h; uniform mat4 m; out vec3 vp; out vec3 vn; out float vh;
@@ -28,7 +27,7 @@ void main(){
 }`;
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let gl, prog, U, canvas, host, overlay, pen, place, models = {}, pins = [], names = [], matrix, eye, basis, queued = false, active = null, ships = [], heard = [], clock = -1, levels = new Float32Array(48), hint;
+let gl, prog, U, canvas, host, overlay, pen, place, models = {}, pins = [], names = [], matrix, eye, basis, queued = false, active = null, ships = [], levels = new Float32Array(48), hint;
 const now = { yaw: 0, pitch: 1.5, dist: 3, x: 0, z: 0, y: 0, sx: 0, sy: 0 }, goal = { ...now };
 
 async function unpack(id) {
@@ -80,26 +79,24 @@ function paint() {
   gl.useProgram(prog); gl.uniformMatrix4fv(U.m, false, matrix); gl.uniform1f(U.deep, P.deep); gl.uniform1f(U.bands, P.bands); gl.uniform1fv(U.lv, levels);
   const on = pins.find(p => p.id === active && p.place === place); gl.uniform3f(U.src, on ? on.at[0] : 0, on ? on.at[1] : 0, on ? 1 : 0);
   const draw = (g, k, mode = gl.TRIANGLES) => { gl.uniform1i(U.kind, k); gl.bindVertexArray(g.a); g === M.floor ? gl.drawElements(mode, g.n, gl.UNSIGNED_INT, 0) : gl.drawArrays(mode, 0, g.n); };
-  if (M.floor) { gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); draw(M.floor, 0); draw(M.rock, 3);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); draw(M.top, 1); draw(M.water, 2); gl.depthMask(true); }
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); draw(M.floor, 0); draw(M.rock, 3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); draw(M.top, 1); draw(M.water, 2); gl.depthMask(true);
   moving = labels(M, dpr) || moving; if (moving) ask();
 }
 const head = () => { const h = host.parentElement.querySelector('.live-head'); if (getComputedStyle(h).position !== 'absolute') return null; return [h.offsetLeft + h.offsetWidth + 20, h.offsetTop + h.offsetHeight + 12]; };
 function labels(M, dpr) {
   const c = pen; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, overlay.width, overlay.height);
-  if (!M.floor) directions(c);
   let moving = false; const taken = [], W = host.clientWidth, side = Math.cos(now.pitch);
   const mine = pins.filter(p => p.place === place).map(p => { const y = p.depth ? M.up(-p.depth) : 0; return { p, foot: project(p.at[0], y, p.at[1]), top: project(p.at[0], 0, p.at[1]) }; }).sort((a, b) => b.top[1] - a.top[1]);
   for (const { p, foot, top } of mine) {
     const w = p.el.offsetWidth, h = p.el.offsetHeight; if (!w) continue; let x = Math.max(12, Math.min(W - w - 12, top[0] - 22)), y = top[1] - h - 14 - 26 * side;
-    if (!M.floor) { x = top[0] - w / 2; y = Math.max(...[0, 1, 2, 3].map(i => project(Math.sin(i * 1.571), 0, Math.cos(i * 1.571))[1])) + 34; }
-    const clear = M.floor && head(); if (clear && y < clear[1] && x < clear[0]) x = clear[0];
+    const clear = head(); if (clear && y < clear[1] && x < clear[0]) x = clear[0];
     for (let i = 0; i < 80 && taken.some(t => x < t[0] + t[2] + 8 && t[0] < x + w + 8 && y < t[1] + t[3] + 4 && t[1] < y + h + 4); i++) y -= 6;
     taken.push([x, y, w, h]);
     if (!p.pos || calm) p.pos = [x, y]; const dx = x - p.pos[0], dy = y - p.pos[1];
     if (Math.abs(dy) > .4 || Math.abs(dx) > .4) { p.pos[0] += dx * .5; p.pos[1] += dy * .25; moving = true; }
     p.el.style.transform = `translate(${p.pos[0].toFixed(1)}px,${p.pos[1].toFixed(1)}px)`;
-    const sx = Math.min(p.pos[0] + 22, p.pos[0] + w), live = !p.el.disabled; if (!M.floor) continue; c.strokeStyle = c.fillStyle = live ? "#ffd02e" : "#9dbdb9"; c.lineWidth = 1.5;
+    const sx = Math.min(p.pos[0] + 22, p.pos[0] + w), live = !p.el.disabled; c.strokeStyle = c.fillStyle = live ? "#ffd02e" : "#9dbdb9"; c.lineWidth = 1.5;
     c.beginPath(); c.moveTo(sx, p.pos[1] + h / 2); c.lineTo(top[0], top[1]); c.lineTo(foot[0], foot[1]); c.stroke(); c.beginPath(); c.arc(foot[0], foot[1], 4.5, 0, 7); c.fill();
   }
   if (place === 'salish') fleet(c, M, taken, W);
@@ -119,26 +116,13 @@ function fleet(c, M, taken, W) {
     taken.push(box); c.lineWidth = 3.5; c.strokeStyle = "rgba(7,52,60,.85)"; c.lineJoin = "round"; c.strokeText(s.name, box[0], s.xy[1]); c.fillText(s.name, box[0], s.xy[1]);
   }
 }
-/* Where each click came from. Every dot sits at the same distance because distance is unknown. */
-function directions(c) {
-  const ring = (R, y, fill) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 36 * Math.PI, p = project(Math.sin(a) * R, y, Math.cos(a) * R); i ? c.lineTo(...p) : c.moveTo(...p); } if (fill) { c.fillStyle = fill; c.fill(); } c.stroke(); };
-  c.lineWidth = 1.5; c.strokeStyle = "rgba(214,233,228,.5)"; ring(1, 0, "rgba(82,160,158,.2)"); c.strokeStyle = "rgba(214,233,228,.2)"; ring(.66, 0); ring(.33, 0);
-  const mic = [[0, .07, 0], [.06, -.03, .035], [-.06, -.03, .035], [0, -.03, -.07]].map(p => project(...p));
-  c.strokeStyle = "#ffd02e"; c.beginPath(); for (let i = 0; i < 4; i++) for (let k = i + 1; k < 4; k++) { c.moveTo(...mic[i]); c.lineTo(...mic[k]); } c.stroke();
-  for (const [t, x, y, z] of heard) {
-    const p = project(x, y, z), foot = project(x, 0, z), age = clock - t, past = clock < 0 || age >= 0, glow = clock >= 0 && age >= 0 ? Math.max(0, 1 - age / .7) : 0;
-    c.strokeStyle = "rgba(214,233,228,.18)"; c.lineWidth = 1; c.beginPath(); c.moveTo(...p); c.lineTo(...foot); c.stroke();
-    if (glow) { const mid = project(0, 0, 0); c.strokeStyle = `rgba(255,208,46,${glow})`; c.lineWidth = 1 + 3 * glow; c.beginPath(); c.moveTo(...p); c.lineTo(...mid); c.stroke(); c.fillStyle = `rgba(255,208,46,${glow * .35})`; c.beginPath(); c.arc(...p, 8 + 26 * (1 - glow), 0, 7); c.fill(); }
-    c.fillStyle = glow ? "#ffd02e" : `rgba(214,233,228,${past ? .85 : .25})`; c.beginPath(); c.arc(...p, 4 + 5 * glow, 0, 7); c.fill();
-  }
-}
 const ask = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
 function frameAll(map) {                                                  // closest camera that keeps the whole block in view
   const P = PLACES[place], q = models[place].D / 2, W = host.clientWidth, H = host.clientHeight, wide = W > 820;
   const to = { x: 0, z: 0, y: map ? 0 : -P.wall * .5, yaw: map ? 0 : P.yaw, pitch: map ? 1.5 : P.pitch, dist: 1.6, sx: 0, sy: 0 };
-  const h = head(), box = wide ? [h ? h[0] : 24, map ? 84 : 140, W - 28, H - (P.open ? 110 : 40)] : [12, P.open ? 24 : map ? 130 : 180, W - 12, H - (P.open ? 90 : 24)];
+  const h = head(), box = wide ? [h ? h[0] : 24, map ? 84 : 140, W - 28, H - 40] : [12, map ? 130 : 180, W - 12, H - 24];
   for (; to.dist < 9; to.dist *= 1.02) {
-    look(to); const X = [], Y = []; for (const x of [-1, 1]) for (const z of [-q, q]) for (const y of P.open ? [.4, -.4] : [0, -P.wall * 1.12]) { const p = project(x, y, z); X.push(p[0]); Y.push(p[1]); }
+    look(to); const X = [], Y = []; for (const x of [-1, 1]) for (const z of [-q, q]) for (const y of [0, -P.wall * 1.12]) { const p = project(x, y, z); X.push(p[0]); Y.push(p[1]); }
     const l = Math.min(...X), r = Math.max(...X), t = Math.min(...Y), b = Math.max(...Y);
     if (r - l <= box[2] - box[0] && b - t <= box[3] - box[1]) { to.sx = (box[0] + box[2] - l - r) / W; to.sy = (box[1] + box[3] - t - b) / H; break; }
   }
@@ -151,7 +135,6 @@ function pick(ev) {                                                       // sea
   return null;
 }
 async function show(id, map = false, intro = false) {
-  if (PLACES[id].open && !models[id]) { heard = await (await fetch("assets/sea/norway.json")).json(); models[id] = { D: 2, up: () => 0, sample: () => null, put: () => [0, 0] }; }
   models[id] = models[id] || build(id, await unpack(id));
   place = id; for (const p of pins) { p.el.hidden = p.place !== id; if (p.place === id) p.at = models[id].put(p.lon, p.lat); p.pos = null; }
   for (const n of names) if (n.place === id) n.at = models[id].put(n.lon, n.lat);
@@ -175,15 +158,14 @@ function init(el) {
   };
   canvas.onpointerup = canvas.onpointercancel = () => { drag = null; el.classList.remove("held"); }; canvas.onpointerleave = () => { hint.hidden = true; };
   canvas.addEventListener("webglcontextlost", () => el.dispatchEvent(new Event("lost")));
-  new ResizeObserver(() => { if (models[place]) { const y = goal.yaw, p = goal.pitch; frameAll(p > 1.4); goal.yaw = y; goal.pitch = p; ask(); } }).observe(el); return true;
+  new ResizeObserver(() => { if (models[place] && host.clientWidth) { const y = goal.yaw, p = goal.pitch; frameAll(p > 1.4); goal.yaw = y; goal.pitch = p; ask(); } }).observe(el); return true;
 }
 return {
   init, show, view: map => { frameAll(map); ask(); },
   pin: p => { pins.push(p); }, refresh: ask, get place() { return place; },
-  play(id) { active = id; levels.fill(0); const p = pins.find(q => q.id === id); if (p && p.place === place && models[place]?.floor) frameAll(goal.pitch > 1.4); ask(); },
+  play(id) { active = id; levels.fill(0); const p = pins.find(q => q.id === id); if (p && p.place === place) frameAll(goal.pitch > 1.4); ask(); },
   ships(list) { ships = list; ask(); },
-  time(t) { clock = t; ask(); },
-  stop() { active = null; clock = -1; levels.fill(0); if (models[place]) { frameAll(goal.pitch > 1.4); } ask(); },
+  stop() { active = null; levels.fill(0); if (models[place]) { frameAll(goal.pitch > 1.4); } ask(); },
   level(v) { levels.copyWithin(1, 0); levels[0] = Math.max(0, Math.min(1, v)); ask(); }
 };
 })();

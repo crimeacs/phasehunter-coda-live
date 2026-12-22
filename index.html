@@ -78,6 +78,7 @@
         <div id="stations" role="group" aria-label="Choose an underwater microphone"></div>
         <span class="sounding" hidden></span>
       </div>
+      <canvas class="around" id="around" role="img" aria-label="Seen from above, four microphones in the middle of a circle. Marks on the circle show which way each click came from."></canvas>
       <div class="sea-tools">
         <div class="switch" id="sea-place" role="group" aria-label="Choose a sea">
           <button type="button" data-v="salish" aria-pressed="true">Near Seattle</button>
@@ -94,7 +95,12 @@
       <canvas id="water" aria-hidden="true"></canvas>
       <p id="live-status" role="status"></p>
     </div>
-    <p class="fine">Live streams by <a href="https://www.orcasound.net/">Orcasound</a>, a volunteer network of open hydrophones. Deep recordings by the <a href="https://oceanobservatories.org/">Ocean Observatories Initiative</a>. Sea floor from <a href="https://www.ncei.noaa.gov/products/coastal-elevation-models">NOAA surveys</a>, with depth stretched so you can see it. Ship positions from Washington State Ferries and OpenWaters AIS.</p>
+    <div class="beats" id="beats">
+      <button type="button" id="clicks-play" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.5v15l12.5-7.5z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></i><span><b>Play the clicks</b><span id="clicks-note" role="status">Or pick one beat</span></span></button>
+      <div class="rows" id="rows"></div>
+    </div>
+    <p class="fine norway-fine">Each mark is one click our software found, 44 in six seconds. The arrows show each direction sliding as the seconds pass. All four slide the same way, so the microphones were probably turning. Directions are our own estimates, and we don’t know which way is north. Recorded by <a href="https://doi.org/10.3929/ethz-b-000722140">Jörg Rychen, Richard Hahnloser and colleagues</a>, ETH Zurich, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+    <p class="fine sea-fine">Live streams by <a href="https://www.orcasound.net/">Orcasound</a>, a volunteer network of open hydrophones. Deep recordings by the <a href="https://oceanobservatories.org/">Ocean Observatories Initiative</a>. Sea floor from <a href="https://www.ncei.noaa.gov/products/coastal-elevation-models">NOAA surveys</a>, with depth stretched so you can see it. Ship positions from Washington State Ferries and OpenWaters AIS.</p>
 
     <article class="flag" id="flag" hidden>
       <button class="play" id="flag-play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.5v15l12.5-7.5z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></button>
@@ -167,7 +173,7 @@
       <p>That is the question we’re working on, with sperm whales. Nobody has translated a whale, and we don’t claim to. The work is open, failed ideas included.</p>
       <ul>
         <li><a href="https://github.com/DenisSergeevitch/whales2human"><b>Join the research</b><span>Test an idea, or knock one down</span></a></li>
-        <li><a href="https://huggingface.co/datasets/crimeacs/ear-of-poseidon"><b>Download the recordings</b><span>Sounds our software has saved</span></a></li>
+        <li><a href="https://huggingface.co/datasets/crimeacs/ear-of-poseidon"><b>Download the recordings</b><span>325 whales, plus new live clips every hour</span></a></li>
         <li><a href="https://github.com/crimeacs/phasehunter-coda-live"><b>Read the code and tests</b><span>See how it works, and where it fails</span></a></li>
         <li><a href="observatory.html"><b>Open the research view</b><span>All stations, scores and controls</span></a></li>
       </ul>
@@ -183,6 +189,7 @@
 
 <div class="toast" id="toast" role="status"></div>
 <script src="sea.js" defer></script>
+<script src="clicks.js" defer></script>
 <script src="vote.js" defer></script>
 <script src="listen.js" defer></script>
 </body>

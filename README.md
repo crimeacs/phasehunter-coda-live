@@ -82,13 +82,15 @@ Everything below is publicly accessible with no API key or login required:
 - **GitHub Pages:** https://crimeacs.github.io/phasehunter-coda-live/
 - **Hugging Face Space:** https://huggingface.co/spaces/crimeacs/PhaseHunter-Coda-Live
 
-### 2. Two-Line ML Dataset (`255+` Windows, Auto-Growing Hourly on Modal)
+### 2. Dataset
 ```python
 from datasets import load_dataset
-ds = load_dataset("crimeacs/ear-of-poseidon", split="train")
+whales = load_dataset("crimeacs/ear-of-poseidon", split="train")
+live = load_dataset("crimeacs/ear-of-poseidon", "live", split="train")
 ```
 - **Dataset Card:** https://huggingface.co/datasets/crimeacs/ear-of-poseidon
-- Pairs 48 kHz mono hydrophone clips, 10× time-compressed 10–120 Hz SOFAR infrasound clips, click/coda timestamps, 4-channel 3D tetrahedral TDOA bearings (where available), and AIS/DEMON vessel-guard scores.
+- `whales`: 325 blue, fin and humpback recordings and 208 others for comparison, labelled by software and two AI models. No person has checked them.
+- `live`: six-second clips from live microphones, added every hour, with software scores only.
 
 ### 3. Safe Weights & Browser-Ready ONNX
 - **Model Hub:** https://huggingface.co/crimeacs/PhaseHunter-Coda

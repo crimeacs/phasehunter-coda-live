@@ -1,6 +1,7 @@
 """Browser checks for the listening page. Run: python3 tests/listen.py [group ...]
 Uses the real API and Orcasound streams, because playing them is the point. Groups run in parallel."""
-import functools, http.server, subprocess, sys, threading
+import faulthandler, functools, http.server, os, subprocess, sys, threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,7 +55,7 @@ def offline(pg, url):
     pg.route("**/*amazonaws.com/**", lambda r: r.abort()); pg.route("**/*modal.run/**", lambda r: r.abort())
     pg.goto(url + "#live"); pg.wait_for_function("document.querySelectorAll('#stations button:disabled').length === 8")
     assert pg.get_attribute("#now", "data-live") == "no"
-    pg.click("[data-v=norway]"); pg.click("#stations button:has-text(\"Play the clicks\")"); pg.wait_for_function("level() > 0.02")  # saved with the page
+    pg.click("[data-v=norway]"); pg.click("#clicks-play"); pg.wait_for_function("level() > 0.02")  # saved with the page
     assert pg.is_hidden("#flag"); pg.click("#play"); pg.wait_for_selector("#play.on")
 CLASH = '''(() => { const r = e => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   const pins = [...document.querySelectorAll('#stations button')].filter(b => b.offsetWidth), fixed = [...document.querySelectorAll('.live-head h2, .live-head p, .sea-tools > *')].filter(e => e.offsetWidth), bad = [];
@@ -63,13 +64,27 @@ CLASH = '''(() => { const r = e => e.getBoundingClientRect(), hit = (a, b) => a.
 def sea(pg, url):
     for w, h in ((1440, 900), (1024, 700), (390, 844)):
         pg.set_viewport_size({"width": w, "height": h}); pg.goto(url + "#live"); pg.wait_for_function("document.querySelectorAll('#stations button:enabled').length > 2"); pg.wait_for_timeout(2500)
-        for place in ("salish", "pacific", "norway"):
+        for place in ("salish", "pacific"):
             for angle in ("map", "column"):
                 pg.click(f"[data-v={place}]"); pg.click(f"[data-v={angle}]"); pg.wait_for_timeout(1100)
                 bad = pg.evaluate(CLASH); assert not bad, f"{w} {place} {angle}: {bad}"
     pg.set_viewport_size({"width": 1440, "height": 900}); pg.click("[data-v=pacific]")
     pg.locator("#stations button:enabled:visible").first.click(); pg.wait_for_function("/, recorded/.test(document.getElementById('live-status').textContent)", timeout=30000); pg.wait_for_function("level() > 0.0002")
-    pg.click("[data-v=norway]"); pg.click("#stations button:has-text(\"Play the clicks\")"); pg.wait_for_function("/Norway/.test(document.getElementById('live-status').textContent)"); pg.wait_for_function("level() > 0.02")
+    pg.click("[data-v=norway]"); pg.click("#clicks-play"); pg.wait_for_function("/all 44/.test(document.getElementById('clicks-note').textContent)"); pg.wait_for_function("level() > 0.02")
+PEAKS = """async run => { const rms = taps[taps.length - 1], b = new Float32Array(rms.fftSize), out = [], end = performance.now() + 1500; while (performance.now() < end) { rms.getFloatTimeDomainData(b); out.push(Math.max(...b.map(Math.abs))); await new Promise(r => setTimeout(r, 25)); } return out; }"""
+def clicks(pg, url):  # directions, the four beats, playing one alone, moving through time
+    for w, h in ((1440, 900), (1024, 700), (390, 844)):
+        pg.set_viewport_size({"width": w, "height": h}); pg.goto(url + "#live"); pg.click("[data-v=norway]"); pg.wait_for_selector("#rows .row:nth-child(5)")
+        assert pg.locator("#rows .track i").count() == 44 and [r.split(" ")[0] for r in pg.locator("#rows .row button").all_inner_texts()] == ["22", "7", "5", "4", "6"]
+        assert pg.is_hidden("#sea-angle") and not pg.locator("#stations button:visible").count() and pg.is_hidden("#water") and pg.is_hidden(".sea-fine") and pg.is_visible(".norway-fine")
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if w > 820: assert pg.evaluate("document.getElementById('beats').getBoundingClientRect().bottom - document.getElementById('sea').getBoundingClientRect().top <= innerHeight"), "timeline does not fit under the circle"
+        assert pg.evaluate("(() => { const c = document.getElementById('around'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let y = 0; y < c.height; y++) if (d[(y * c.width + c.width - 2) * 4 + 3]) n++; return n; })()") == 0, "a label runs off the edge"
+    pg.click("#clicks-play"); pg.wait_for_function("level() > 0.02 && +document.getElementById('clicks-seek').value > 1"); assert pg.locator("#rows i.later").count() > 5
+    pg.click("#rows .row:nth-child(4) button"); assert "one beat" in pg.inner_text("#clicks-note"); pg.wait_for_function("+document.getElementById('clicks-seek').value < 2.6"); quiet = pg.evaluate(PEAKS); assert max(quiet[:12]) < .001, ("other beats leak in", quiet)
+    pg.wait_for_function("level() > 0.01", timeout=6000); pg.wait_for_function("!document.querySelector('#clicks-play.on')", timeout=9000); assert pg.locator("#rows i.later").count() == 0 and pg.inner_text("#clicks-note") == "Or pick one beat"
+    pg.focus("#clicks-seek"); pg.keyboard.press("End"); assert 5.8 < pg.evaluate("+document.getElementById('clicks-seek').value") <= 6
+    pg.click("[data-v=salish]"); assert pg.is_hidden("#beats") and pg.is_visible("#water") and pg.locator("#stations button:visible").count()
 def proof(pg, url):  # the live claim has to follow the stream, not the page
     pg.goto(url + "#live"); pg.wait_for_selector("#now[data-live=yes]", timeout=20000)
     a = pg.inner_text("#now-time"); pg.wait_for_timeout(2100); assert a != pg.inner_text("#now-time"), "clock is not ticking"
@@ -93,7 +108,7 @@ def guess(pg, url):
         pg.click("#play"); pg.wait_for_selector("#play.on"); pg.wait_for_function("!document.getElementById('guess-play').classList.contains('on')")
 def nowebgl(pg, url):
     pg.add_init_script("const G = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : G.call(this, k, ...a); }")
-    pg.goto(url + "#live"); pg.wait_for_selector(".flat #stations button:enabled"); assert pg.locator("#stations button:visible").count() > 2
+    pg.goto(url + "#live"); pg.wait_for_selector(".flat #stations button:enabled"); assert pg.locator("#stations button:visible").count() > 2; pg.click("[data-v=norway]"); pg.wait_for_selector("#around:visible"); pg.click("#clicks-play"); pg.wait_for_function("level() > 0.02"); pg.click("[data-v=salish]"); assert pg.locator("#stations button:visible").count() > 2
 def layout(pg, url):
     import re; names = re.findall(r"^(?:async )?function (\w+)", (ROOT / "listen.js").read_text(), re.M); assert len(names) == len(set(names)), "a function name is used twice"
     for w, h in ((320, 640), (390, 844), (768, 1024), (1024, 700), (1440, 900), (1920, 1080)):
@@ -138,19 +153,17 @@ def failvote(pg, url):  # a lost vote must say so, and not look counted
 def flagvote(pg, url):
     sent = votes(pg); pg.goto(url + "#live"); pg.wait_for_selector("#flag:not([hidden])", timeout=30000); pg.click("#flag-votes [data-v=whale]"); pg.wait_for_selector("#flag-votes [aria-pressed=true]"); assert "3 votes" in pg.inner_text("#flag-tally") and sent[0]["clip"] == sent[0]["clip"].lower()
     assert "ruled this one out" not in pg.inner_text("#flag-note")
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, proof, guess, nowebgl, layout, library, slowtally, failvote, flagvote)}
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, nowebgl, layout, library, slowtally, failvote, flagvote)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome"); pg = browser.new_page(); pg.set_default_timeout(12000); pg.add_init_script(SPY)
         errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
-        GROUPS[name](pg, f"http://localhost:{server.server_port}/"); own = [e for e in errors if e]; browser.close()
+        GROUPS[name](pg, f"http://localhost:{server.server_port}/"); own = [e for e in errors if e]; print("body done", file=sys.stderr, flush=True); browser.close(); print("closed", file=sys.stderr, flush=True)
     assert not own, own
 if __name__ == "__main__":
-    if len(sys.argv) == 2: main(sys.argv[1]); print("ok", sys.argv[1]); sys.exit()
-    names = sys.argv[1:] or list(GROUPS); jobs = {n: subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for n in names}
-    bad = 0
-    for n, j in jobs.items():
-        out = j.communicate(timeout=120)[0]; bad += j.returncode != 0; print(out.strip() if j.returncode == 0 else f"FAIL {n}\n{out[-900:]}")
-    sys.exit(bad > 0)
+    if len(sys.argv) == 2: faulthandler.dump_traceback_later(80, exit=True); main(sys.argv[1]); print("ok", sys.argv[1], flush=True); os._exit(0)
+    def job(n):
+        r = subprocess.run([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); print(r.stdout.strip() if not r.returncode else f"FAIL {n}\n{r.stdout[-900:]}", flush=True); return r.returncode
+    with ThreadPoolExecutor(6) as ex: sys.exit(any(list(ex.map(job, sys.argv[1:] or list(GROUPS)))))      # more browsers than this at once and Chrome stalls

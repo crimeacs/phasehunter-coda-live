@@ -41,10 +41,8 @@ const DEEP = [
   { id: "ooi_axial_live", name: "Axial Seamount", depth: 2608, lat: 45.8168, lon: -129.7543 },
   { id: "ooi_slope_live", name: "Oregon Slope", depth: 2908, lat: 44.5152, lon: -125.3895 }
 ];
-/* A four-microphone array, so each click has a direction. Saved with the page. */
-const ARRAY = { id: "norway", name: "Play the clicks", note: "44 found by our software", file: "assets/sounds/norway.m4a", lat: 0, lon: 0 };
 const ABOUT = {
-  norway: "These clicks reached four microphones off northern Norway in December 2023. Tiny time differences show which way each click came from. They can’t show how far away it was, which species, or how many animals.",
+  norway: "A click reached these four microphones off Norway at slightly different moments, and that tells us which way it came from. Listen for four steady beats, each from its own side. That hints at more than one animal, but can’t tell us how many, what kind or how far away.",
   salish: "These yellow microphones are underwater right now. Pick one. You will mostly hear water and boats. Sometimes a whale swims by. White arrows are ferries and working ships moving right now.",
   pacific: "Two microphones on the sea floor, nearly three kilometres down. Our software saves a few seconds from each every hour. Pick one to hear the latest."
 };
@@ -213,7 +211,7 @@ function loadHls() {
 function stopLive() {
   if (!live) return;
   clearInterval(drawTimer); clearTimeout(live.timeout); live.hls?.destroy(); live.media.pause(); live.media.removeAttribute("src"); liveNode?.disconnect(); liveNode = analyser = null;
-  live.button.classList.remove("on", "busy"); live.button.setAttribute("aria-pressed", "false"); live = null; $("live-status").textContent = IDLE; sizeWater(); window.Sea.stop();
+  live.button.classList.remove("on", "busy"); live.button.setAttribute("aria-pressed", "false"); live = null; $("live-status").textContent = IDLE; sizeWater(); window.Sea.stop(); window.Clicks.time(-1);
 }
 async function latest(node) {
   const r = await fetch(`${STREAM}/${node}/latest.txt`, { cache: "no-store" });
@@ -262,23 +260,43 @@ async function playDeep(s) {
   stopLive(); takeOver(stopLive);
   const me = live = { node: s.id, button: s.button, media: { paused: false, pause() { try { me.source?.stop(); } catch {} }, removeAttribute() {} } };
   s.button.classList.add("on", "busy"); s.button.setAttribute("aria-pressed", "true"); window.Sea.play(s.id);
-  $("live-status").textContent = s.file ? "Loading the clicks…" : `Fetching the latest from ${s.name}…`;
+  $("live-status").textContent = `Fetching the latest from ${s.name}…`;
   const ctx = audio();
   try {
-    const item = s.item, r = await fetch(s.file || `${API}/dataset/clip/${item.sample_id}.wav`); if (!r.ok) throw Error(r.status);
+    const item = s.item, r = await fetch(`${API}/dataset/clip/${item.sample_id}.wav`); if (!r.ok) throw Error(r.status);
     const buffer = await ctx.decodeAudioData(await r.arrayBuffer()); if (live !== me) return;
     let peak = 1e-6; for (const v of buffer.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
     me.source = ctx.createBufferSource(); me.source.buffer = buffer; liveNode = ctx.createGain(); liveNode.gain.value = Math.min(40, .6 / peak);
     analyser = ctx.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = .3; me.source.connect(liveNode); liveNode.connect(analyser); analyser.connect(ctx.destination);
-    me.source.onended = () => { if (live === me) stopLive(); }; me.source.start(); const began = ctx.currentTime;
-    drawTimer = setInterval(() => { draw(); if (s.file) window.Sea.time(ctx.currentTime - began - (ctx.outputLatency || 0)); }, 40); s.button.classList.remove("busy");
-    $("live-status").textContent = s.file ? "Northern Norway, 29 December 2023" : `${s.name}, recorded ${ago(item.recording_utc || item.timestamp_utc)}`;
-  } catch { if (live === me) { stopLive(); $("live-status").textContent = `${s.file ? "The clicks" : "The latest from " + s.name} didn’t load. Press it again to retry.`; } }
+    me.source.onended = () => { if (live === me) stopLive(); }; me.source.start();
+    drawTimer = setInterval(draw, 40); s.button.classList.remove("busy");
+    $("live-status").textContent = `${s.name}, recorded ${ago(item.recording_utc || item.timestamp_utc)}`;
+  } catch { if (live === me) { stopLive(); $("live-status").textContent = `The latest from ${s.name} didn’t load. Press it again to retry.`; } }
 }
-for (const s of [...STATIONS, ...DEEP, ARRAY]) {
+/* Six saved seconds from the Norway microphones, with one beat on its own if asked */
+let clicks, from = 0;
+async function playClicks(at) {
+  stopLive(); takeOver(stopLive); from = 0;
+  const button = $("clicks-play"), note = $("clicks-note"), me = live = { node: "norway", button, media: { pause() { try { me.source?.stop(); } catch {} cancelAnimationFrame(me.frame); note.textContent = "Or pick one beat"; }, removeAttribute() {} } };
+  button.classList.add("on"); button.setAttribute("aria-pressed", "true"); const ctx = audio();
+  try {
+    if (!clicks) { note.textContent = "Loading…"; const r = await fetch("assets/sounds/norway.m4a"); if (!r.ok) throw Error(r.status); const b = await ctx.decodeAudioData(await r.arrayBuffer()); let peak = 1e-6; for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v)); clicks = { b, gain: Math.min(40, .6 / peak) }; if (live !== me) return; }
+    const { b, gain } = clicks, only = window.Clicks.solo, start = ctx.currentTime + .03; me.source = ctx.createBufferSource(); me.source.buffer = b; liveNode = ctx.createGain(); liveNode.gain.value = only === null ? gain : 0;
+    if (only !== null) for (const t of window.Clicks.times(only)) if (t > at + .02) { const g = liveNode.gain, w = start + t - at; g.setValueAtTime(0, w - .008); g.linearRampToValueAtTime(gain, w - .004); g.setValueAtTime(gain, w + .05); g.linearRampToValueAtTime(0, w + .08); }
+    me.source.connect(liveNode); liveNode.connect(ctx.destination); me.source.onended = () => { if (live === me) stopLive(); }; me.source.start(start, at); note.textContent = only === null ? "Playing all 44" : only < 0 ? "Playing only the others" : "Playing one beat";
+    me.now = () => Math.min(6, Math.max(at, at + ctx.currentTime - start - (ctx.outputLatency || 0)));
+    const step = () => { if (live !== me) return; window.Clicks.time(me.now()); me.frame = requestAnimationFrame(step); }; step();
+  } catch { if (live === me) { stopLive(); note.textContent = "That didn’t load. Press to retry."; } }
+}
+$("clicks-play").onclick = () => live?.node === "norway" ? stopLive() : playClicks(from);
+window.Clicks.init($("around"), $("rows"), {
+  seek(t) { t = Math.min(t, 5.9); if (live?.node === "norway") playClicks(t); else { from = t; window.Clicks.time(t); } },
+  solo() { playClicks(live?.node === "norway" && live.now ? live.now() : from); }
+});
+for (const s of [...STATIONS, ...DEEP]) {
   const b = s.button = el("button"); b.type = "button"; b.setAttribute("aria-pressed", "false");
   const i = el("i"); i.innerHTML = ICONS; const t = el("span"); s.sub = el("span", s.note || ""); t.append(el("b", s.name), s.sub); b.append(i, t);
-  b.onclick = () => s.depth || s.file ? playDeep(s) : playLive(s); b.disabled = !s.file; s.place = s.file ? "norway" : s.depth ? "pacific" : "salish"; $("stations").append(b);
+  b.onclick = () => s.depth ? playDeep(s) : playLive(s); b.disabled = true; s.place = s.depth ? "pacific" : "salish"; $("stations").append(b);
   window.Sea.pin({ ...s, el: b });
 }
 /* Proof that it is live: when did each microphone last send sound? The stream's own timestamps answer that. */
@@ -349,9 +367,10 @@ function nearestShip(s) {
 /* The sea itself */
 const sea = $("sea"), press = (group, v) => { for (const b of $(group).children) b.setAttribute("aria-pressed", b.dataset.v === v); };
 let solid = window.Sea.init($("scene")), map = false;
-function flatten() { solid = false; sea.classList.add("flat"); for (const s of [...STATIONS, ...DEEP, ARRAY]) s.button.hidden = s.place !== sea.dataset.place; }
+function flatten() { solid = false; sea.classList.add("flat"); for (const s of [...STATIONS, ...DEEP]) s.button.hidden = s.place !== sea.dataset.place; }
 async function goTo(place, intro) {
   sea.dataset.place = place; press("sea-place", place); $("sea-about").textContent = ABOUT[place]; $("live-title").textContent = TITLES[place]; showLive();
+  if (place === "norway") return;
   if (!solid) return flatten();
   try { await window.Sea.show(place, map, intro); } catch { flatten(); }
 }

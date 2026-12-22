@@ -4494,7 +4494,7 @@
       els.dsCopyBtn.addEventListener("click", function () {
         var snippet = els.dsCodeBlock
           ? (els.dsCodeBlock.textContent || "").trim()
-          : 'from datasets import load_dataset\nds = load_dataset("crimeacs/ear-of-poseidon", split="train")\n# Streams 48 kHz audio + 3D azimuth/elevation + 10-120 Hz SOFAR + click/coda labels';
+          : 'from datasets import load_dataset\nwhales = load_dataset("crimeacs/ear-of-poseidon", split="train")\nlive = load_dataset("crimeacs/ear-of-poseidon", "live", split="train")';
         var onCopied = function () {
           showToast("Copied Python load_dataset() snippet!", "ok");
         };
