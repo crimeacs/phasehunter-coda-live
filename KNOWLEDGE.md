@@ -24,9 +24,23 @@ A working memory for people and agents joining this project. Read it before you 
 Traps we fell into:
 
 - Google's humpback model needs sound above 1 kHz. It found 59 of 60 known humpbacks at a 16 kHz sampling rate and 19 of 60 when the sound was cut at 2.5 kHz.
-- A language model that listens to raw audio could not tell blue or fin calls from chance. Show it pictures of the sound.
+- A language model that listens to raw audio could not tell blue or fin calls from chance. Show it pictures of the sound. The table below has the numbers.
 - Our own cutoffs hid real whales. Lowering them took the humpback detector from about 38% to 67% of recordings, while false alarms rose from 2.8% to 4.5%.
 - A detector's score is not a probability, even at 0.99.
+
+### How well GPT-6.3 Astra hears whales
+
+Tested on 21 December 2026 with 260 clips labelled by researchers. Each cell is precision / recall: how often it is right when it names that whale, and how many of the real ones it finds.
+
+| Whale and clip | Astra, from sound | Astra, from a picture | Our live detector |
+|---|---|---|---|
+| Humpback, 72 s | 88% / 88% | 86% / 82% | 98% / 65% |
+| Humpback, 6 s | 88% / 23% | 74% / 47% | 75% / 20% |
+| Right whale, 6 s | 0% / 0% | 100% / 87% | 96% / 87% |
+| Blue whale, 6 s | 10% / 3% | 58% / 78% | 100% / 38% |
+| Fin whale, 6 s | 50% / 10% | 92% / 30% | 100% / 40% |
+
+Only 30 to 60 clips per species, so any figure could be off by 10 points or more. Half to two thirds of the clips held a whale. In real recordings most do not, and precision falls: at 1 clip in 20, Astra's 88% would be about 28%. Use it as a second reader for clips already flagged.
 
 ## Listening live
 
@@ -61,6 +75,14 @@ The task is to find each blue and fin whale call and mark when it starts and end
 - NAVE has a permissive licence (MIT) and published weights, so it is the open model to beat. It was trained on Antarctic sound. Test it on Pacific recordings before using it live.
 - Treating the sound picture as an image and drawing boxes around calls beats labelling each moment. The best single models did this.
 - Do not flip pictures or paste them together during training. Time and pitch have a direction. One team gained 3.6 points by turning those off (*read*).
+- **Choosing cutoffs on two sites costs about 2 points.** Across six held-out training sites, plain cutoffs of 0.5 scored 60.4 and cutoffs tuned on two other sites 58.0. The perfect cutoff for each site would give 64.2, but nobody knows it in advance. Centring scores per recording and a calibrator using loudness and noise both made things worse.
+- **The "new place" problem may partly be the labels.** The best cutoff for blue whale song was 0.25 at one site and 0.675 at another, on calls that were about equally loud. Annotators may simply have been stricter at one of them. We have not proved this.
+- Fin labels are almost absent at three of our six held-out sites (17, 3 and 0). One site holds about 80% of the second group's blue whale song labels. Report each site as well as the total.
+- Training twice as long lowered the score on both groups of sites.
+- **Masking part of the sound and learning to fill it in is a side bet.** The closest study gained about 1 point from it on new sites (*read*). Letting a model learn from its own confident guesses looks stronger. We are testing both.
+- DINOv3 weights require anything built on them to carry Meta's licence, so we do not use them.
+- **For more unlabelled sound, start with the [Australian Antarctic Data Centre](https://data.aad.gov.au/).** It holds about 138,000 usable hours from the same region under CC BY 4.0. It also holds the full recordings behind the hidden test sites: Dumont d'Urville 2019 and 2021, Kerguelen 2019 and 2020. Exclude those before downloading. Two moorings run into the next year, so use Kerguelen 2016 only from 11 March and 2021 only from 10 February.
+- Casey 2019 now has [labels from three analysts](https://data.aad.gov.au/metadata/records/AAS_4636_Common_Ground_Annotated_Acoustic_Dataset). Keep it out of training: it is a fresh test.
 - Downsweeps are hardest. One team looked at 80 confident "mistakes" and found 78 were real calls nobody had marked (*read*).
 - Choose every setting on held-out training sites. Score validation once. Say so when a number was tuned on validation.
 

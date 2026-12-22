@@ -144,7 +144,13 @@ def library(pg, url):
         pg.locator("#sift button", has_text="Fin whale").click(); assert set(pg.locator("#sheet .tile b").all_inner_texts()) == {"Fin whale"}
         n = pg.locator("#sheet .tile").count(); pg.click("#more"); assert pg.locator("#sheet .tile").count() > n
         pg.select_option("#place", "Gulf of Alaska"); assert all("Gulf of Alaska" in t for t in pg.locator("#sheet .tile span").all_inner_texts()) and pg.locator("#sheet .tile").count() > 5
-        pg.locator(".plot button").last.click(); pg.wait_for_selector("#sheet .view .play.on")
+        pg.locator("#years").scroll_into_view_if_needed(); pg.wait_for_selector("#found .view")
+        lit = lambda: pg.evaluate("(() => { const c = document.querySelector('#years canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 120) n++; return n / d.length * 4; })()")
+        for k, name in (("blue", "blue whale"), ("fin", "fin whale"), ("humpback", "humpback whale")):
+            pg.click(f"#who [data-k={k}]"); pg.wait_for_function(f"document.getElementById('found').textContent.includes('{name}')"); pg.wait_for_timeout(1700); assert .02 < lit() < .8, (k, lit())
+        b = pg.locator("#years canvas").bounding_box(); pg.locator("#years canvas").click(position={"x": b["width"] * .87, "y": b["height"] * 5.5 / 12}); pg.wait_for_selector("#found .play.on")
+        assert "November 2020" in pg.inner_text("#found") and pg.locator(".play.on").count() == 1, pg.inner_text("#found")
+        old = pg.get_attribute("#years", "aria-valuetext"); pg.focus("#years"); pg.keyboard.press("ArrowRight"); assert pg.get_attribute("#years", "aria-valuetext") != old
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"sideways scroll at {w}"
 def slowtally(pg, url):  # totals that arrive after the visitor's own vote must not wipe it
     import time; votes(pg); pg.add_init_script("const F = fetch; window.fetch = (u, o) => String(u).endsWith('/tallies') ? new Promise(r => setTimeout(r, 2500)).then(() => F(u, o)) : F(u, o);")
