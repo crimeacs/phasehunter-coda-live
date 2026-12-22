@@ -33,3 +33,7 @@ Clips in `../../library/` come from [Pacific Ocean Sound Recordings](https://doc
 ## The 100 test recordings (assets/wall)
 
 NOAA Pacific Islands Fisheries Science Center (2021), Pacific Islands Passive Acoustic Network 10 kHz data, https://doi.org/10.25921/Z787-9Y54, public NOAA archive. Labels by Ann N. Allen and colleagues; each covers a whole recording of about 75 seconds. We drew 100 of 3,432 at random within each outcome (40 found, 20 missed, 38 quiet, 2 false alarms). Each clip is the 20 seconds around the moment our software scored highest. We removed sound below 60 Hz and evened out the volume. Pictures cover 80 to 2,000 Hz.
+
+## Two whales trading clicks (duet.m4a, duet.json)
+
+Click times and caller labels: Pratyusha Sharma, Shane Gero and colleagues (2024), https://doi.org/10.5281/zenodo.10817697, CC BY 4.0, recording sw085a003_20590, 18 seconds from 26 March 2015. The caller labels are the authors' and have not been independently proven. The sound is ours: one real click from Jacobs, Gero and colleagues (2024), https://doi.org/10.17632/msvscjgtfp.2, CC BY 4.0, repeated at every published time, one whale to each side.

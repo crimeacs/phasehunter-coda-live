@@ -1,6 +1,6 @@
 """Browser checks for the listening page. Run: python3 tests/listen.py [group ...]
 Uses the real API and Orcasound streams, because playing them is the point. Groups run in parallel."""
-import faulthandler, functools, http.server, os, subprocess, sys, threading
+import faulthandler, functools, http.server, json, os, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -115,6 +115,13 @@ def wall(pg, url):  # what the wall shows has to match what it says
         pg.locator(q).first.click(); pg.wait_for_function("parseFloat(document.getElementById('one-print').style.getPropertyValue('--at')) > 2"); assert say in pg.inner_text("#one-what"), q
     pg.locator("#wall-whale button").first.focus(); pg.keyboard.press("ArrowRight"); pg.keyboard.press("Enter"); pg.wait_for_function("document.querySelectorAll('#wall-whale button')[1].getAttribute('aria-pressed') === 'true'")
     pg.click("#play"); pg.wait_for_function("!document.getElementById('one-play').classList.contains('on')")
+def duet(pg, url):  # two whales, published times: the marks, the switch and the sound have to agree
+    pg.goto(url); pg.wait_for_selector(".lane i", state="attached"); assert pg.locator(".lane i").count() == 72
+    d = json.loads((ROOT / "assets/sounds/duet.json").read_text())["calls"]; new = [c for c in d if len(c[1]) == 5 and c[1][1] - c[1][0] > .2]
+    assert {w for w, _ in new[:2]} == {1, 2} and .13 < new[1][1][0] - new[0][1][0] < .15 and new[1][1][0] < new[0][1][1]      # what the page says about them
+    pg.click("#duet-play"); pg.wait_for_function("document.querySelectorAll('.lane i.gone').length > 8")
+    pg.focus("#duet-seek"); pg.keyboard.press("End"); pg.wait_for_function("document.querySelectorAll('.lane i.gone').length > 70 || !document.getElementById('duet-play').classList.contains('on')")
+    pg.click("#play"); pg.wait_for_function("!document.getElementById('duet-play').classList.contains('on')")
 def nowebgl(pg, url):
     pg.add_init_script("const G = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : G.call(this, k, ...a); }")
     pg.goto(url + "#live"); pg.wait_for_selector(".flat #stations button:enabled"); assert pg.locator("#stations button:visible").count() > 2; pg.click("[data-v=norway]"); pg.wait_for_selector("#around:visible"); pg.click("#clicks-play"); pg.wait_for_function("level() > 0.02"); pg.click("[data-v=salish]"); assert pg.locator("#stations button:visible").count() > 2
@@ -190,7 +197,7 @@ def broken(pg, url):  # a shared link that fails once must recover, and one that
     pg.route("**/dataset/replay/**", flaky); pg.goto(url + "?clip=" + real); pg.wait_for_selector("#flag:not([hidden])", timeout=30000); assert len(n) == 2
     assert "Ocean Observatories Initiative" in pg.inner_text("#flag-credit")
     pg.unroute("**/dataset/replay/**"); pg.goto(url + "?clip=nope_123"); pg.wait_for_selector(".toast.show", timeout=30000); pg.wait_for_timeout(5000); assert pg.is_visible(".toast.show") and "don’t have" in pg.inner_text("#toast")
-GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, wall, nowebgl, layout, library, slowtally, failvote, flagvote, past, broken)}
+GROUPS = {f.__name__: f for f in (recorded, share, live, flag, offline, sea, clicks, proof, guess, wall, duet, nowebgl, layout, library, slowtally, failvote, flagvote, past, broken)}
 def main(name):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
