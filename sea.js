@@ -92,7 +92,11 @@ function labels(M, dpr) {
     const w = p.el.offsetWidth, h = p.el.offsetHeight; if (!w) continue; let x = Math.max(12, Math.min(W - w - 12, top[0] - 22)), y = top[1] - h - 14 - 26 * side;
     const clear = head(); if (clear && y < clear[1] && x < clear[0]) x = clear[0];
     for (let i = 0; i < 80 && taken.some(t => x < t[0] + t[2] + 8 && t[0] < x + w + 8 && y < t[1] + t[3] + 4 && t[1] < y + h + 4); i++) y -= 6;
-    taken.push([x, y, w, h]);
+    taken.push([x, y, w, h, p, foot, top]);
+  }
+  // a tall stack can climb out of the scene and over the text above it; hold the top and push the rest down, in order
+  taken.sort((a, b) => a[1] - b[1]).forEach((t, i) => { t[1] = Math.max(8, t[1]); for (const u of taken.slice(0, i)) if (t[0] < u[0] + u[2] + 8 && u[0] < t[0] + t[2] + 8 && t[1] < u[1] + u[3] + 4) t[1] = Math.max(t[1], u[1] + u[3] + 4); });
+  for (const [x, y, w, h, p, foot, top] of taken) {
     if (!p.pos || calm) p.pos = [x, y]; const dx = x - p.pos[0], dy = y - p.pos[1];
     if (Math.abs(dy) > .4 || Math.abs(dx) > .4) { p.pos[0] += dx * .5; p.pos[1] += dy * .25; moving = true; }
     p.el.style.transform = `translate(${p.pos[0].toFixed(1)}px,${p.pos[1].toFixed(1)}px)`;
