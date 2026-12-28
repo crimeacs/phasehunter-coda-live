@@ -22,6 +22,8 @@ Run the checks with `python3 tests/listen.py` (needs Playwright for Python and G
 
 ## Reading the detectors
 
+A frozen copy of the whale call detector, with its weights, is in [detector/](detector/README.md). The weights are CC BY-NC-SA 4.0, not Apache 2.0.
+
 The **interference score** measures resemblance to sonar-like pings. A flag alone cannot identify the source. If the server withholds alerts for a particular detector, another whale call in a separate band can still qualify. The whale and interference scores are separate and uncalibrated.
 
 The server checks five bands between 8 Hz and 24 kHz, limited by the physical sampling rate. The interference score combines a trained classifier and acoustic rules. A score of 0.50 raises a possible warning and 0.80 raises a stronger one. Withholding an alert requires at least 0.90, a repeated waveform, regular timing and an overlapping detector band. The coda check requires at least four peaks and timing errors within both 10 ms and 2% of the median interval. For some overlapping song candidates the system checks the same six seconds again with two widths of the suspected interference band removed. The original call and both filtered versions must qualify for the call to be retained.
